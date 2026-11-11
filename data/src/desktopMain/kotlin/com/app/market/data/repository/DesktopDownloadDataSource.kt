@@ -1,6 +1,8 @@
 package com.app.market.data.repository
 
+import com.app.market.data.download.DownloadConcurrencyGate
 import com.app.market.data.download.PlatformDownloadDataSource
+import com.app.market.domain.repository.InstallerPreferencesRepository
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.download.DownloadState
@@ -10,10 +12,10 @@ import com.app.market.domain.model.install.DeltaFallback
 import com.app.market.domain.model.install.InstallUserAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,14 +26,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.nio.file.Path
-import java.util.concurrent.ConcurrentHashMap
 
 internal class DesktopDownloadDataSource(
     private val downloader: DesktopPackageDownloader,
     private val scope: CoroutineScope,
+    private val preferences: InstallerPreferencesRepository,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val download: suspend (DownloadMeta, (Long, Long) -> Unit) -> Path = downloader::download,
+    private val discardStaging: (String) -> Unit = downloader::discardStaging,
+    private val showDirectory: (Path) -> Unit = ::openDirectory,
+    private val discardTaskStaging: (DownloadTaskKey) -> Unit = downloader::discardStaging,
 ) : PlatformDownloadDataSource {
     private val mutableStates = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     override val states: StateFlow<Map<String, DownloadState>> = mutableStates.asStateFlow()
@@ -43,7 +49,12 @@ internal class DesktopDownloadDataSource(
     override val deltaFallbacks: SharedFlow<DeltaFallback> = MutableSharedFlow<DeltaFallback>().asSharedFlow()
 
     override val pendingUserAction: StateFlow<InstallUserAction?> = MutableStateFlow(null)
-    private val activeJobs = ConcurrentHashMap<DownloadTaskKey, Job>()
+    private val jobsLock = Any()
+    private val activeJobs = mutableMapOf<DownloadTaskKey, Job>()
+    private val unfinishedJobs = mutableMapOf<DownloadTaskKey, MutableSet<Job>>()
+    private val pendingCleanup = mutableMapOf<String, Any>()
+    private val pendingTaskCleanup = mutableMapOf<DownloadTaskKey, Any>()
+    private val downloadSlots = DownloadConcurrencyGate(preferences.downloadConcurrency(), scope)
 
     override fun start(meta: DownloadMeta, installAfterDownload: Boolean) {
         val packageName = meta.packageName
@@ -58,84 +69,141 @@ internal class DesktopDownloadDataSource(
             versionCode = meta.versionCode,
             source = meta.source,
         )
-        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            val currentJob = coroutineContext.job
-            // 接管：暂停后立刻恢复时旧任务可能还握着暂存文件写句柄，等它完全退出再动文件
-            while (true) {
-                val previous = activeJobs.putIfAbsent(taskKey, currentJob) ?: break
-                if (previous === currentJob) break
-                previous.cancel()
-                previous.join()
-                activeJobs.remove(taskKey, previous)
-            }
-            try {
-                updateIfActive(taskKey, currentJob) {
-                    it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "")
-                }
-                var lastProgress = initialState.progress
-                val directory = downloader.download(meta) { completed, total ->
-                    val progress = total.takeIf { it > 0L }
-                        ?.let { ((completed.coerceAtMost(it) * 100L) / it).toInt() }
-                    if (progress != lastProgress) {
-                        lastProgress = progress
-                        updateIfActive(taskKey, currentJob) { state ->
-                            state.copy(progress = progress, phase = DownloadPhase.DOWNLOADING)
+        synchronized(jobsLock) {
+            pendingCleanup.remove(packageName)
+            pendingTaskCleanup.remove(taskKey)
+            val previousJobs = unfinishedJobs[taskKey]?.toList().orEmpty()
+            val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
+                val currentJob = coroutineContext.job
+                var acquired = false
+                try {
+                    // 即使中间的接管任务已取消，也要等待所有尚未退出的旧任务。
+                    previousJobs.forEach { it.join() }
+                    downloadSlots.acquire()
+                    acquired = true
+                    coroutineContext.ensureActive()
+                    updateIfActive(taskKey, currentJob) {
+                        it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "")
+                    }
+                    var lastProgress = initialState.progress
+                    val directory = download(meta) { completed, total ->
+                        val progress = total.takeIf { it > 0L }
+                            ?.let { ((completed.coerceAtMost(it) * 100L) / it).toInt() }
+                        if (progress != lastProgress) {
+                            lastProgress = progress
+                            updateIfActive(taskKey, currentJob) { state ->
+                                state.copy(progress = progress, phase = DownloadPhase.DOWNLOADING)
+                            }
                         }
                     }
-                }
-                coroutineContext.ensureActive()
-                updateIfActive(taskKey, currentJob) {
-                    it.copy(progress = 100, phase = DownloadPhase.DOWNLOADED, errorMessage = "")
-                }
-                if (activeJobs[taskKey] === currentJob) openDirectory(directory)
-            } catch (error: CancellationException) {
-                // 终态由协程自己在不可取消上下文里落，cancel() 只发信号——两边都写会让状态被覆盖回下载中
-                withContext(NonCancellable) {
+                    coroutineContext.ensureActive()
                     updateIfActive(taskKey, currentJob) {
-                        it.copy(phase = DownloadPhase.PAUSED, errorMessage = "")
+                        it.copy(progress = 100, phase = DownloadPhase.DOWNLOADED, errorMessage = "")
+                    }
+                    val stillActive = synchronized(jobsLock) { activeJobs[taskKey] === currentJob }
+                    if (stillActive) showDirectory(directory)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    updateIfActive(taskKey, currentJob) {
+                        it.copy(
+                            phase = DownloadPhase.FAILED,
+                            errorMessage = error.message ?: "Download failed",
+                        )
+                    }
+                } finally {
+                    if (acquired) downloadSlots.release()
+                }
+            }
+            activeJobs[taskKey] = job
+            unfinishedJobs.getOrPut(taskKey) { mutableSetOf() }.add(job)
+            publishState(initialState)
+            job.invokeOnCompletion { cause ->
+                synchronized(jobsLock) {
+                    if (cause is CancellationException) {
+                        updateIfActive(taskKey, job) { it.copy(phase = DownloadPhase.PAUSED, errorMessage = "") }
+                    }
+                    if (activeJobs[taskKey] === job) activeJobs.remove(taskKey)
+                    unfinishedJobs[taskKey]?.let { jobs ->
+                        jobs.remove(job)
+                        if (jobs.isEmpty()) unfinishedJobs.remove(taskKey)
                     }
                 }
-                throw error
-            } catch (error: Throwable) {
-                updateIfActive(taskKey, currentJob) {
-                    it.copy(
-                        phase = DownloadPhase.FAILED,
-                        errorMessage = error.message ?: "Download failed",
-                    )
-                }
-            } finally {
-                activeJobs.remove(taskKey, currentJob)
             }
+            previousJobs.forEach(Job::cancel)
+            job.start()
         }
-        publishState(initialState)
-        job.start()
     }
 
     override fun install(packageName: String) = Unit
+    override fun install(key: DownloadTaskKey, savedPackageId: String) = Unit
 
     override fun cancel(packageName: String) {
-        val currentKey = mutableStates.value[packageName]?.taskKey
-        val job = currentKey?.let(activeJobs::get)
-            ?: activeJobs.entries.firstOrNull { it.key.packageName == packageName }?.value
-        job?.cancel()
+        synchronized(jobsLock) {
+            val currentKey = mutableStates.value[packageName]?.taskKey
+            val job = currentKey?.let(activeJobs::get)
+                ?: activeJobs.entries.firstOrNull { it.key.packageName == packageName }?.value
+            job?.cancel()
+        }
     }
 
     override fun cancel(packageName: String, versionCode: Long) {
-        activeJobs[DownloadTaskKey(packageName, versionCode)]?.cancel()
+        synchronized(jobsLock) { activeJobs[DownloadTaskKey(packageName, versionCode)]?.cancel() }
     }
 
     override fun clear(packageName: String) {
-        val jobs = activeJobs.entries
-            .filter { it.key.packageName == packageName }
-            .map { it.value }
-        jobs.forEach(Job::cancel)
-        mutableStates.update { it - packageName }
-        mutableTaskStates.update { states -> states.filterKeys { it.packageName != packageName } }
-        // 用户明确删除了任务，暂存的半成品也要一并清掉，否则最长会占盘两周。
-        // 等旧任务退出后再判一次有无接管者——否则会删掉用户"取消后立刻重下"新建的暂存目录。
-        scope.launch(Dispatchers.IO) {
+        val cleanupToken = Any()
+        val jobs = synchronized(jobsLock) {
+            pendingCleanup[packageName] = cleanupToken
+            val pending = unfinishedJobs.filterKeys { it.packageName == packageName }.values.flatten()
+            activeJobs.keys.removeAll { it.packageName == packageName }
+            mutableStates.update { it - packageName }
+            mutableTaskStates.update { states -> states.filterKeys { it.packageName != packageName } }
+            pending.forEach(Job::cancel)
+            pending
+        }
+        scope.launch(dispatcher) {
             jobs.forEach { it.join() }
-            if (activeJobs.keys.none { it.packageName == packageName }) downloader.discardStaging(packageName)
+            // 判定和删除必须与新任务注册互斥，避免删除接管者的暂存文件。
+            synchronized(jobsLock) {
+                if (pendingCleanup[packageName] === cleanupToken &&
+                    unfinishedJobs.keys.none { it.packageName == packageName }
+                ) {
+                    pendingCleanup.remove(packageName)
+                    discardStaging(packageName)
+                }
+            }
+        }
+    }
+
+    override fun clearTask(key: DownloadTaskKey) {
+        val token = Any()
+        val jobs = synchronized(jobsLock) {
+            if (mutableTaskStates.value[key]?.isClearableTask != true) return
+            pendingTaskCleanup[key] = token
+            val pending = unfinishedJobs[key]?.toList().orEmpty()
+            activeJobs.remove(key)
+            mutableTaskStates.update { it - key }
+            mutableStates.update { states ->
+                if (states[key.packageName]?.taskKey != key) states else {
+                    val replacement = mutableTaskStates.value.values.lastOrNull { it.packageName == key.packageName }
+                    if (replacement == null) states - key.packageName else states + (key.packageName to replacement)
+                }
+            }
+            pending.forEach(Job::cancel)
+            pending
+        }
+        scope.launch(dispatcher) {
+            jobs.forEach { it.join() }
+            synchronized(jobsLock) {
+                if (pendingTaskCleanup[key] === token && unfinishedJobs[key].isNullOrEmpty()) {
+                    pendingTaskCleanup.remove(key)
+                    // 文件名截断或替换可能产生碰撞；有其他任务共用目录时保留暂存。
+                    if (mutableTaskStates.value.keys.none { it != key && sameStagingDirectory(it, key) }) {
+                        discardTaskStaging(key)
+                    }
+                }
+            }
         }
     }
 
@@ -145,14 +213,14 @@ internal class DesktopDownloadDataSource(
         taskKey: DownloadTaskKey,
         job: Job,
         transform: (DownloadState) -> DownloadState,
-    ) {
-        if (activeJobs[taskKey] !== job) return
+    ) = synchronized(jobsLock) {
+        if (activeJobs[taskKey] !== job) return@synchronized
         var updatedState: DownloadState? = null
         mutableTaskStates.update { current ->
             val state = current[taskKey] ?: return@update current
             transform(state).also { updatedState = it }.let { current + (taskKey to it) }
         }
-        val updated = updatedState ?: return
+        val updated = updatedState ?: return@synchronized
         mutableStates.update { current ->
             val packageState = current[taskKey.packageName] ?: return@update current
             if (packageState.taskKey != taskKey) current

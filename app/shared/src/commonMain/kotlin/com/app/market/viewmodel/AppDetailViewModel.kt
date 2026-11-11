@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.exception.CommentSourceResolutionException
+import com.app.market.domain.exception.ReleaseAssetFilterException
+import com.app.market.resources.release_filter_no_match
 import com.app.market.resources.Res
 import com.app.market.resources.comments_unresolved
 import org.jetbrains.compose.resources.getString
@@ -110,11 +112,23 @@ class AppDetailViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                val message = if (error is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match)
+                    else error.message ?: APP_NOT_LISTED_MESSAGE
                 _uiState.update {
-                    it.copy(loading = false, errorMessage = error.message ?: APP_NOT_LISTED_MESSAGE)
+                    it.copy(loading = false, errorMessage = message)
                 }
             }
         }
+    }
+
+    suspend fun releaseAssetFilter(app: MarketAppInfo): String = sources.releaseAssetFilter(app)
+
+    suspend fun saveReleaseAssetFilter(app: MarketAppInfo, filter: String, externalQuery: String?) {
+        sources.setReleaseAssetFilter(app, filter)
+        loadJob?.cancel()
+        loadJob = null
+        _uiState.update { it.copy(detail = null, actionKind = null) }
+        load(app.appId, app.packageName, externalQuery, app.source)
     }
 
     private fun loadOptionalSections(source: AppSource, detail: AppDetail) {
@@ -218,7 +232,7 @@ class AppDetailViewModel(
             try {
                 runCatchingCancellable { downloadMeta(app, app.actionKind() == AppActionKind.UPDATE) }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }
@@ -232,7 +246,7 @@ class AppDetailViewModel(
             try {
                 runCatchingCancellable { downloadMeta(app, update = false) }
                     .onSuccess { downloads.start(it, installAfterDownload = false) }
-                    .onFailure { uiPlatform.showToast(it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

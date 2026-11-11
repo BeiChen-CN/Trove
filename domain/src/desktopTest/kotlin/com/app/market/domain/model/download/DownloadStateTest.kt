@@ -22,6 +22,15 @@ class DownloadStateTest {
     }
 
     @Test
+    fun clearableTasksExcludeProtectedPhasesAndSavedPackages() {
+        val clearable = setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.PAUSED, DownloadPhase.FAILED)
+        for (phase in DownloadPhase.entries) {
+            assertTrue(state(phase).isClearableTask == (phase in clearable), phase.name)
+            assertFalse(state(phase, "saved").isClearableTask, phase.name)
+        }
+    }
+
+    @Test
     fun pausedStateIsExplicit() {
         assertTrue(state(DownloadPhase.PAUSED).isPaused)
         assertFalse(state(DownloadPhase.DOWNLOADING).isPaused)

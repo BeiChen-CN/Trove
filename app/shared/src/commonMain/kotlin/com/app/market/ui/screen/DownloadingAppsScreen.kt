@@ -20,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.download.DownloadState
+import com.app.market.domain.model.download.taskKey
 import com.app.market.resources.Res
 import com.app.market.resources.cancel
 import com.app.market.resources.waiting_unmetered
@@ -34,18 +36,26 @@ import com.app.market.resources.download_paused
 import com.app.market.resources.download_ready
 import com.app.market.resources.downloading_apps
 import com.app.market.resources.downloading_apps_empty
+import com.app.market.resources.download_pause_all
+import com.app.market.resources.download_resume_all
+import com.app.market.resources.download_cancel_all
 import com.app.market.resources.downloading_short
 import com.app.market.resources.installing_short
 import com.app.market.resources.waiting_install_confirmation
+import com.app.market.resources.source_version_build
+import com.app.market.resources.manual_update_version_code
 import com.app.market.ui.component.AppActionButton
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.ui.component.MainTabScaffold
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.appDisplayName
 import com.app.market.viewmodel.DownloadingAppsViewModel
+import com.app.market.viewmodel.clearableTasks
+import com.app.market.viewmodel.canInstallTask
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -58,56 +68,122 @@ fun DownloadingAppsScreen(
     onOpenDetail: (DownloadState) -> Unit,
     onBack: () -> Unit,
 ) {
-    val states by viewModel.downloadStates.collectAsStateWithLifecycle()
-    val entries = remember(states) { states.values.sortedBy(DownloadState::displayName) }
-    val downloadText = stringResource(Res.string.download)
-
     MarketScaffold(
         title = stringResource(Res.string.downloading_apps),
         onBack = onBack,
     ) { innerPadding, backdropModifier, scrollBehavior ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(backdropModifier)
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+        DownloadingAppsContent(
+            viewModel = viewModel,
+            onOpenDetail = onOpenDetail,
+            modifier = Modifier.fillMaxSize().then(backdropModifier).scrollEndHaptic()
+                .overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() + PageVerticalPadding,
                 bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
             ),
-        ) {
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(top = 120.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.downloading_apps_empty),
-                            style = MiuixTheme.textStyles.main,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+        )
+    }
+}
+
+@Composable
+fun DownloadingAppsTab(
+    viewModel: DownloadingAppsViewModel,
+    bottomPadding: Dp,
+    onOpenDetail: (DownloadState) -> Unit,
+) {
+    MainTabScaffold(title = stringResource(Res.string.downloading_apps)) { topPadding, backdropModifier, scrollBehavior ->
+        DownloadingAppsContent(
+            viewModel = viewModel,
+            onOpenDetail = onOpenDetail,
+            modifier = Modifier.fillMaxSize().then(backdropModifier).scrollEndHaptic()
+                .overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = topPadding + PageVerticalPadding,
+                bottom = bottomPadding + PageVerticalPadding,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun DownloadingAppsContent(
+    viewModel: DownloadingAppsViewModel,
+    onOpenDetail: (DownloadState) -> Unit,
+    modifier: Modifier,
+    contentPadding: PaddingValues,
+) {
+    val tasks by viewModel.taskStates.collectAsStateWithLifecycle()
+    val resumingTasks by viewModel.resumingTasks.collectAsStateWithLifecycle()
+    val entries = remember(tasks) {
+        tasks.values.sortedWith(compareBy(DownloadState::displayName, DownloadState::packageName, DownloadState::versionCode))
+    }
+    val downloadText = stringResource(Res.string.download)
+
+    LazyColumn(modifier = modifier, contentPadding = contentPadding) {
+        if (entries.isEmpty()) {
+            item(key = "empty") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 120.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.downloading_apps_empty),
+                        style = MiuixTheme.textStyles.main,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
                 }
-            } else {
-                itemsIndexed(entries, key = { _, state -> state.packageName }) { index, state ->
-                    CardSegmentContainer(
-                        isFirst = index == 0,
-                        isLast = index == entries.lastIndex,
-                        modifier = Modifier.animateItem(placementSpec = null),
-                    ) {
-                        DownloadingAppRow(
-                            state = state,
-                            actionText = downloadText,
-                            onOpenDetail = { onOpenDetail(state) },
-                            onResume = { viewModel.resume(state) },
-                            onInstallDownloaded = viewModel::installDownloaded,
-                            onPause = viewModel::pause,
-                            onCancel = viewModel::cancel,
-                        )
-                    }
+            }
+        } else {
+            item(key = "batch_actions") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppTextButton(
+                        text = stringResource(Res.string.download_pause_all),
+                        onClick = viewModel::pauseAll,
+                        enabled = resumingTasks.isNotEmpty() || tasks.values.any {
+                            it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING
+                        },
+                        modifier = Modifier.weight(1f),
+                        minWidth = 0.dp,
+                    )
+                    AppTextButton(
+                        text = stringResource(Res.string.download_resume_all),
+                        onClick = viewModel::resumeAll,
+                        enabled = tasks.any { (key, state) ->
+                            state.phase == DownloadPhase.PAUSED && key !in resumingTasks
+                        },
+                        modifier = Modifier.weight(1f),
+                        minWidth = 0.dp,
+                    )
+                    AppTextButton(
+                        text = stringResource(Res.string.download_cancel_all),
+                        onClick = viewModel::cancelAll,
+                        enabled = clearableTasks(tasks).isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        minWidth = 0.dp,
+                    )
+                }
+            }
+            itemsIndexed(entries, key = { _, state ->
+                state.taskKey.let { "${it.packageName.length}:${it.packageName}:${it.versionCode}" }
+            }) { index, state ->
+                CardSegmentContainer(
+                    isFirst = index == 0,
+                    isLast = index == entries.lastIndex,
+                    modifier = Modifier.animateItem(placementSpec = null),
+                ) {
+                    DownloadingAppRow(
+                        state = state,
+                        actionText = downloadText,
+                        onOpenDetail = { onOpenDetail(state) },
+                        onResume = { viewModel.resume(state) },
+                        canInstall = canInstallTask(state, tasks[state.taskKey]),
+                        onInstallDownloaded = { viewModel.installDownloaded(state) },
+                        onPause = { viewModel.pause(state.taskKey) },
+                        onCancel = { viewModel.cancel(state.taskKey) },
+                    )
                 }
             }
         }
@@ -120,9 +196,10 @@ private fun DownloadingAppRow(
     actionText: String,
     onOpenDetail: () -> Unit,
     onResume: () -> Unit,
-    onInstallDownloaded: (String) -> Unit,
-    onPause: (String) -> Unit,
-    onCancel: (String) -> Unit,
+    canInstall: Boolean,
+    onInstallDownloaded: () -> Unit,
+    onPause: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -146,6 +223,17 @@ private fun DownloadingAppRow(
                 style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
             )
             Text(
+                text = if (state.versionName.isBlank()) {
+                    "${stringResource(Res.string.manual_update_version_code)} ${state.versionCode}"
+                } else {
+                    stringResource(Res.string.source_version_build, state.versionName, state.versionCode)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
                 text = statusText(state),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -158,18 +246,19 @@ private fun DownloadingAppRow(
             actionText = actionText,
             actionKind = AppActionKind.INSTALL,
             downloadState = state,
+            enabled = !state.isComplete || canInstall,
             onAction = onResume,
             onResumeDownload = onResume,
-            onInstallDownloaded = onInstallDownloaded,
-            onCancel = onPause,
+            onInstallDownloaded = { onInstallDownloaded() },
+            onCancel = { onPause() },
             minHeight = 34.dp,
             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             modifier = Modifier.width(70.dp),
         )
-        if (state.phase != DownloadPhase.INSTALLING && state.phase != DownloadPhase.AWAITING_USER_ACTION) {
+        if (state.isClearableTask) {
             AppTextButton(
                 text = stringResource(Res.string.cancel),
-                onClick = { onCancel(state.packageName) },
+                onClick = onCancel,
                 minHeight = 34.dp,
                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             )

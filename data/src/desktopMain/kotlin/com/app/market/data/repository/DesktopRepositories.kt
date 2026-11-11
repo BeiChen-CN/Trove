@@ -1,5 +1,7 @@
 package com.app.market.data.repository
 
+import com.app.market.data.local.PreferencesDataSource
+import com.app.market.data.local.preferences.InstallerPreferenceKeys
 import com.app.market.domain.model.installed.PackageChange
 import com.app.market.domain.model.installer.InstallerCandidate
 import com.app.market.domain.model.installer.InstallerMode
@@ -12,6 +14,7 @@ import com.app.market.domain.repository.PackageRepository
 import com.app.market.domain.repository.SavedPackageRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.map
 import java.awt.Desktop
 import java.net.URI
 
@@ -28,7 +31,15 @@ class DesktopPackageRepositoryImpl : PackageRepository {
     }
 }
 
-class DesktopInstallerPreferencesRepositoryImpl : InstallerPreferencesRepository {
+internal class DesktopInstallerPreferencesRepositoryImpl(
+    private val preferences: PreferencesDataSource,
+) : InstallerPreferencesRepository {
+    override fun downloadConcurrencySupported(): Boolean = true
+    override fun downloadConcurrency() = preferences.observe(InstallerPreferenceKeys.DownloadConcurrency)
+        .map { it?.toIntOrNull()?.coerceIn(1, 8) ?: 3 }
+    override suspend fun setDownloadConcurrency(count: Int) {
+        preferences.put(InstallerPreferenceKeys.DownloadConcurrency, count.coerceIn(1, 8).toString())
+    }
     override suspend fun mode(): InstallerMode = InstallerMode.STANDARD
     override suspend fun setMode(mode: InstallerMode) {}
     override suspend fun thirdPartyInstallerPackage(): String = ""

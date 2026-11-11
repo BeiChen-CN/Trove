@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 internal class AppUpdateRepositoryImpl(
     private val client: HttpClient,
     private val inspector: ReleaseApkInspector,
+    private val mirror: com.app.market.data.remote.releases.GithubReleaseMirror? = null,
 ) : AppUpdateRepository {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
@@ -46,7 +47,8 @@ internal class AppUpdateRepositoryImpl(
             ?: return null
         val tagVersion = release.tagNamed.removePrefix("v").removePrefix("V")
         val assetCode = VERSION_CODE_IN_ASSET.find(asset.name)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val identity = if (assetCode > 0L) null else inspect(asset.browserDownloadUrl, asset.size)
+        val downloadUrl = mirror?.map(asset.browserDownloadUrl) ?: asset.browserDownloadUrl
+        val identity = if (assetCode > 0L) null else inspect(downloadUrl, asset.size)
         val versionCode = assetCode.takeIf { it > 0L } ?: identity?.versionCode ?: return null
         return AppUpdateInfo(
             versionName = identity?.versionName?.takeIf { it.isNotBlank() } ?: tagVersion,
@@ -58,6 +60,8 @@ internal class AppUpdateRepositoryImpl(
             size = asset.size.takeIf { it > 0L } ?: identity?.size ?: 0L,
         )
     }
+
+    override suspend fun resolveDownloadUrl(url: String): String = mirror?.map(url) ?: url
 
     private suspend fun inspect(url: String, size: Long): com.app.market.data.remote.releases.ReleaseApkIdentity? =
         try {
@@ -87,7 +91,7 @@ internal class AppUpdateRepositoryImpl(
     )
 
     private companion object {
-        const val LATEST_RELEASE_URL = "https://api.github.com/repos/BeiChen-CN/AppHarbor/releases/latest"
+        const val LATEST_RELEASE_URL = "https://api.github.com/repos/BeiChen-CN/Trove/releases/latest"
         val VERSION_CODE_IN_ASSET = Regex("""-(\d+)\.apk$""", RegexOption.IGNORE_CASE)
     }
 }

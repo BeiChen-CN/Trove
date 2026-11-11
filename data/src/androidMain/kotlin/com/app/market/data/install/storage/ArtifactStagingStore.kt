@@ -13,7 +13,10 @@ internal class ArtifactStagingStore(private val context: Context) {
     fun ensureSpaceFor(taskId: String, requiredBytes: Long) {
         if (requiredBytes <= 0L) return
         val alreadyStaged = File(root, sanitize(taskId)).walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        val needed = (requiredBytes - alreadyStaged).coerceAtLeast(0L) * 2 + SPACE_HEADROOM_BYTES
+        // 暂存仍需补齐剩余字节，合并分片或创建安装会话还需一份完整大小。
+        val remaining = (requiredBytes - alreadyStaged).coerceAtLeast(0L)
+        val needed = if (requiredBytes > Long.MAX_VALUE - remaining - SPACE_HEADROOM_BYTES) Long.MAX_VALUE
+        else requiredBytes + remaining + SPACE_HEADROOM_BYTES
         val usable = runCatching { context.filesDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
         if (usable < needed) {
             throw InstallPipelineException(

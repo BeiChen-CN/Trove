@@ -51,29 +51,39 @@ android {
     // 凭据优先读环境变量（CI 与本地开发都适用），local.properties 仅作本地兜底，
     // 避免明文密码成为唯一来源。
     fun credential(key: String): String? =
-        System.getenv(key)?.takeIf { it.isNotBlank() } ?: properties.getProperty(key)
+        providers.environmentVariable(key).orNull?.takeIf { it.isNotBlank() }
+            ?: properties.getProperty(key)?.takeIf { it.isNotBlank() }
 
     val keystorePath = credential("KEYSTORE_PATH")
     val keystorePwd = credential("KEYSTORE_PASS")
     val alias = credential("KEY_ALIAS")
     val pwd = credential("KEY_PASSWORD")
-    if (keystorePath != null) {
-        signingConfigs {
-            register("github") {
-                storeFile = file(keystorePath)
-                storePassword = keystorePwd
-                keyAlias = alias
-                keyPassword = pwd
-                enableV3Signing = true
-                enableV4Signing = true
+    val keystoreFile = keystorePath?.let { file(it) }
+    val missingCredentials = listOfNotNull(
+        "KEYSTORE_PATH".takeIf { keystorePath == null },
+        "KEYSTORE_PASS".takeIf { keystorePwd == null },
+        "KEY_ALIAS".takeIf { alias == null },
+        "KEY_PASSWORD".takeIf { pwd == null },
+    )
+    tasks.register("validateReleaseSigningCredentials") {
+        doLast {
+            if (missingCredentials.isNotEmpty()) {
+                throw GradleException("Missing release signing credentials: ${missingCredentials.joinToString()}")
+            }
+            if (keystoreFile?.isFile != true) {
+                throw GradleException("Release signing keystore is missing or is not a file (KEYSTORE_PATH).")
             }
         }
-    } else {
-        signingConfigs {
-            register("release") {
-                enableV3Signing = true
-                enableV4Signing = true
-            }
+    }
+
+    signingConfigs {
+        register("release") {
+            storeFile = keystoreFile
+            storePassword = keystorePwd
+            keyAlias = alias
+            keyPassword = pwd
+            enableV3Signing = true
+            enableV4Signing = true
         }
     }
 
@@ -83,10 +93,11 @@ android {
             isShrinkResources = true
             vcsInfo.include = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules-android.pro")
-            signingConfig = signingConfigs.getByName(if (keystorePath != null) "github" else "debug")
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            if (keystorePath != null) signingConfig = signingConfigs.getByName("github")
+            // 保持既有签名，避免已安装的调试版在升级时因证书变化而失败。
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -123,6 +134,22 @@ android {
 
 androidComponents {
     onVariants { variant ->
+        if (variant.buildType == "release") {
+            val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
+            val artifactTasks = setOf(
+                "assemble$variantName",
+                "bundle$variantName",
+                "package$variantName",
+                "package${variantName}Bundle",
+                "sign${variantName}Bundle",
+                "validateSigning$variantName",
+            )
+            tasks.configureEach {
+                if (name in artifactTasks) {
+                    dependsOn("validateReleaseSigningCredentials")
+                }
+            }
+        }
         variant.outputs.forEach { output ->
             (output as? VariantOutputImpl)?.outputFileName?.set(
                 output.versionName.zip(output.versionCode) { versionName, versionCode ->

@@ -3,6 +3,7 @@ package com.app.market.ui.util
 import com.app.market.domain.repository.MainTabId
 import com.app.market.resources.Res
 import com.app.market.resources.nav_categories
+import com.app.market.resources.nav_downloads
 import com.app.market.resources.nav_recommendations
 import com.app.market.resources.nav_search
 import com.app.market.resources.nav_settings
@@ -17,4 +18,5 @@ val MainTabId.labelRes: StringResource
         MainTabId.UPDATES -> Res.string.nav_updates
         MainTabId.SEARCH -> Res.string.nav_search
         MainTabId.SETTINGS -> Res.string.nav_settings
+        MainTabId.DOWNLOADS -> Res.string.nav_downloads
     }

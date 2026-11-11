@@ -11,6 +11,7 @@ import com.app.market.platform.UiPlatform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -21,6 +22,11 @@ data class InstallerSettingsUiState(
     val deleteAfterUpdate: Boolean = false,
     val userActionNotRequiredConfigurable: Boolean = false,
     val userActionNotRequiredEnabled: Boolean = false,
+    val downloadConcurrencySupported: Boolean = false,
+    val downloadConcurrency: Int = 3,
+    val parallelDownloadSupported: Boolean = false,
+    val parallelDownloadEnabled: Boolean = false,
+    val parallelDownloadConnections: Int = 4,
     val deltaUpdateSupported: Boolean = false,
     val deltaUpdateEnabled: Boolean = false,
     val deltaFallbackNoticeEnabled: Boolean = true,
@@ -79,6 +85,11 @@ class InstallerSettingsViewModel(
             deleteAfterUpdate = controller.deleteAfterUpdate(),
             userActionNotRequiredConfigurable = controller.userActionNotRequiredConfigurable(),
             userActionNotRequiredEnabled = controller.userActionNotRequiredEnabled(),
+            downloadConcurrencySupported = controller.downloadConcurrencySupported(),
+            downloadConcurrency = controller.downloadConcurrency().first(),
+            parallelDownloadSupported = controller.parallelDownloadSupported(),
+            parallelDownloadEnabled = controller.parallelDownloadEnabled(),
+            parallelDownloadConnections = controller.parallelDownloadConnections(),
             deltaUpdateSupported = controller.deltaUpdateSupported(),
             deltaUpdateEnabled = controller.deltaUpdateEnabled(),
             deltaFallbackNoticeEnabled = controller.deltaFallbackNoticeEnabled(),
@@ -167,6 +178,23 @@ class InstallerSettingsViewModel(
     fun setDeltaFallbackNoticeEnabled(enabled: Boolean) {
         _uiState.update { it.copy(deltaFallbackNoticeEnabled = enabled) }
         viewModelScope.launch { controller.setDeltaFallbackNoticeEnabled(enabled) }
+    }
+
+    fun setDownloadConcurrency(count: Int) {
+        val safe = count.coerceIn(1, 8)
+        _uiState.update { it.copy(downloadConcurrency = safe) }
+        viewModelScope.launch { controller.setDownloadConcurrency(safe) }
+    }
+
+    fun setParallelDownloadEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(parallelDownloadEnabled = enabled) }
+        viewModelScope.launch { controller.setParallelDownloadEnabled(enabled) }
+    }
+
+    fun setParallelDownloadConnections(count: Int) {
+        val safe = count.coerceIn(2, 8)
+        _uiState.update { it.copy(parallelDownloadConnections = safe) }
+        viewModelScope.launch { controller.setParallelDownloadConnections(safe) }
     }
 
     fun setDeltaUpdateEnabled(enabled: Boolean) {

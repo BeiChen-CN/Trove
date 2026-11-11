@@ -28,11 +28,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.market.AppCategory
+import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.repository.AppCategorySources
+import com.app.market.domain.repository.GameCategorySources
 import com.app.market.domain.model.market.AppSubCategory
 import com.app.market.domain.model.market.GameSubCategory
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.resources.Res
 import com.app.market.resources.category_education
+import com.app.market.resources.category_source
+import com.app.market.resources.category_load_failed
+import com.app.market.resources.category_ranking_hot
+import com.app.market.resources.category_ranking_new
+import com.app.market.resources.category_ranking_sell
 import com.app.market.resources.category_media
 import com.app.market.resources.category_office
 import com.app.market.resources.category_shopping
@@ -64,6 +72,8 @@ import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MainTabScaffold
 import com.app.market.ui.component.PageVerticalPadding
+import com.app.market.ui.component.SourcePickerDialog
+import com.app.market.ui.util.appSourceLabel
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.installActionText
 import com.app.market.viewmodel.CategoryViewModel
@@ -84,6 +94,7 @@ fun CategoryTab(
     onOpenDetail: (MarketAppInfo) -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf(AppCategory.GAMES) }
+    var picker by remember { mutableStateOf(false) }
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val states by viewModel.states.collectAsStateWithLifecycle()
     val downloadStates by viewModel.downloadStates.collectAsStateWithLifecycle()
@@ -131,7 +142,13 @@ fun CategoryTab(
                     )
                 }
             }
-            item(key = "sub-categories") {
+            if (state.source != null) item(key = "source") {
+                AppTextButton(
+                    text = "${stringResource(Res.string.category_source)}: ${appSourceLabel(state.source)}",
+                    onClick = { picker = true },
+                )
+            }
+            if (state.source == AppSource.XIAOMI) item(key = "sub-categories") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -155,10 +172,23 @@ fun CategoryTab(
                     }
                 }
             }
-            if (state.loading && state.items.isEmpty()) {
+            if (state.source != AppSource.XIAOMI && state.options.isNotEmpty()) item(key = "options") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.options.forEach { option ->
+                        val label = if (state.source == AppSource.TAPTAP) when (option.id) {
+                            "hot" -> stringResource(Res.string.category_ranking_hot)
+                            "new" -> stringResource(Res.string.category_ranking_new)
+                            "sell" -> stringResource(Res.string.category_ranking_sell)
+                            else -> option.name
+                        } else option.name
+                        CategoryToggle(label, state.selectedOptionId == option.id) { viewModel.selectOption(category, option.id) }
+                    }
+                }
+            }
+            if ((state.loading || state.source == null) && state.items.isEmpty()) {
                 item(key = "loading") { LoadingBox(Modifier.fillMaxWidth().padding(vertical = 80.dp)) }
             }
-            if (state.errorMessage.isNotBlank() && state.items.isEmpty()) {
+            if (state.failed) {
                 item(key = "error") {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
@@ -166,14 +196,14 @@ fun CategoryTab(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = state.errorMessage,
+                            text = state.errorMessage.ifBlank { stringResource(Res.string.category_load_failed) },
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
-                        AppTextButton(text = stringResource(Res.string.retry), onClick = { viewModel.refresh(category) })
+                        AppTextButton(text = stringResource(Res.string.retry), onClick = { viewModel.retry(category) })
                     }
                 }
             }
-            if (!state.loading && state.items.isEmpty() && state.errorMessage.isBlank()) {
+            if (state.source != null && !state.loading && state.items.isEmpty() && !state.failed) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -207,6 +237,14 @@ fun CategoryTab(
             }
         }
     }
+    SourcePickerDialog(
+        show = picker,
+        title = stringResource(Res.string.category_source),
+        options = if (category == AppCategory.APPS) AppCategorySources else GameCategorySources,
+        selected = state.source,
+        onSelect = { viewModel.selectSource(category, it) },
+        onDismiss = { picker = false },
+    )
 }
 
 @Composable

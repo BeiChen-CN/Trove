@@ -61,6 +61,8 @@ internal class HuaweiProtocol(
         return response
     }
 
+    suspend fun storefrontTabs(): List<HuaweiTab> = session(profiles.load(AppSource.HUAWEI)).tabs
+
     private suspend fun session(profile: MarketProfile): HuaweiSession {
         val gateway = huaweiGateway(profile.co)
         val installId = huaweiInstallId()

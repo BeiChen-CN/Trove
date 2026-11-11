@@ -1,6 +1,8 @@
 package com.app.market.domain.repository
 
 import com.app.market.domain.model.installer.InstallerMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /** Persisted installer settings and availability of platform-dependent installer options. */
 interface InstallerPreferencesRepository {
@@ -15,6 +17,15 @@ interface InstallerPreferencesRepository {
     fun userActionNotRequiredConfigurable(): Boolean
     suspend fun userActionNotRequiredEnabled(): Boolean
     suspend fun setUserActionNotRequiredEnabled(enabled: Boolean)
+    /** 分片下载仅在平台支持且用户启用时使用。 */
+    fun downloadConcurrencySupported(): Boolean = false
+    fun downloadConcurrency(): Flow<Int> = flowOf(3)
+    suspend fun setDownloadConcurrency(count: Int) {}
+    fun parallelDownloadSupported(): Boolean = false
+    suspend fun parallelDownloadEnabled(): Boolean = false
+    suspend fun setParallelDownloadEnabled(enabled: Boolean) {}
+    suspend fun parallelDownloadConnections(): Int = 4
+    suspend fun setParallelDownloadConnections(count: Int) {}
     fun deltaUpdateSupported(): Boolean
     suspend fun deltaUpdateEnabled(): Boolean
     suspend fun setDeltaUpdateEnabled(enabled: Boolean)

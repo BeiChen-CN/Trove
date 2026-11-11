@@ -12,6 +12,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -66,6 +68,8 @@ fun MarketSourceRepository.aggregateUpdatesFlow(
                         }
                     }
                 } catch (_: TimeoutCancellationException) {
+                    // 外层任务超时也是取消，不能误判为来源超时。
+                    currentCoroutineContext().ensureActive()
                     lock.withLock { failures[source] = SourceCheckFailure.TIMEOUT }
                 } catch (error: CancellationException) {
                     throw error
@@ -93,7 +97,10 @@ suspend fun MarketSourceRepository.aggregateManualUpdate(
     val results = selected.distinct().map { source -> async {
         slots.withPermit {
             try { Result.success(withTimeout(timeoutMillis) { checkManualUpdate(source, request) }) }
-            catch (error: TimeoutCancellationException) { Result.failure(UpdateSourceTimeoutException(source, error)) }
+            catch (error: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Result.failure(UpdateSourceTimeoutException(source, error))
+            }
             catch (error: CancellationException) { throw error }
             catch (error: InstalledPackagesUnavailableException) { throw error }
             catch (error: Exception) { Result.failure(error) }

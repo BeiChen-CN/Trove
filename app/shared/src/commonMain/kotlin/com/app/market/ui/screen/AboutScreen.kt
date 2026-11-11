@@ -410,8 +410,8 @@ private fun AboutContent(
                         )
                         ArrowPreference(
                             title = stringResource(Res.string.about_github),
-                            summary = "github.com/BeiChen-CN/AppHarbor",
-                            onClick = { onOpenUrl("https://github.com/BeiChen-CN/AppHarbor") },
+                            summary = "github.com/BeiChen-CN/Trove",
+                            onClick = { onOpenUrl("https://github.com/BeiChen-CN/Trove") },
                         )
                     }
 

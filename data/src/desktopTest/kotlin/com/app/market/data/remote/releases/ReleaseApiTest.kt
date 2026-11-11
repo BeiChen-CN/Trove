@@ -15,6 +15,60 @@ import kotlin.test.assertFailsWith
 
 class ReleaseApiTest {
     @Test
+    fun githubSkipsDraftsAndPaginatesPastPrereleases() = runBlocking {
+        val pages = mutableListOf<Int>()
+        val asset = """[{"name":"app.apk","browser_download_url":"https://example.test/app.apk"}]"""
+        val client = HttpClient(MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/repos/owner/app" -> "{}"
+                "/repos/owner/app/releases" -> {
+                    assertEquals("100", request.url.parameters["per_page"])
+                    val page = request.url.parameters["page"]!!.toInt()
+                    pages += page
+                    if (page == 1) List(100) { index ->
+                        if (index == 0) """{"draft":true,"body":"draft","assets":$asset}"""
+                        else """{"prerelease":true,"body":"preview","assets":$asset}"""
+                    }.joinToString(",", "[", "]")
+                    else """[{"body":"stable","assets":$asset}]"""
+                }
+                else -> error("Unexpected URL ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            val api = ReleaseApi(client)
+            val ref = ReleaseRepositoryRef(AppSource.GITHUB, "owner/app")
+            assertEquals("stable", api.latest(ref)?.notes)
+            assertEquals(listOf(1, 2), pages)
+            pages.clear()
+            assertEquals("preview", api.latest(ref, includePrereleases = true)?.notes)
+            assertEquals(listOf(1), pages)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun gitlabPreviewTagsAreOptInAndUpcomingAlwaysExcluded() = runBlocking {
+        val client = HttpClient(MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/api/v4/projects/group%2Fapp" -> "{}"
+                "/api/v4/projects/group%2Fapp/releases" -> """[
+                    {"tag_name":"v3","upcoming_release":true,"description":"upcoming","assets":{"links":[{"name":"a.apk","url":"https://example.test/a.apk"}]}},
+                    {"tag_name":"v2.0-RC1+build.5","description":"preview","assets":{"links":[{"name":"a.apk","url":"https://example.test/a.apk"}]}},
+                    {"tag_name":"v1","description":"stable","assets":{"links":[{"name":"a.apk","url":"https://example.test/a.apk"}]}}
+                ]"""
+                else -> error("Unexpected URL ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            val api = ReleaseApi(client)
+            val ref = ReleaseRepositoryRef(AppSource.GITLAB, "group/app")
+            assertEquals("stable", api.latest(ref)?.notes)
+            assertEquals("preview", api.latest(ref, includePrereleases = true)?.notes)
+        } finally { client.close() }
+    }
+
+    @Test
     fun gitlabSearchUsesPublicProjectsAndEncodedSubgroupReleasePath() = runBlocking {
         val client = HttpClient(MockEngine { request ->
             val body = when (request.url.encodedPath) {

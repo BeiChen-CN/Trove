@@ -138,7 +138,8 @@ private val commonDataModule = module {
     singleOf(::UpdateHistoryRepositoryImpl) { bind<UpdateHistoryRepository>() }
 
     singleOf(::AnonymousAccountRepositoryImpl) { bind<AccountRepository>() }
-    singleOf(::AppUpdateRepositoryImpl) { bind<AppUpdateRepository>() }
+    single { com.app.market.data.remote.releases.GithubReleaseMirror(get()) }
+    single<AppUpdateRepository> { AppUpdateRepositoryImpl(get(), get(), get()) }
     singleOf(::UpdateInfoCache)
     singleOf(::XiaomiClient)
     singleOf(::XiaomiHttpClient)
@@ -186,9 +187,9 @@ private val commonDataModule = module {
     single { GithubTokenHolder() }
     single { ReleaseApi(get(), get()) }
     singleOf(::ReleaseTokenRepositoryImpl) { bind<ReleaseTokenRepository>() }
-    single { ReleaseSourceRepository(get(), get(), get(), get(), get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture) }
+    single { ReleaseSourceRepository(get(), get(), get(), get(), get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture, get()) }
     singleOf(::LsposedApi)
-    single { LsposedRepository(get(), get(), get(), get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture) }
+    single { LsposedRepository(get(), get(), get(), get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture, get()) }
     single { TencentApiConfig() }
     singleOf(::TencentApi)
     singleOf(::TencentRepositoryImpl) { bind<TencentRepository>() }

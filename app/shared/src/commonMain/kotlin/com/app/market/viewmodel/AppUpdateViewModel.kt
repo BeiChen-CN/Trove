@@ -65,21 +65,24 @@ class AppUpdateViewModel(
 
     fun startUpdate() {
         val info = state.update ?: return
-        val meta = DownloadMeta(
-            appId = 0L,
-            packageName = VersionInfo.PACKAGE_NAME,
-            displayName = VersionInfo.APP_NAME,
-            versionName = info.versionName,
-            versionCode = info.versionCode,
-            url = info.downloadUrl,
-            size = info.size,
-            parts = listOf(DownloadPart(info.assetName, "base", info.downloadUrl, info.size)),
-            changeLog = info.changelog,
-            source = AppSource.GITHUB,
-        )
-        downloads.start(meta, installAfterDownload = true)
-        state = state.copy(dialogVisible = false, started = true)
-        mutableState.value = state
+        viewModelScope.launch {
+            val url = repository.resolveDownloadUrl(info.downloadUrl)
+            val meta = DownloadMeta(
+                appId = 0L,
+                packageName = VersionInfo.PACKAGE_NAME,
+                displayName = VersionInfo.APP_NAME,
+                versionName = info.versionName,
+                versionCode = info.versionCode,
+                url = url,
+                size = info.size,
+                parts = listOf(DownloadPart(info.assetName, "base", url, info.size)),
+                changeLog = info.changelog,
+                source = AppSource.GITHUB,
+            )
+            downloads.start(meta, installAfterDownload = true)
+            state = state.copy(dialogVisible = false, started = true)
+            mutableState.value = state
+        }
     }
 
     fun consumeStarted() {

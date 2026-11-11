@@ -42,6 +42,7 @@ internal class LsposedRepository(
     private val inspector: ReleaseApkInspector,
     private val installed: InstalledPackagesRepository,
     private val cpuArchitecture: String = "arm64-v8a,armeabi-v7a",
+    private val mirror: com.app.market.data.remote.releases.GithubReleaseMirror? = null,
 ) {
     private data class Resolved(val detail: AppDetail, val asset: LsposedAsset, val fetchedAt: Long)
 
@@ -82,15 +83,16 @@ internal class LsposedRepository(
             throw MarketException("模块版本已变化，请刷新详情后重试")
         }
         val asset = resolved.asset
+        val downloadUrl = mirror?.map(asset.preferredUrl) ?: asset.preferredUrl
         return DownloadMeta(
             appId = app.appId,
             packageName = latest.packageName,
             displayName = latest.displayName,
             versionName = latest.versionName,
             versionCode = latest.versionCode,
-            url = asset.preferredUrl,
+            url = downloadUrl,
             size = latest.apkSize,
-            parts = listOf(DownloadPart(asset.name, "base", asset.preferredUrl, latest.apkSize)),
+            parts = listOf(DownloadPart(asset.name, "base", downloadUrl, latest.apkSize)),
             icon = latest.icon,
             changeLog = resolved.detail.changeLog,
             source = AppSource.LSPOSED,
@@ -154,7 +156,7 @@ internal class LsposedRepository(
         var firstFailure: Exception? = null
         for (asset in candidates) {
             val identity = try {
-                inspector.inspect(asset.preferredUrl, asset.size)
+                inspector.inspect(mirror?.map(asset.preferredUrl) ?: asset.preferredUrl, asset.size)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

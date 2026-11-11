@@ -1,12 +1,30 @@
 <resources>
+    <string name="github_release_mirror">GitHub Release download mirror</string>
+    <string name="github_release_mirror_summary">HTTPS mirror prefix; leave empty to disable. Public release asset URLs are sent to this service.</string>
+    <string name="github_release_mirror_invalid">Enter a valid HTTPS mirror prefix without credentials, query, or fragment.</string>
+    <string name="release_filter_title">Release APK filename filter</string>
+    <string name="release_filter_hint">Match a filename substring, ignoring case. Leave empty for automatic selection.</string>
+    <string name="release_filter_label">Filename substring</string>
+    <string name="release_filter_no_match">No APK matches the filename filter. Adjust or clear it in app details.</string>
+    <string name="category_load_failed">Could not load categories</string>
+    <string name="category_ranking_hot">Popular</string>
+    <string name="category_ranking_new">New</string>
+    <string name="category_ranking_sell">Top selling</string>
     <string name="app_name">Trove</string>
     <string name="desktop_window_title">Trove</string>
+    <string name="download_concurrency">Concurrent download tasks</string>
+    <string name="download_concurrency_summary">Maximum simultaneous tasks; active tasks finish when reduced</string>
+    <string name="parallel_download">Parallel downloads</string>
+    <string name="parallel_download_summary">Download large packages using multiple connections</string>
+    <string name="parallel_download_connections">Connections per download</string>
+    <string name="parallel_download_connections_summary">Maximum connections for each package</string>
 
     <!-- Navigation -->
     <string name="nav_today">Today</string>
     <string name="nav_updates">Updates</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
+    <string name="nav_downloads">Downloads</string>
 
     <!-- Common -->
     <string name="back">Back</string>
@@ -44,6 +62,7 @@
     <string name="download_resume">Resume</string>
     <string name="open_failed">Unable to open app</string>
     <string name="download_failed">Download failed</string>
+    <string name="download_resume_version_mismatch">The requested version is no longer available</string>
     <string name="reserve">Pre-order</string>
 
     <!-- Updates -->
@@ -301,6 +320,9 @@
     <string name="downloading_apps">Active downloads</string>
     <string name="downloading_apps_summary">View and manage in-progress downloads</string>
     <string name="downloading_apps_empty">No download tasks</string>
+    <string name="download_pause_all">Pause all</string>
+    <string name="download_resume_all">Resume all</string>
+    <string name="download_cancel_all">Cancel all</string>
     <string name="download_ready">Ready to install</string>
     <string name="download_finished">Completed</string>
     <string name="saved_package_delete_confirm">Delete "%1$s"?</string>
@@ -355,6 +377,9 @@
     <string name="include_prerelease_updates_summary">Allow beta and RC updates in aggregate checks; installed test versions can continue their channel.</string>
     <string name="aggregate_sources">Aggregate update sources</string>
     <string name="aggregate_sources_summary">%1$d sources selected</string>
+    <string name="update_check_timeout">Timeout per update source</string>
+    <string name="update_check_timeout_summary">Skip a source when its update check takes too long</string>
+    <string name="update_check_timeout_seconds">%1$d seconds</string>
     <string name="aggregate_sources_order_hint">Long-press a selected source and drag to reorder. The topmost source wins unless a lower one has a newer version.</string>
     <string name="aggregate_source_priority">Priority %1$d</string>
     <string name="hidden_main_tabs">Visible tabs</string>

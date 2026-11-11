@@ -1,5 +1,6 @@
 package com.app.market.data.repository
 
+import com.app.market.data.install.network.prepareStagingIdentity
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
 import com.sun.net.httpserver.HttpServer
@@ -78,6 +79,34 @@ class DesktopPackageDownloaderResumeTest {
     }
 
     @Test
+    fun discardTaskStagingKeepsOtherVersionsAndSavedFiles() {
+        val first = root.resolve(".staging/com.example.app-1")
+        val second = root.resolve(".staging/com.example.app-2")
+        Files.createDirectories(first)
+        Files.createDirectories(second)
+        Files.write(first.resolve("part"), byteArrayOf(1))
+        Files.write(second.resolve("part"), byteArrayOf(2))
+        val saved = root.resolve("saved.apk")
+        Files.write(saved, byteArrayOf(3))
+        downloader().discardStaging(com.app.market.domain.model.download.DownloadTaskKey("com.example.app", 1L))
+        assertFalse(Files.exists(first))
+        assertTrue(Files.exists(second.resolve("part")))
+        assertTrue(Files.exists(saved))
+    }
+
+    @Test
+    fun existingPackageFileIsPreserved() = runBlocking {
+        val meta = meta()
+        val existing = root.resolve(fileName(meta))
+        val original = byteArrayOf(1, 2, 3)
+        Files.write(existing, original)
+        downloader().download(meta) { _, _ -> }
+        assertContentEquals(original, Files.readAllBytes(existing))
+        val second = root.resolve(fileName(meta).removeSuffix(".apk") + "-1.apk")
+        assertContentEquals(payload, Files.readAllBytes(second))
+    }
+
+    @Test
     fun freshDownloadVerifiesAndCleansStaging() = runBlocking {
         val meta = meta()
         val downloader = downloader()
@@ -93,6 +122,7 @@ class DesktopPackageDownloaderResumeTest {
     fun resumeContinuesFromExistingBytesWithRange() = runBlocking {
         val meta = meta()
         Files.createDirectories(stagingDirectory(meta))
+        prepareStagingIdentity(stagingFile(meta).toFile(), meta.parts.single().url, meta.requestHeaders, meta.parts.single().size, meta.parts.single().hash)
         Files.write(stagingFile(meta), payload.copyOfRange(0, RESUME_OFFSET))
 
         val progress = mutableListOf<Long>()
@@ -105,10 +135,26 @@ class DesktopPackageDownloaderResumeTest {
     }
 
     @Test
+    fun changedDownloadUrlDiscardsOldPartialFile() = runBlocking {
+        val original = meta()
+        Files.createDirectories(stagingDirectory(original))
+        val part = original.parts.single()
+        prepareStagingIdentity(stagingFile(original).toFile(), part.url, original.requestHeaders, part.size, part.hash)
+        Files.write(stagingFile(original), payload.copyOfRange(0, RESUME_OFFSET))
+        val changed = original.copy(url = original.url + "?mirror=1", parts = listOf(part.copy(url = part.url + "?mirror=1")))
+
+        val directory = downloader().download(changed) { _, _ -> }
+
+        assertContentEquals(payload, Files.readAllBytes(directory.resolve(fileName(changed))))
+        assertEquals(listOf<String?>(null), receivedRanges)
+    }
+
+    @Test
     fun serverIgnoringRangeRestartsFromScratch() = runBlocking {
         rangeSupported = false
         val meta = meta()
         Files.createDirectories(stagingDirectory(meta))
+        prepareStagingIdentity(stagingFile(meta).toFile(), meta.parts.single().url, meta.requestHeaders, meta.parts.single().size, meta.parts.single().hash)
         Files.write(stagingFile(meta), payload.copyOfRange(0, RESUME_OFFSET))
 
         val progress = mutableListOf<Long>()
@@ -124,6 +170,7 @@ class DesktopPackageDownloaderResumeTest {
     fun corruptedStagingIsDiscardedAndRedownloaded() = runBlocking {
         val meta = meta()
         Files.createDirectories(stagingDirectory(meta))
+        prepareStagingIdentity(stagingFile(meta).toFile(), meta.parts.single().url, meta.requestHeaders, meta.parts.single().size, meta.parts.single().hash)
         // 与远端内容不符的残留分片：续传合并后校验失败，应自动清空重下并成功
         Files.write(stagingFile(meta), ByteArray(RESUME_OFFSET) { 0x55 })
 
@@ -153,6 +200,7 @@ class DesktopPackageDownloaderResumeTest {
     fun completeStagingSkipsNetworkEntirely() = runBlocking {
         val meta = meta()
         Files.createDirectories(stagingDirectory(meta))
+        prepareStagingIdentity(stagingFile(meta).toFile(), meta.parts.single().url, meta.requestHeaders, meta.parts.single().size, meta.parts.single().hash)
         Files.write(stagingFile(meta), payload)
 
         val directory = downloader().download(meta) { _, _ -> }

@@ -105,6 +105,11 @@ import com.app.market.domain.model.market.isReservation
 import com.app.market.platform.ImageSaveResult
 import com.app.market.platform.ShareResult
 import com.app.market.platform.UiPlatform
+import com.app.market.resources.release_filter_title
+import com.app.market.resources.release_filter_hint
+import com.app.market.resources.release_filter_label
+import com.app.market.resources.cancel
+import com.app.market.resources.confirm
 import com.app.market.resources.comments_section
 import com.app.market.resources.comments_unsupported
 import com.app.market.resources.Res
@@ -181,6 +186,7 @@ import com.app.market.ui.util.localDateOf
 import com.app.market.ui.util.splitAppDisplayName
 import com.app.market.ui.util.topRegionLuminance
 import com.app.market.viewmodel.AppDetailViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -202,6 +208,8 @@ import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Play
@@ -258,6 +266,11 @@ fun AppDetailScreen(
     val showPromotions by viewModel.showPromotions.collectAsStateWithLifecycle()
     val featureSettings by viewModel.featureSettings.collectAsStateWithLifecycle()
     var commentPicker by remember { mutableStateOf(false) }
+    var filterDialog by remember { mutableStateOf(false) }
+    val filterApp = state.detail?.app ?: MarketAppInfo(
+        appId = appId, packageName = packageName, displayName = "", publisherName = "",
+        versionName = "", versionCode = 0, icon = "", apkSize = 0, ratingScore = 0.0, source = source,
+    )
     val resolvedCommentSource = effectiveCommentSource(featureSettings.commentSource, source)
 
     val installText = installActionText()
@@ -367,6 +380,9 @@ fun AppDetailScreen(
                 title = collapsedTitle,
                 onBack = onBack,
                 persistentActions = {
+                    if (source == AppSource.GITHUB || source == AppSource.GITLAB) {
+                        AppTextButton(text = stringResource(Res.string.release_filter_title), onClick = { filterDialog = true })
+                    }
                     // 评论换源与历史版本都用图标，避免长文案挤占顶栏宽度。
                     IconButton(onClick = { commentPicker = true }) {
                         Icon(
@@ -555,6 +571,38 @@ fun AppDetailScreen(
     }
     SourcePickerDialog(commentPicker, stringResource(Res.string.comment_source), listOf(null) + CommentSources,
         featureSettings.commentSource, viewModel::setCommentSource, { commentPicker = false })
+    if (filterDialog) {
+        var filter by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(true) }
+        var error by remember { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(filterApp.appId, filterApp.packageName) {
+            try { filter = viewModel.releaseAssetFilter(filterApp) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message.orEmpty() }
+            busy = false
+        }
+        OverlayDialog(show = true, title = stringResource(Res.string.release_filter_title),
+            summary = stringResource(Res.string.release_filter_hint), onDismissRequest = { filterDialog = false }) {
+            TextField(value = filter, onValueChange = { filter = it }, singleLine = true,
+                label = stringResource(Res.string.release_filter_label), modifier = Modifier.fillMaxWidth())
+            if (error.isNotBlank()) Text(error, color = MiuixTheme.colorScheme.error)
+            Row {
+                AppTextButton(text = stringResource(Res.string.cancel), onClick = { filterDialog = false }, modifier = Modifier.weight(1f))
+                AppTextButton(text = stringResource(Res.string.confirm), enabled = !busy, modifier = Modifier.weight(1f), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            viewModel.saveReleaseAssetFilter(filterApp, filter, externalQuery)
+                            filterDialog = false
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { error = e.message.orEmpty() }
+                        busy = false
+                    }
+                })
+            }
+        }
+    }
 }
 
 private enum class DetailPhase { Loading, Error, Content }

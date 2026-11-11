@@ -9,6 +9,7 @@ import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.preferences.InstallerPreferenceKeys
 import com.app.market.domain.model.installer.InstallerMode
 import com.app.market.domain.repository.InstallerPreferencesRepository
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -59,6 +60,19 @@ internal class InstallerPreferencesRepositoryImpl(
     override suspend fun setUserActionNotRequiredEnabled(enabled: Boolean) {
         preferences.put(InstallerPreferenceKeys.UserActionNotRequired, enabled)
     }
+
+    override fun downloadConcurrencySupported(): Boolean = true
+    override fun downloadConcurrency() = preferences.observe(InstallerPreferenceKeys.DownloadConcurrency)
+        .map { it?.toIntOrNull()?.coerceIn(1, 8) ?: 3 }
+    override suspend fun setDownloadConcurrency(count: Int) {
+        preferences.put(InstallerPreferenceKeys.DownloadConcurrency, count.coerceIn(1, 8).toString())
+    }
+
+    override fun parallelDownloadSupported(): Boolean = true
+    override suspend fun parallelDownloadEnabled(): Boolean = preferences.read(InstallerPreferenceKeys.ParallelDownload)
+    override suspend fun setParallelDownloadEnabled(enabled: Boolean) { preferences.put(InstallerPreferenceKeys.ParallelDownload, enabled) }
+    override suspend fun parallelDownloadConnections(): Int = preferences.read(InstallerPreferenceKeys.ParallelConnections)?.toIntOrNull()?.coerceIn(2, 8) ?: 4
+    override suspend fun setParallelDownloadConnections(count: Int) { preferences.put(InstallerPreferenceKeys.ParallelConnections, count.coerceIn(2, 8).toString()) }
 
     override fun deltaUpdateSupported(): Boolean = true
 

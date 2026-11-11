@@ -3,6 +3,10 @@ package com.app.market.viewmodel
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.app.market.domain.exception.ReleaseAssetFilterException
+import com.app.market.resources.Res
+import com.app.market.resources.release_filter_no_match
+import org.jetbrains.compose.resources.getString
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
@@ -199,7 +203,8 @@ class SearchViewModel(
             // 单源故障不该挡住另一源的结果
             if (fetched.values.none { it.isSuccess }) {
                 val failure = firstError(fetched)
-                _uiState.update { it.copy(loading = false, errorMessage = failure?.message ?: "Search failed") }
+                val message = if (failure is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else failure?.message ?: "Search failed"
+                _uiState.update { it.copy(loading = false, errorMessage = message) }
                 return@launch
             }
             val items = toItems(mergeApps(emptyList(), orderedApps(fetched)), emptyList())
@@ -390,7 +395,7 @@ class SearchViewModel(
                     }
                 }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

@@ -8,6 +8,7 @@ import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.install.InstallArtifact
 import com.app.market.domain.model.install.InstallFailureCode
 import com.app.market.domain.model.install.InstallSource
+import com.app.market.domain.repository.InstallerPreferencesRepository
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
@@ -33,7 +34,9 @@ internal class ArtifactSourceReader(
     private val http: InstallHttpClient,
     private val packageStore: MediaStorePackageStore,
     private val deltaFallbacks: DeltaFallbackBus,
+    private val preferences: InstallerPreferencesRepository,
 ) {
+    private val parallelDownload = ParallelArtifactDownload(http.client)
     /**
      * 确保 [artifact] 完整落在 [target]（增量补丁暂存在 [patchTarget]）；已有字节走 Range 续传。
      * [onProgress] 同时回调已传输字节与当前分母——增量降级为全量时分母会从补丁大小切到整包大小。
@@ -84,11 +87,15 @@ internal class ArtifactSourceReader(
         if (!source.url.startsWith("https://", ignoreCase = true)) {
             throw InstallPipelineException(InstallFailureCode.NETWORK, "Only HTTPS package URLs are allowed")
         }
+        if (!prepareStagingIdentity(target, source.url, source.headers, expectedSize, checksum)) {
+            parallelDownload.clear(target)
+        }
         try {
             stageRemoteAttempt(source, target, expectedSize, checksum, onBytes)
         } catch (_: StaleStagingException) {
             // 暂存与远端不一致：清空重下一次；仍不一致按完整性错误上抛
             target.delete()
+            parallelDownload.clear(target)
             onBytes(0L)
             try {
                 stageRemoteAttempt(source, target, expectedSize, checksum, onBytes)
@@ -111,6 +118,27 @@ internal class ArtifactSourceReader(
         onBytes: suspend (Long) -> Unit,
     ) {
         if (expectedSize in 1..<target.length()) throw StaleStagingException()
+        val parallel = preferences.parallelDownloadEnabled()
+        if (!parallel) parallelDownload.discardIncomplete(target)
+        val parallelCompleted = if (parallel) try {
+            parallelDownload.download(
+                source.url, source.headers, target, expectedSize,
+                preferences.parallelDownloadConnections(), onBytes,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw InstallPipelineException(
+                InstallFailureCode.NETWORK, error.message ?: "Parallel download failed", error,
+            )
+        } else false
+        if (parallelCompleted) {
+            if (checksum.isNotBlank()) {
+                val digest = messageDigest(checksum).also { streamThroughDigest(target, it) }
+                if (!digestMatches(digest, checksum)) throw StaleStagingException()
+            }
+            return
+        }
         val existing = target.takeIf { it.isFile }?.length() ?: 0L
         val verifiesChecksum = checksum.isNotBlank()
         val rollingDigest = checksum.takeIf { verifiesChecksum && existing == 0L }?.let(::messageDigest)
@@ -151,8 +179,7 @@ internal class ArtifactSourceReader(
             if (offset > 0L) header(HttpHeaders.Range, "bytes=$offset-")
         }.execute { response ->
             if (offset > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
-                if (expectedSize <= 0L) return@execute offset
+                // 416 本身不足以证明暂存文件完整。
                 throw StaleStagingException()
             }
             if (!response.status.isSuccess()) {
@@ -165,7 +192,8 @@ internal class ArtifactSourceReader(
                 throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
             }
             // 服务器忽略 Range 返回全量：丢弃暂存重下
-            if (offset > 0L && response.status != HttpStatusCode.PartialContent) throw StaleStagingException()
+            if (offset > 0L && (response.status != HttpStatusCode.PartialContent ||
+                !validResumeContentRange(response.headers[HttpHeaders.ContentRange], offset, expectedSize))) throw StaleStagingException()
             target.parentFile?.mkdirs()
             var transferred = offset
             FileOutputStream(target, offset > 0L).buffered(IO_BUFFER_SIZE).use { output ->
@@ -214,6 +242,7 @@ internal class ArtifactSourceReader(
             // 合成产物已完整（进程重启后恢复）：进度直接记满
             if (isStagedComplete(target, artifact.size, artifact.checksum)) {
                 patchTarget.delete()
+                parallelDownload.clear(patchTarget)
                 onProgress(source.patchSize.coerceAtLeast(0L), source.patchSize)
                 return
             }
@@ -234,6 +263,7 @@ internal class ArtifactSourceReader(
         }
         // 只丢补丁：target 装的是上次降级留下的整包续传进度（合成走 .delta.tmp，不会是半成品）
         patchTarget.delete()
+        parallelDownload.clear(patchTarget)
         onProgress(0L, artifact.size)
         stageRemote(source.full, target, artifact.size, artifact.checksum) { bytes ->
             onProgress(bytes, artifact.size)

@@ -7,6 +7,7 @@ import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.AppSubCategory
 import com.app.market.domain.model.market.GameSubCategory
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.HistoricalVersion
 import com.app.market.domain.model.market.HistoricalVersionPage
 import com.app.market.domain.model.market.MarketAppInfo
@@ -35,6 +36,13 @@ interface MarketSourceRepository {
         page: Int = 0,
     ): SearchPage = SearchPage(emptyList(), hasMore = false)
 
+    /** 来源原生的分类或榜单选项；空列表表示该来源直接展示总榜。 */
+    suspend fun categoryOptions(source: AppSource, category: AppCategory): List<CategoryOption> = emptyList()
+
+    /** 获取来源原生分类或榜单的指定页。 */
+    suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int = 0): SearchPage =
+        SearchPage(emptyList(), hasMore = false)
+
     suspend fun appDetail(
         source: AppSource,
         appId: Long,
@@ -45,6 +53,11 @@ interface MarketSourceRepository {
     suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments
 
     suspend fun sameDeveloperApps(source: AppSource, app: MarketAppInfo): List<MarketAppInfo>
+
+    /** Release 安装包文件名子串，空字符串表示自动选择。 */
+    suspend fun releaseAssetFilter(app: MarketAppInfo): String = ""
+
+    suspend fun setReleaseAssetFilter(app: MarketAppInfo, filter: String) = Unit
 
     suspend fun downloadMeta(source: AppSource, app: MarketAppInfo, keyword: String = app.displayName): DownloadMeta
 

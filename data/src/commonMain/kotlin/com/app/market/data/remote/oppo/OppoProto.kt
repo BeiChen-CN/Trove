@@ -1,5 +1,6 @@
 package com.app.market.data.remote.oppo
 
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.today.TodayArticle
@@ -164,6 +165,20 @@ internal fun parseOppoDownloadFileWrap(bytes: ByteArray): OppoDownloadFileWrap {
         files = files,
         size = response.long(4),
     )
+}
+
+/** 分类入口响应中的顶层分类卡片，保持服务端原始顺序。 */
+internal fun parseOppoCategories(bytes: ByteArray): List<CategoryOption> {
+    val response = parseOppoProto(bytes)
+    return response.all(3).mapNotNull { field ->
+        val card = response.child(field) ?: return@mapNotNull null
+        if (!card.all(127).any { it.raw?.decodeToString()?.endsWith(".CategoryCardDto") == true }) {
+            return@mapNotNull null
+        }
+        val id = card.long(103)
+        val name = card.string(101).trim()
+        if (id <= 0 || name.isBlank()) null else CategoryOption(id.toString(), name)
+    }.distinctBy(CategoryOption::id)
 }
 
 /**

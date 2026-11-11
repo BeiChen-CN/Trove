@@ -19,10 +19,12 @@ import com.app.market.resources.*
 import com.app.market.domain.repository.CommentSources
 import com.app.market.domain.repository.FeaturePreferences
 import com.app.market.domain.repository.RecommendationSources
+import com.app.market.domain.repository.MainTabId
 import com.app.market.domain.repository.ReleaseTokenRepository
 import com.app.market.domain.model.update.UpdateSources
 import com.app.market.ui.component.*
 import com.app.market.ui.util.appSourceLabel
+import com.app.market.viewmodel.InstallerSettingsUiState
 import com.app.market.viewmodel.InstallerSettingsViewModel
 import com.app.market.viewmodel.UpdatesUiState
 import com.app.market.viewmodel.UpdatesViewModel
@@ -75,6 +77,7 @@ fun SettingsTab(
     var tabsPicker by remember { mutableStateOf(false) }
     var pinsPicker by remember { mutableStateOf(false) }
     var githubLogin by remember { mutableStateOf(false) }
+    var githubMirrorDialog by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val releaseToken = koinInject<ReleaseTokenRepository>()
     val releaseTokenState by releaseToken.state.collectAsStateWithLifecycle()
@@ -82,6 +85,8 @@ fun SettingsTab(
     val searchEntries = settingsSearchEntries(
         features = features,
         updatesState = updatesState,
+        installerState = installerState,
+        installerSettingsViewModel = installerSettingsViewModel,
         showAppComments = showAppComments,
         stripAppNameSubtitle = stripAppNameSubtitle,
         detectClipboardLinks = detectClipboardLinks,
@@ -98,6 +103,7 @@ fun SettingsTab(
         onNavigateManualUpdate = onNavigateManualUpdate,
         onNavigateAbout = onNavigateAbout,
         onOpenGithubLogin = { githubLogin = true },
+        onOpenGithubMirror = { githubMirrorDialog = true },
     )
 
     MainTabScaffold(title = stringResource(Res.string.nav_settings)) { topPadding, backdropModifier, scrollBehavior ->
@@ -191,6 +197,19 @@ fun SettingsTab(
                 })
             })
             settingsGroup("updates-install", Res.string.settings_updates_install, rows = buildList {
+                add(SettingsRow("github-mirror") {
+                    ArrowPreference(title = stringResource(Res.string.github_release_mirror),
+                        summary = stringResource(Res.string.github_release_mirror_summary),
+                        onClick = { githubMirrorDialog = true })
+                })
+                if (installerState.downloadConcurrencySupported) add(SettingsRow("download-concurrency") {
+                    val choices = (1..8).toList()
+                    WindowDropdownPreference(title = stringResource(Res.string.download_concurrency),
+                        summary = stringResource(Res.string.download_concurrency_summary),
+                        items = choices.map { it.toString() },
+                        selectedIndex = choices.indexOf(installerState.downloadConcurrency).coerceAtLeast(0),
+                        onSelectedIndexChange = { installerSettingsViewModel.setDownloadConcurrency(choices[it]) })
+                })
                 if (appManagementSupported) {
                     add(SettingsRow("network-policy") {
                         SwitchPreference(title = stringResource(Res.string.only_unmetered_downloads),
@@ -206,6 +225,22 @@ fun SettingsTab(
                                 onCheckedChange = updatesViewModel::setMeteredDownloadPrompt)
                         })
                     }
+                    if (installerState.parallelDownloadSupported) {
+                        add(SettingsRow("parallel-download") {
+                            SwitchPreference(title = stringResource(Res.string.parallel_download),
+                                summary = stringResource(Res.string.parallel_download_summary),
+                                checked = installerState.parallelDownloadEnabled,
+                                onCheckedChange = installerSettingsViewModel::setParallelDownloadEnabled)
+                        })
+                        if (installerState.parallelDownloadEnabled) add(SettingsRow("parallel-connections") {
+                            val choices = (2..8).toList()
+                            WindowDropdownPreference(title = stringResource(Res.string.parallel_download_connections),
+                                summary = stringResource(Res.string.parallel_download_connections_summary),
+                                items = choices.map { it.toString() },
+                                selectedIndex = choices.indexOf(installerState.parallelDownloadConnections).coerceAtLeast(0),
+                                onSelectedIndexChange = { installerSettingsViewModel.setParallelDownloadConnections(choices[it]) })
+                        })
+                    }
                     add(SettingsRow("aggregate") {
                         SwitchPreference(title = stringResource(Res.string.aggregate_updates),
                             summary = stringResource(Res.string.aggregate_updates_summary), checked = features.aggregateUpdates,
@@ -215,6 +250,14 @@ fun SettingsTab(
                         add(SettingsRow("aggregate-sources") {
                             ArrowPreference(title = stringResource(Res.string.aggregate_sources),
                                 summary = stringResource(Res.string.aggregate_sources_summary, features.aggregateSources.size), onClick = { sourcePicker = true })
+                        })
+                        add(SettingsRow("update-check-timeout") {
+                            val choices = (UpdateCheckTimeoutChoices + features.aggregateSourceTimeoutSeconds).distinct().sorted()
+                            WindowDropdownPreference(title = stringResource(Res.string.update_check_timeout),
+                                summary = stringResource(Res.string.update_check_timeout_summary),
+                                items = choices.map { stringResource(Res.string.update_check_timeout_seconds, it) },
+                                selectedIndex = choices.indexOf(features.aggregateSourceTimeoutSeconds).coerceAtLeast(0),
+                                onSelectedIndexChange = { updatesViewModel.setAggregateSourceTimeoutSeconds(choices[it]) })
                         })
                         add(SettingsRow("prereleases") {
                             SwitchPreference(title = stringResource(Res.string.include_prerelease_updates),
@@ -297,11 +340,17 @@ fun SettingsTab(
                         summary = stringResource(Res.string.hidden_main_tabs_summary), onClick = { tabsPicker = true })
                 },
                 SettingsRow("home") {
-                    val options = if (appManagementSupported) listOf(HomePage.RECOMMENDATIONS, HomePage.UPDATES, HomePage.SEARCH)
-                        else listOf(HomePage.RECOMMENDATIONS, HomePage.SEARCH)
+                    val options = if (appManagementSupported) listOf(HomePage.RECOMMENDATIONS, HomePage.UPDATES, HomePage.SEARCH, HomePage.DOWNLOADS)
+                        else listOf(HomePage.RECOMMENDATIONS, HomePage.SEARCH, HomePage.DOWNLOADS)
                     WindowDropdownPreference(title = stringResource(Res.string.home_page), summary = stringResource(Res.string.home_page_summary),
                         items = options.map { stringResource(it.labelRes) }, selectedIndex = options.indexOf(homePage).coerceAtLeast(0),
-                        onSelectedIndexChange = { updatesViewModel.setHomePage(options[it]) })
+                        onSelectedIndexChange = {
+                            val selected = options[it]
+                            if (selected == HomePage.DOWNLOADS && MainTabId.DOWNLOADS in features.hiddenMainTabs) {
+                                updatesViewModel.setHiddenMainTabs(features.hiddenMainTabs - MainTabId.DOWNLOADS)
+                            }
+                            updatesViewModel.setHomePage(selected)
+                        })
                 },
                 SettingsRow("name") {
                     SwitchPreference(title = stringResource(Res.string.strip_name_subtitle), summary = stringResource(Res.string.strip_name_subtitle_summary),
@@ -350,13 +399,20 @@ fun SettingsTab(
         HiddenMainTabsDialog(
             hidden = features.hiddenMainTabs,
             appManagementSupported = appManagementSupported,
-            onSave = updatesViewModel::setHiddenMainTabs,
+            onSave = { hidden ->
+                val (nextHome, nextHidden) = resolveVisibleHome(homePage, hidden, appManagementSupported)
+                if (nextHome != homePage) updatesViewModel.setHomePage(nextHome)
+                updatesViewModel.setHiddenMainTabs(nextHidden)
+            },
             onDismiss = { tabsPicker = false },
         )
     }
     if (pinsPicker) PinnedSourcesDialog(features.preferredUpdateSources, updatesViewModel::setPreferredUpdateSource, { pinsPicker = false })
     if (githubLogin) {
         GitHubLoginDialog(show = true, repository = releaseToken, onDismissRequest = { githubLogin = false })
+    }
+    if (githubMirrorDialog) {
+        GithubMirrorDialog(features.githubReleaseMirror, updatesViewModel::setGithubReleaseMirror) { githubMirrorDialog = false }
     }
 }
 
@@ -418,6 +474,8 @@ private fun SettingsSearchRow(entry: SettingsSearchEntry) {
 private fun settingsSearchEntries(
     features: FeaturePreferences,
     updatesState: UpdatesUiState,
+    installerState: InstallerSettingsUiState,
+    installerSettingsViewModel: InstallerSettingsViewModel,
     showAppComments: Boolean,
     stripAppNameSubtitle: Boolean,
     detectClipboardLinks: Boolean,
@@ -434,7 +492,9 @@ private fun settingsSearchEntries(
     onNavigateManualUpdate: () -> Unit,
     onNavigateAbout: () -> Unit,
     onOpenGithubLogin: () -> Unit,
+    onOpenGithubMirror: () -> Unit,
 ): List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry.Link(stringResource(Res.string.github_release_mirror), stringResource(Res.string.github_release_mirror_summary), onOpenGithubMirror),
     SettingsSearchEntry.Link(stringResource(Res.string.theme), stringResource(Res.string.theme_summary), onNavigateTheme),
     SettingsSearchEntry.Link(stringResource(Res.string.device_profile), stringResource(Res.string.device_profile_summary), onNavigateDeviceProfile),
     SettingsSearchEntry.Link(stringResource(Res.string.installer_section), stringResource(Res.string.installer_section_summary), onNavigateInstaller),
@@ -499,7 +559,43 @@ private fun settingsSearchEntries(
         RecommendationSources.indexOf(features.recommendationSource),
         { updatesViewModel.setRecommendationSource(RecommendationSources[it]) },
     ),
-)
+) + (if (installerState.parallelDownloadSupported) {
+    listOf(SettingsSearchEntry.Switch(
+        stringResource(Res.string.parallel_download),
+        stringResource(Res.string.parallel_download_summary),
+        installerState.parallelDownloadEnabled,
+        installerSettingsViewModel::setParallelDownloadEnabled,
+    )) + if (installerState.parallelDownloadEnabled) {
+        val choices = (2..8).toList()
+        listOf(SettingsSearchEntry.Dropdown(
+            stringResource(Res.string.parallel_download_connections),
+            stringResource(Res.string.parallel_download_connections_summary),
+            choices.map(Int::toString),
+            choices.indexOf(installerState.parallelDownloadConnections),
+            { installerSettingsViewModel.setParallelDownloadConnections(choices[it]) },
+        ))
+    } else emptyList()
+} else emptyList()) + (if (installerState.downloadConcurrencySupported) {
+    val choices = (1..8).toList()
+    listOf(SettingsSearchEntry.Dropdown(
+        stringResource(Res.string.download_concurrency),
+        stringResource(Res.string.download_concurrency_summary),
+        choices.map(Int::toString),
+        choices.indexOf(installerState.downloadConcurrency).coerceAtLeast(0),
+        { installerSettingsViewModel.setDownloadConcurrency(choices[it]) },
+    ))
+} else emptyList()) + if (features.aggregateUpdates) {
+    val choices = (UpdateCheckTimeoutChoices + features.aggregateSourceTimeoutSeconds).distinct().sorted()
+    listOf(SettingsSearchEntry.Dropdown(
+        stringResource(Res.string.update_check_timeout),
+        stringResource(Res.string.update_check_timeout_summary),
+        choices.map { stringResource(Res.string.update_check_timeout_seconds, it) },
+        choices.indexOf(features.aggregateSourceTimeoutSeconds),
+        { updatesViewModel.setAggregateSourceTimeoutSeconds(choices[it]) },
+    ))
+} else emptyList()
+
+private val UpdateCheckTimeoutChoices = listOf(15, 30, 60, 90, 120, 180, 300)
 
 private fun LazyListScope.settingsGroup(key: String, title: StringResource, topPadding: Dp = 20.dp, rows: List<SettingsRow>) {
     item("$key-title") { SectionTitle(stringResource(title), topPadding = topPadding) }
@@ -508,9 +604,28 @@ private fun LazyListScope.settingsGroup(key: String, title: StringResource, topP
     }
 }
 
+/** 隐藏首页时选择一个仍可见的首页，避免设置值与实际启动页不一致。 */
+internal fun resolveVisibleHome(
+    homePage: HomePage,
+    hidden: Set<MainTabId>,
+    appManagementSupported: Boolean,
+): Pair<HomePage, Set<MainTabId>> {
+    val candidates = listOfNotNull(
+        HomePage.RECOMMENDATIONS to MainTabId.RECOMMENDATIONS,
+        (HomePage.UPDATES to MainTabId.UPDATES).takeIf { appManagementSupported },
+        HomePage.SEARCH to MainTabId.SEARCH,
+        HomePage.DOWNLOADS to MainTabId.DOWNLOADS,
+    )
+    if (candidates.any { it.first == homePage && it.second !in hidden }) return homePage to hidden
+    val replacement = candidates.firstOrNull { it.second !in hidden }
+    return if (replacement != null) replacement.first to hidden
+        else HomePage.RECOMMENDATIONS to (hidden - MainTabId.RECOMMENDATIONS)
+}
+
 private val HomePage.labelRes
     get() = when (this) {
         HomePage.UPDATES -> Res.string.nav_updates
         HomePage.SEARCH -> Res.string.nav_search
         HomePage.RECOMMENDATIONS -> Res.string.nav_recommendations
+        HomePage.DOWNLOADS -> Res.string.nav_downloads
     }

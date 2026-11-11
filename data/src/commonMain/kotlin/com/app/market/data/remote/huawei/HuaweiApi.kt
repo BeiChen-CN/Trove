@@ -71,6 +71,25 @@ internal class HuaweiApi(
             .distinctBy { it.packageName.lowercase() } to hasMore
     }
 
+    suspend fun rankings(games: Boolean, page: Int, pageSize: Int = SEARCH_PAGE_SIZE): Pair<List<HuaweiAppRecord>, Boolean> {
+        val tab = findHuaweiRankingTab(protocol.storefrontTabs(), games)
+            ?: throw MarketException("华为应用市场未返回${if (games) "游戏" else "应用"}榜单入口")
+        val pageNumber = page.coerceAtLeast(0) + 1
+        val root = protocol.post(
+            method = "client.getTabDetail",
+            fields = mapOf(
+                "uri" to tab.id.substringBefore('?'),
+                "reqPageNum" to pageNumber.toString(),
+                "maxResults" to pageSize.toString(),
+                "isSupportPage" to "1",
+            ),
+        )
+        val records = parseHuaweiSearchRecords(root)
+            .filterNot(::isHuaweiQuickApp)
+            .distinctBy { it.packageName.lowercase() }
+        return records to huaweiHasNextPage(root, pageNumber)
+    }
+
     suspend fun detail(packageName: String): HuaweiAppRecord {
         tryBatchDetails(listOf(packageName))
             .filter { it.packageName.equals(packageName, ignoreCase = true) }
@@ -243,6 +262,20 @@ internal class HuaweiApi(
         const val SEARCH_PAGE_SIZE = 20
         const val BATCH_DETAIL_SIZE = 50
     }
+}
+
+internal fun findHuaweiRankingTab(tabs: List<HuaweiTab>, games: Boolean): HuaweiTab? {
+    val expected = if (games) "GAME RANKINGS" else "APP RANKINGS"
+    for (tab in tabs) {
+        if (tab.englishName.trim().equals(expected, ignoreCase = true)) return tab
+        findHuaweiRankingTab(tab.children, games)?.let { return it }
+    }
+    return null
+}
+
+internal fun huaweiHasNextPage(root: JsonObject, pageNumber: Int): Boolean {
+    val totalPages = root.int("totalPages", root.str("totalPages").toIntOrNull() ?: pageNumber)
+    return root.int("hasNextPage", root.str("hasNextPage").toIntOrNull() ?: 0) != 0 || pageNumber < totalPages
 }
 
 internal fun parseHuaweiSearchRecords(root: JsonObject): List<HuaweiAppRecord> = buildList {

@@ -10,9 +10,12 @@ import com.app.market.domain.model.today.TodayFeedPage
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
 
-/** TapTap anonymous source used for search, application details, downloads and updates. */
+enum class TapTapRanking { HOT, NEW, SELL }
+
+/** TapTap anonymous source used for search, rankings, application details, downloads and updates. */
 interface TapTapRepository {
     suspend fun search(keyword: String, page: Int = 0): SearchPage
+    suspend fun ranking(type: TapTapRanking, page: Int = 0, pageSize: Int = 20): SearchPage
     suspend fun appDetail(appId: Long, packageName: String): AppDetail
     suspend fun appComments(app: MarketAppInfo): AppComments
     suspend fun todayFeed(page: Int = 0, pageSize: Int = 9): TodayFeedPage

@@ -2,7 +2,7 @@
 
 **Trove** 是基于 **Kotlin Multiplatform** 的现代化跨平台应用商店，支持 **Android** 与 **Desktop (JVM)**。采用 **miuix** 设计语言，拥有流畅优雅的视觉交互，聚合多家主流应用源。
 
-当前版本：**2.16.0（244）**。
+当前版本：**2.17.0（245）**。
 
 > [!NOTE]
 >
@@ -11,7 +11,7 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.0-blue?logo=jetpackcompose)](https://github.com/JetBrains/compose-multiplatform)
 [![miuix](https://img.shields.io/badge/UI-miuix-FF6900.svg)](https://github.com/compose-miuix-ui/miuix)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Desktop-green.svg)](https://github.com/YXBwbWFya2V0/AppMarket)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Desktop-green.svg)](https://github.com/BeiChen-CN/Trove)
 [![Android Min SDK](<https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-brightgreen.svg?logo=android>)](https://android.com)
 [![JDK](https://img.shields.io/badge/JDK-21-orange.svg?logo=openjdk)](https://openjdk.org)
 
@@ -48,7 +48,7 @@
 
 ## 特性概览
 
-- **聚合更新**：可选择参与来源、调整来源优先级、是否包含测试版，并为应用固定更新来源；支持检查进度、取消与仅重试失败来源。下载跟随实际来源，GitHub / GitLab 需先关联仓库。
+- **聚合更新**：可选择参与来源、调整来源优先级、是否包含测试版及单来源检查超时，并为应用固定更新来源；支持检查进度、取消与仅重试失败来源。下载跟随实际来源，GitHub / GitLab 需先关联仓库。
 - **独立评论来源**：可在设置选择「跟随应用来源」、小米、好游快爆、TapTap、应用宝、应用汇或 360 手机助手，也可在应用详情右上角的图标快捷切换，不影响下载来源和原商店的评分统计。
 - **多源推荐**：推荐页采用封面渐变与应用信息卡片，右上角可切换小米、vivo、OPPO、TapTap 或好游快爆；与设置中的「推荐来源」同步，支持下拉刷新、分来源缓存与浏览位置恢复。
 - **多源聚合与自由定制**：支持独立为「搜索来源」、「更新来源」以及「推荐来源」指定不同的商店源，各取所长。
@@ -64,11 +64,12 @@
   - **过滤预约应用**：过滤尚未上线的预注册应用。
   - **优化应用名称**：智能裁剪应用名称后携带的营销副标题与推广宣传语。
 - **商店链接识别与分享**：可解析小米、华为、vivo、OPPO、荣耀、三星、TapTap、豌豆荚等商店链接；启动时识别剪贴板中的分享文案，详情页可分享统一格式链接。
-- **游戏 / 应用分区**：新增「分类」页，支持游戏与应用切换，并可按小米分类/游戏细分类浏览。
+- **游戏 / 应用分区**：应用和游戏可分别选择小米、华为或 OPPO 来源，游戏还支持 TapTap 榜单；不同来源展示各自的分类或排行。
 - **主题自定义**：支持 AMOLED 纯黑、自定义种子色、九种 Material 调色盘风格与 2021 / 2025 色彩规范。
 - **设置项搜索**：设置页支持即时搜索常用开关、来源与页面入口。
 - **历史版本回退**：接入海量应用历史库，支持按版本追溯并下载历史版本 APK，详情页与历史版本页均可直接切换版本来源。
-- **底栏自定义**：可选择底栏显示哪些类别页签，隐藏不需要的入口（至少保留一个）。
+- **下载队列**：可设置同时下载任务数，在下载页批量暂停、恢复或取消；Android 可选开启多连接分片下载，适用条件不满足时自动回退单连接。
+- **底栏自定义**：可选择底栏显示哪些类别页签，隐藏不需要的入口（至少保留一个）；下载队列也可加入主导航并设置为首页。
 - **设备指纹与机型模拟**：内置预设及自定义 `MarketProfile`（机型、Android 版本、SDK、分辨率、区域等），解决特定厂商或生态专属应用不可见问题。
 - **系统生态深度优化**：支持小米 HyperOS 超级岛优化、焦点通知优化等。
 - **设置分组**：按「来源与内容」「更新与安装」「外观与交互」整理，常用页面保留快捷换源。
@@ -117,7 +118,7 @@
 
 F-Droid（清华镜像）使用[清华大学开源软件镜像站](https://mirrors.tuna.tsinghua.edu.cn/help/fdroid/)，支持本地索引分页搜索、详情、APK 下载、历史版本及更新检查。首次使用需同步索引，更新检查沿用 F-Droid 的签名兼容校验。
 
-IzzyOnDroid 支持分页搜索、详情、APK 下载、历史版本和更新检查。GitHub、GitLab 支持关键词或仓库链接搜索，下载公开正式版 Release 中的 APK；打开详情或下载后即可检查已关联应用的更新（\*\*\*）。目前支持 github.com、gitlab.com，优先选择通用或匹配设备架构的安装包。GitHub 可在设置页登录账号（填入无 scope 的个人访问令牌），把 API 限额从匿名每小时 60 次提升到 5000 次；令牌只随 `api.github.com` 请求发送，不会带到下载地址。
+IzzyOnDroid 支持分页搜索、详情、APK 下载、历史版本和更新检查。GitHub、GitLab 支持关键词或仓库链接搜索，关联仓库后可检查更新（\*\*\*）；可通过测试版更新设置选择 Release 渠道，已安装测试版的应用继续跟随测试版。详情页支持按应用设置 APK 文件名包含规则，留空时自动选择通用或匹配设备架构的安装包。目前支持 github.com、gitlab.com。GitHub 可在设置页登录账号（填入无 scope 的个人访问令牌），把 API 限额从匿名每小时 60 次提升到 5000 次；令牌只随 `api.github.com` 请求发送。设置页也可选填 HTTPS 镜像前缀，匹配的公开 GitHub Release 资产地址会交给该镜像用于检查和下载；默认关闭。
 
 LSPosed 模块仓库（[modules.lsposed.org](https://modules.lsposed.org)）支持按模块名称或包名搜索、详情、APK 下载和更新检查（\*\*\*\*）。搜索使用仓库索引，详情会读取最新正式版 APK 的包名与 versionCode；更新检查只比对仓库中存在的已安装模块，并跳过测试版、快照版和无效安装包。
 

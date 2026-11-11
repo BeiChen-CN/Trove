@@ -1,6 +1,8 @@
 package com.app.market.domain.repository
 
 import com.app.market.domain.model.download.DownloadMeta
+import com.app.market.domain.model.market.AppCategory
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.SearchPage
@@ -12,6 +14,10 @@ import com.app.market.domain.model.update.ManualUpdateResult
 /** OPPO/HeyTap store operations. Kept separate so the common source gateway can provide fallbacks. */
 interface OppoRepository {
     suspend fun search(keyword: String, page: Int = 0): SearchPage
+
+    suspend fun categories(category: AppCategory): List<CategoryOption>
+
+    suspend fun categoryApps(categoryId: String, page: Int = 0): SearchPage
 
     suspend fun appDetail(appId: Long, packageName: String, externalQuery: String? = null): AppDetail
 

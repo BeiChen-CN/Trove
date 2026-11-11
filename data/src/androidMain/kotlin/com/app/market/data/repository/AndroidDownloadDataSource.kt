@@ -1,6 +1,7 @@
 package com.app.market.data.repository
 
 import android.content.pm.PackageInstaller
+import com.app.market.data.download.DownloadConcurrencyGate
 import com.app.market.data.download.PlatformDownloadDataSource
 import com.app.market.data.download.NetworkMetering
 import com.app.market.data.install.DeltaFallbackBus
@@ -55,7 +56,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -91,8 +91,9 @@ internal class AndroidDownloadDataSource(
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val lifecycleMutex = Mutex()
+    private val recordMutex = Mutex()
     private val restored = CompletableDeferred<Unit>()
-    private val downloadSlots = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+    private val downloadSlots = DownloadConcurrencyGate(preferences.downloadConcurrency(), scope)
 
     init {
         scope.launch {
@@ -130,10 +131,12 @@ internal class AndroidDownloadDataSource(
             val deltaUpdateEnabled = runCatching {
                 preferences.deltaUpdateEnabled()
             }.getOrDefault(false)
-            val record = lifecycleMutex.withLock {
+            lifecycleMutex.withLock {
                 val taskKey = meta.taskKey
                 val existing = tasks.all().filter { it.taskKey == taskKey }
                 if (existing.any { it.phase in ActivePhases }) return@withLock null
+                // 旧任务完全退出后才能复用暂存数据或删除记录。
+                existing.forEach { stopActiveTask(it.id) }
                 // 暂停/失败的同版本任务保留原 id，复用暂存数据实现断点续传；其余记录清掉
                 val resumable = existing.lastOrNull {
                     it.phase in ResumablePhases
@@ -155,9 +158,9 @@ internal class AndroidDownloadDataSource(
                 ).also {
                     tasks.put(it)
                     publishState(it)
+                    launchTask(it)
                 }
             } ?: return@launch
-            launchTask(record)
         }
     }
 
@@ -166,32 +169,24 @@ internal class AndroidDownloadDataSource(
             restored.await()
             val current = mutableStates.value[packageName] ?: return@launch
             val savedId = current.savedPackageId ?: return@launch
-            runCatching { enqueueSavedPackage(savedId, current.appId, propagateLaunchFailure = false) }
-                .onFailure { error ->
-                    val message = error.message ?: "Saved package is unavailable"
-                    publishFailureAction(InstallFailureCode.STORAGE, message)
-                    mutableStates.update { states ->
-                        states + (packageName to current.copy(
-                            phase = DownloadPhase.FAILED,
-                            savedPackageId = null,
-                            errorMessage = message,
-                        ))
-                    }
-                    runCatching {
-                        tasks.all()
-                            .filter { it.request.packageName == packageName }
-                            .forEach { record ->
-                                tasks.update(record.id) {
-                                    it.copy(
-                                        phase = DownloadPhase.FAILED,
-                                        errorMessage = message,
-                                    )
-                                }
-                            }
-                    }.onFailure { persistenceError ->
-                        debugLog("InstallTask") { "Unable to persist saved package failure: $persistenceError" }
-                    }
-                }
+            installTask(current.taskKey, savedId)
+        }
+    }
+
+    override fun install(key: DownloadTaskKey, savedPackageId: String) {
+        scope.launch {
+            restored.await()
+            installTask(key, savedPackageId)
+        }
+    }
+
+    private suspend fun installTask(key: DownloadTaskKey, savedPackageId: String) {
+        try {
+            enqueueSavedPackage(savedPackageId, appId = null, propagateLaunchFailure = false, expectedKey = key)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            publishFailureAction(InstallFailureCode.STORAGE, error.message ?: "Saved package is unavailable")
         }
     }
 
@@ -233,20 +228,43 @@ internal class AndroidDownloadDataSource(
     override fun clear(packageName: String) {
         scope.launch {
             restored.await()
-            val records = tasks.all().filter { it.request.packageName == packageName }
-            records.forEach { record ->
-                activeJobs[record.id]?.cancel()
-                installer.cancel(record.id)
-                tasks.remove(record.id)
-                staging.clear(record.id)
+            lifecycleMutex.withLock {
+                val records = tasks.all().filter { it.request.packageName == packageName }
+                records.forEach { record ->
+                    stopActiveTask(record.id)
+                    tasks.remove(record.id)
+                    staging.clear(record.id)
+                }
+                val savedIds = buildSet {
+                    mutableStates.value[packageName]?.savedPackageId?.let(::add)
+                    records.mapNotNullTo(this) { it.savedPackageId }
+                }
+                savedIds.forEach { packageStore.delete(it) }
+                mutableStates.update { it - packageName }
+                mutableTaskStates.update { states -> states.filterKeys { it.packageName != packageName } }
             }
-            val savedIds = buildSet {
-                mutableStates.value[packageName]?.savedPackageId?.let(::add)
-                records.mapNotNullTo(this) { it.savedPackageId }
+        }
+    }
+
+    override fun clearTask(key: DownloadTaskKey) {
+        scope.launch {
+            restored.await()
+            lifecycleMutex.withLock {
+                // 先原子移除记录，再等待任务退出；退出回调因记录已消失而不会复活状态。
+                val removed = recordMutex.withLock {
+                    val records = tasks.all().filter { it.taskKey == key }
+                    if (records.isEmpty() || records.any {
+                        !it.toDownloadState().isClearableTask || it.request.sourceSavedPackageId != null
+                    }) return@withLock emptyList()
+                    records.forEach { tasks.remove(it.id) }
+                    records.forEach { removePublishedState(it) }
+                    records
+                }
+                removed.forEach { record ->
+                    stopActiveTask(record.id)
+                    staging.clear(record.id)
+                }
             }
-            savedIds.forEach { packageStore.delete(it) }
-            mutableStates.update { it - packageName }
-            mutableTaskStates.update { states -> states.filterKeys { it.packageName != packageName } }
         }
     }
 
@@ -257,18 +275,13 @@ internal class AndroidDownloadDataSource(
     override suspend fun process(taskId: String) {
         restored.await()
         val job = currentCoroutineContext().job
-        // 暂停后立刻恢复时旧任务可能还在收尾：等它完全退出再接管，避免状态互相覆盖
-        while (true) {
-            val previous = activeJobs.putIfAbsent(taskId, job) ?: break
-            if (previous === job) break
-            previous.cancel()
-            previous.join()
-            activeJobs.remove(taskId, previous)
-        }
-        val record = tasks.get(taskId) ?: run {
-            activeJobs.remove(taskId)
-            return
-        }
+        if (activeJobs.putIfAbsent(taskId, job) != null) return
+        // 服务自身也在 Job 的 finally 中去重，必须等整个 Job 结束才能重新启动。
+        job.invokeOnCompletion { activeJobs.remove(taskId, job) }
+        val record = lifecycleMutex.withLock {
+            // 延迟到达的服务启动请求不得重新拉起已暂停或清除的任务。
+            tasks.get(taskId)?.takeIf { it.phase == DownloadPhase.QUEUED }
+        } ?: return
         try {
             features.initialized.first { it }
             // 「全部更新」会一次拉起几十个任务，不限并发会切碎带宽并塞满暂存区
@@ -315,8 +328,6 @@ internal class AndroidDownloadDataSource(
                     errorMessage = message,
                 )
             }
-        } finally {
-            activeJobs.remove(taskId, job)
         }
     }
 
@@ -440,14 +451,13 @@ internal class AndroidDownloadDataSource(
                 } else {
                     null
                 }
-                val current = mutableTaskStates.value[original.taskKey] ?: original.toDownloadState()
-                if (current.progress != percent || current.phase != DownloadPhase.DOWNLOADING) {
-                    publishTransientState(
-                        current.copy(
-                            progress = percent,
-                            phase = DownloadPhase.DOWNLOADING,
-                        )
-                    )
+                recordMutex.withLock {
+                    val record = tasks.get(taskId) ?: return@withLock
+                    if (record.phase != DownloadPhase.DOWNLOADING) return@withLock
+                    val current = mutableTaskStates.value[original.taskKey] ?: record.toDownloadState()
+                    if (current.progress != percent || current.phase != DownloadPhase.DOWNLOADING) {
+                        publishTransientState(current.copy(progress = percent, phase = DownloadPhase.DOWNLOADING))
+                    }
                 }
             }
 
@@ -500,10 +510,10 @@ internal class AndroidDownloadDataSource(
     private suspend fun updateRecord(
         taskId: String,
         transform: (InstallTaskRecord) -> InstallTaskRecord,
-    ): InstallTaskRecord? {
-        val updated = tasks.update(taskId, transform) ?: return null
+    ): InstallTaskRecord? = recordMutex.withLock {
+        val updated = tasks.update(taskId, transform) ?: return@withLock null
         publishState(updated)
-        return updated
+        updated
     }
 
     private fun publishState(record: InstallTaskRecord) {
@@ -546,14 +556,33 @@ internal class AndroidDownloadDataSource(
         savedPackageId: String,
         appId: Long?,
         propagateLaunchFailure: Boolean,
+        expectedKey: DownloadTaskKey? = null,
     ) {
-        val record = lifecycleMutex.withLock {
+        lifecycleMutex.withLock {
+            val selected = expectedKey?.let { key ->
+                val state = mutableTaskStates.value[key]
+                if (state?.isComplete != true || state.savedPackageId != savedPackageId) return@withLock
+                state
+            }
             val saved = packageStore.get(savedPackageId) ?: error("Saved package is unavailable")
-            val existing = tasks.all().filter { it.request.packageName == saved.packageName }
-            check(existing.none { it.phase in ActivePhases }) {
+            if (expectedKey != null) {
+                check(saved.packageName == expectedKey.packageName && saved.versionCode == expectedKey.versionCode) {
+                    "Saved package does not match the download task"
+                }
+            }
+            val packageRecords = tasks.all().filter { it.request.packageName == saved.packageName }
+            if (expectedKey != null && (
+                    mutableTaskStates.value[expectedKey]?.let { it.isComplete && it.savedPackageId == savedPackageId } != true ||
+                    packageRecords.none {
+                        it.taskKey == expectedKey && it.phase == DownloadPhase.DOWNLOADED && it.savedPackageId == savedPackageId
+                    }
+                )) return@withLock
+            check(packageRecords.none { it.phase in ActivePhases }) {
                 "An installation for ${saved.displayName} is already active"
             }
+            val existing = packageRecords.filter { it.taskKey == DownloadTaskKey(saved.packageName, saved.versionCode) }
             existing.forEach {
+                stopActiveTask(it.id)
                 tasks.remove(it.id)
                 staging.clear(it.id)
                 removePublishedState(it)
@@ -584,37 +613,42 @@ internal class AndroidDownloadDataSource(
             )
             InstallTaskRecord(
                 id = id,
-                appId = appId ?: mutableStates.value[saved.packageName]?.appId ?: 0L,
+                appId = appId ?: selected?.appId ?: mutableStates.value[saved.packageName]?.appId ?: 0L,
                 request = request,
                 installAfterDownload = true,
                 savedPackageId = savedPackageId,
             ).also {
                 tasks.put(it)
                 publishState(it)
+                launchTask(it, propagateLaunchFailure)
             }
         }
-        launchTask(record, propagateLaunchFailure)
     }
 
     private suspend fun pauseTask(taskId: String, forNetwork: Boolean = false) {
-        if (forNetwork) {
-            val record = tasks.get(taskId) ?: return
-            if (record.phase !in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING)) return
-            updateRecord(taskId) { it.copy(waitingForUnmetered = true) }
-        }
-        activeJobs[taskId]?.cancel()
-        installer.cancel(taskId)
-        updateRecord(taskId) { record ->
-            if (record.phase == DownloadPhase.AWAITING_USER_ACTION && record.savedPackageId != null) {
-                record.copy(
-                    phase = DownloadPhase.DOWNLOADED,
-                    externalInstallerPackage = null,
-                    errorMessage = "",
-                )
-            } else {
-                record.copy(phase = DownloadPhase.PAUSED, waitingForUnmetered = forNetwork)
+        lifecycleMutex.withLock {
+            val record = tasks.get(taskId) ?: return@withLock
+            if (forNetwork && record.phase !in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING)) return@withLock
+            stopActiveTask(taskId)
+            updateRecord(taskId) {
+                if (record.phase == DownloadPhase.AWAITING_USER_ACTION && record.savedPackageId != null) {
+                    it.copy(
+                        phase = DownloadPhase.DOWNLOADED,
+                        externalInstallerPackage = null,
+                        errorMessage = "",
+                    )
+                } else {
+                    it.copy(phase = DownloadPhase.PAUSED, waitingForUnmetered = forNetwork)
+                }
             }
         }
+    }
+
+    private suspend fun stopActiveTask(taskId: String) {
+        val job = activeJobs[taskId]
+        job?.cancel()
+        installer.cancel(taskId)
+        job?.join()
     }
 
     private suspend fun updateCleanupEnabled(packageName: String, targetVersion: Long, installAfterDownload: Boolean): Boolean {
@@ -821,7 +855,6 @@ internal class AndroidDownloadDataSource(
         const val PRIVILEGED_CONFIRM_TIMEOUT_MS = 30_000L
         const val STANDARD_CONFIRM_TIMEOUT_MS = 180_000L
         const val INSTALL_CONFIRM_INTERVAL_MS = 400L
-        const val MAX_CONCURRENT_DOWNLOADS = 3
         const val STALE_INSTALL_AGE_MS = 30 * 60 * 1000L
     }
 }

@@ -2,6 +2,7 @@ package com.app.market.data.download
 
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPhase
+import com.app.market.domain.model.download.DownloadTaskKey
 import com.app.market.domain.model.download.taskKey
 import com.app.market.domain.repository.DownloadRepository
 import com.app.market.domain.repository.MeteredDownloadConfirmation
@@ -61,6 +62,11 @@ internal class MeteredDownloadRepository(
     override fun clear(packageName: String) {
         removePending(packageName)
         delegate.clear(packageName)
+    }
+
+    override fun clearTask(key: DownloadTaskKey) {
+        removePending(key.packageName, key.versionCode)
+        delegate.clearTask(key)
     }
 
     private fun removePending(packageName: String, versionCode: Long? = null) {

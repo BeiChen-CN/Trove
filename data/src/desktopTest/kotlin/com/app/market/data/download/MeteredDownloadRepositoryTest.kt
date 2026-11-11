@@ -19,6 +19,15 @@ import kotlin.test.assertTrue
 
 class MeteredDownloadRepositoryTest {
     @Test
+    fun versionSpecificInstallIsDelegatedWithSavedPackageId() {
+        val target = RecordingTarget()
+        val repository = MeteredDownloadRepository(target, NetworkMetering { true })
+        val key = DownloadTaskKey("one", 2)
+        repository.install(key, "saved-two")
+        assertEquals(listOf(key to "saved-two"), target.installed)
+    }
+
+    @Test
     fun strictNetworkPolicyQueuesInPlatformInsteadOfOfferingMeteredOverride() {
         val target = RecordingTarget()
         val settings = MutableStateFlow(FeaturePreferences(onlyUnmeteredDownloads = true))
@@ -81,6 +90,19 @@ class MeteredDownloadRepositoryTest {
     }
 
     @Test
+    fun clearingOneTaskRemovesOnlyItsPendingConfirmation() {
+        val target = RecordingTarget()
+        val repository = MeteredDownloadRepository(target, NetworkMetering { true })
+        val first = meta("one")
+        val second = first.copy(versionCode = 2)
+        repository.start(first, true)
+        repository.start(second, false)
+        repository.clearTask(first.taskKey)
+        repository.confirmDownloads()
+        assertEquals(listOf(second to false), target.started)
+    }
+
+    @Test
     fun networkIsCheckedAgainAndActiveTasksDoNotPrompt() {
         val target = RecordingTarget()
         var metered = true
@@ -107,6 +129,8 @@ private class RecordingTarget : DownloadRepository {
     override val deltaFallbacks = MutableSharedFlow<DeltaFallback>()
     override val pendingUserAction = MutableStateFlow<InstallUserAction?>(null)
     val started = mutableListOf<Pair<DownloadMeta, Boolean>>()
+    val installed = mutableListOf<Pair<DownloadTaskKey, String>>()
+    override fun install(key: DownloadTaskKey, savedPackageId: String) { installed += key to savedPackageId }
     override fun start(meta: DownloadMeta, installAfterDownload: Boolean) { started += meta to installAfterDownload }
     override fun install(packageName: String) = Unit
     override fun cancel(packageName: String) = Unit

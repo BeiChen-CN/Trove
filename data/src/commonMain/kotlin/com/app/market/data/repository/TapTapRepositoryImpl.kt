@@ -27,6 +27,7 @@ import com.app.market.domain.repository.InstalledApkHashRepository
 import com.app.market.domain.repository.InstallerPreferencesRepository
 import com.app.market.domain.repository.InstalledPackagesRepository
 import com.app.market.domain.repository.TapTapRepository
+import com.app.market.domain.repository.TapTapRanking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -53,6 +54,13 @@ internal class TapTapRepositoryImpl(
             hasMore = hasMore,
         )
     }
+
+    override suspend fun ranking(type: TapTapRanking, page: Int, pageSize: Int): SearchPage =
+        withContext(Dispatchers.Default) {
+            val (records, hasMore) = api.ranking(type, page, pageSize)
+            records.forEach(::remember)
+            SearchPage(items = records.map { it.toApp() }, hasMore = hasMore)
+        }
 
     override suspend fun appDetail(appId: Long, packageName: String): AppDetail = withContext(Dispatchers.Default) {
         val resolvedId = appId.takeIf { it > 0L }

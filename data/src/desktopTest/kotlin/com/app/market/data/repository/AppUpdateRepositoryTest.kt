@@ -23,11 +23,12 @@ class AppUpdateRepositoryTest {
 
     @Test
     fun parsesLatestReleaseAndVersionCodeFromAssetName() = runBlocking {
-        val client = HttpClient(MockEngine {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("https://api.github.com/repos/BeiChen-CN/Trove/releases/latest", request.url.toString())
             respond(
                 """{
                     "tag_name":"v2.14.0","name":"Trove v2.14.0","body":"## Fixes",
-                    "html_url":"https://github.com/BeiChen-CN/AppHarbor/releases/tag/v2.14.0",
+                    "html_url":"https://github.com/BeiChen-CN/Trove/releases/tag/v2.14.0",
                     "draft":false,"prerelease":false,
                     "assets":[{"name":"Trove-v2.14.0-242.apk","browser_download_url":"https://example.test/Trove.apk","size":12345}]
                 }""",

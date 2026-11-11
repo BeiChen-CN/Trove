@@ -22,6 +22,10 @@ class LsposedRepositoryTest {
     @Test
     fun searchResolvesReleaseAndChecksUpdateByApkVersionCode() = runBlocking {
         var inspected = 0
+        var inspectedUrl = ""
+        val preferences = ReleaseTestPreferences()
+        val mirrorKey = com.app.market.data.local.StringPreferenceKey("features", "github_release_mirror")
+        preferences.put(mirrorKey, "https://mirror.example")
         val client = HttpClient(MockEngine { request ->
             val body = when (request.url.encodedPath) {
                 "/search.json" -> """[{"name":"org.matrix.chromext","description":"ChromeXt","summary":"Chromium userscript support","authors":"JingMatrix"}]"""
@@ -43,6 +47,7 @@ class LsposedRepositoryTest {
         val inspector = object : ReleaseApkInspector {
             override suspend fun inspect(url: String, size: Long): ReleaseApkIdentity {
                 inspected++
+                inspectedUrl = url
                 return ReleaseApkIdentity("org.matrix.chromext", "3.9.1", 18, size)
             }
         }
@@ -50,7 +55,8 @@ class LsposedRepositoryTest {
             listOf(InstalledPackage("org.matrix.chromext", versionCode = 17, isSystemApp = false, versionName = "3.9.0"))
         }
         try {
-            val repository = LsposedRepository(LsposedApi(client), inspector, packages)
+            val repository = LsposedRepository(LsposedApi(client), inspector, packages,
+                mirror = com.app.market.data.remote.releases.GithubReleaseMirror(preferences))
             val search = repository.search("chromext", 0)
             assertEquals(AppSource.LSPOSED, search.items.single().source)
             assertEquals("org.matrix.chromext", search.items.single().packageName)
@@ -65,7 +71,12 @@ class LsposedRepositoryTest {
 
             val meta = repository.downloadMeta(detail.app)
             assertEquals(AppSource.LSPOSED, meta.source)
-            assertEquals("https://github.com/Xposed-Modules-Repo/org.matrix.chromext/releases/download/18-3.9.1/ChromeXt.apk", meta.url)
+            val asset = "https://github.com/Xposed-Modules-Repo/org.matrix.chromext/releases/download/18-3.9.1/ChromeXt.apk"
+            assertEquals("https://mirror.example/$asset", inspectedUrl)
+            assertEquals(inspectedUrl, meta.url)
+            assertEquals(meta.url, meta.parts.single().url)
+            preferences.put(mirrorKey, "")
+            assertEquals(asset, repository.downloadMeta(detail.app).url)
 
             val update = repository.checkUpdates().single()
             assertEquals("org.matrix.chromext", update.packageName)

@@ -54,6 +54,18 @@ internal class HuaweiRepositoryImpl(
         )
     }
 
+    override suspend fun appRankings(page: Int): SearchPage = rankings(games = false, page = page)
+
+    override suspend fun gameRankings(page: Int): SearchPage = rankings(games = true, page = page)
+
+    private suspend fun rankings(games: Boolean, page: Int): SearchPage {
+        val (records, hasMore) = api.rankings(games, page)
+        return SearchPage(
+            items = records.map { record -> toApp(record).also { remember(it, record) } },
+            hasMore = hasMore,
+        )
+    }
+
     override suspend fun appDetail(appId: Long, packageName: String): AppDetail {
         val detail = api.detail(packageName)
         val cached = recordsById[appId] ?: recordsByPackage[packageName.lowercase()]

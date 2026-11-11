@@ -9,6 +9,8 @@ import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
 import com.app.market.domain.model.download.DownloadPatch
 import com.app.market.domain.model.installed.InstalledPackage
+import com.app.market.domain.model.market.AppCategory
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppScreenshot
 import com.app.market.domain.model.market.AppSource
@@ -38,6 +40,27 @@ internal class OppoApi(
     private val client: HttpClient,
     private val profileStore: ProfileRepository,
 ) {
+    suspend fun categories(category: AppCategory): List<CategoryOption> {
+        val profile = profileStore.load(AppSource.OPPO)
+        val region = profileStore.currentOppoStoreRegion()
+        val path = if (category == AppCategory.APPS) "/card/store/v4/cat/app" else "/card/store/v4/cat/game"
+        return parseOppoCategories(request(HttpMethod.Get, url(region, path), null, profile, region))
+    }
+
+    suspend fun categoryApps(categoryId: String, page: Int): SearchPage {
+        require(categoryId.toLongOrNull()?.let { it > 0 } == true)
+        val profile = profileStore.load(AppSource.OPPO)
+        val region = profileStore.currentOppoStoreRegion()
+        val currentPage = page.coerceAtLeast(0).coerceAtMost(MAX_PAGE)
+        val endpoint = url(region, "/card/store/v3/cat/resources/alg/1", mapOf(
+            "cid" to categoryId,
+            "start" to (currentPage * CN_PAGE_SIZE).toString(),
+            "size" to CN_PAGE_SIZE.toString(),
+        ))
+        val resources = parseOppoResources(request(HttpMethod.Get, endpoint, null, profile, region))
+        return SearchPage(resources.map(::toApp), resources.isNotEmpty() && currentPage < MAX_PAGE)
+    }
+
     suspend fun search(keyword: String, page: Int): SearchPage {
         val profile = profileStore.load(AppSource.OPPO)
         val region = profileStore.currentOppoStoreRegion()

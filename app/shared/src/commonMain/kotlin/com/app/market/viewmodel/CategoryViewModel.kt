@@ -7,11 +7,13 @@ import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.AppSubCategory
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.GameSubCategory
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.isDownloadBlocked
 import com.app.market.domain.model.market.isReservation
 import com.app.market.domain.repository.DownloadRepository
+import com.app.market.domain.repository.FeaturePreferencesRepository
 import com.app.market.domain.repository.MarketSourceRepository
 import com.app.market.domain.repository.PackageRepository
 import com.app.market.platform.UiPlatform
@@ -22,7 +24,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -32,6 +40,11 @@ data class CategoryUiState(
     val loadingMore: Boolean = false,
     val hasMore: Boolean = true,
     val errorMessage: String = "",
+    val source: AppSource? = null,
+    val options: List<CategoryOption> = emptyList(),
+    val selectedOptionId: String? = null,
+    val optionsLoaded: Boolean = false,
+    val failed: Boolean = false,
 )
 
 @Immutable
@@ -40,12 +53,13 @@ data class CategorySelection(
     val gameSubCategory: GameSubCategory = GameSubCategory.ALL,
 )
 
-/** 游戏 / 应用分区浏览。当前统一走小米公开分类接口。 */
+/** 游戏 / 应用分区分别保存来源、选项和分页。 */
 class CategoryViewModel(
     private val sources: MarketSourceRepository,
     private val packages: PackageRepository,
     private val downloads: DownloadRepository,
     private val uiPlatform: UiPlatform,
+    private val preferences: FeaturePreferencesRepository,
 ) : ViewModel() {
     private val _selection = MutableStateFlow(CategorySelection())
     val selection: StateFlow<CategorySelection> = _selection.asStateFlow()
@@ -57,6 +71,61 @@ class CategoryViewModel(
     private val jobs = mutableMapOf<AppCategory, Job>()
     private val pages = mutableMapOf<AppCategory, Int>()
     private val pendingDownloads = mutableSetOf<String>()
+    private val requested = mutableSetOf<AppCategory>()
+    private val generations = mutableMapOf<AppCategory, Int>()
+    private val pendingSources = mutableMapOf<AppCategory, AppSource>()
+    private val sourceLocks = AppCategory.entries.associateWith { Mutex() }
+
+    init {
+        viewModelScope.launch {
+            preferences.initialized.first { it }
+            preferences.settings.collect { settings ->
+                for (category in AppCategory.entries) {
+                    val source = if (category == AppCategory.APPS) settings.appCategorySource else settings.gameCategorySource
+                    val pending = pendingSources[category]
+                    if (pending != null && pending != source) continue
+                    if (pending == source) pendingSources.remove(category)
+                    if (_states.value[category]?.source != source) changeSource(category, source)
+                }
+            }
+        }
+    }
+
+    fun selectSource(category: AppCategory, source: AppSource?) {
+        if (source == null || _states.value[category]?.source == source) return
+        pendingSources[category] = source
+        changeSource(category, source)
+        viewModelScope.launch {
+            sourceLocks.getValue(category).withLock {
+                if (pendingSources[category] == source) {
+                    try {
+                        preferences.setCategorySource(category, source)
+                    } catch (error: Exception) {
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        if (pendingSources[category] == source) {
+                            pendingSources.remove(category)
+                            update(category) { it.copy(failed = true, errorMessage = error.message.orEmpty()) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun changeSource(category: AppCategory, source: AppSource) {
+        jobs[category]?.cancel()
+        generations[category] = (generations[category] ?: 0) + 1
+        pages[category] = 0
+        update(category) { CategoryUiState(source = source) }
+        if (category in requested) load(category, replace = true)
+    }
+
+    fun selectOption(category: AppCategory, optionId: String) {
+        val state = _states.value[category] ?: return
+        if (state.selectedOptionId == optionId || state.options.none { it.id == optionId }) return
+        update(category) { it.copy(selectedOptionId = optionId) }
+        reload(category)
+    }
 
     fun selectAppSubCategory(value: AppSubCategory) {
         _selection.update { it.copy(appSubCategory = value) }
@@ -69,62 +138,79 @@ class CategoryViewModel(
     }
 
     fun ensureLoaded(category: AppCategory) {
-        if (_states.value[category]?.items?.isNotEmpty() == true) return
+        requested.add(category)
+        val state = _states.value[category]
+        if (state?.source == null || state.items.isNotEmpty() || state.loading || state.failed || state.optionsLoaded) return
         load(category, replace = true)
     }
 
     fun refresh(category: AppCategory) = load(category, replace = true)
 
+    fun retry(category: AppCategory) {
+        val state = _states.value[category] ?: return
+        load(category, replace = state.items.isEmpty())
+    }
+
     fun loadMore(category: AppCategory) {
         val state = _states.value[category] ?: return
-        if (state.loading || state.loadingMore || !state.hasMore || state.items.isEmpty()) return
+        if (state.loading || state.loadingMore || state.failed || !state.hasMore || state.items.isEmpty()) return
         load(category, replace = false)
     }
 
     private fun reload(category: AppCategory) {
         pages[category] = 0
+        update(category) { it.copy(items = emptyList(), hasMore = true, errorMessage = "", failed = false) }
         load(category, replace = true)
     }
 
     private fun load(category: AppCategory, replace: Boolean) {
-        if (jobs[category]?.isActive == true) return
+        if (jobs[category]?.isActive == true) {
+            if (!replace) return
+            jobs[category]?.cancel()
+        }
+        val state = _states.value[category] ?: return
+        val source = state.source ?: return
         val selection = _selection.value
         if (replace) pages[category] = 0
         val page = pages[category] ?: 0
-        update(category) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "") }
+        val generation = (generations[category] ?: 0) + 1
+        generations[category] = generation
+        update(category) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "", failed = false) }
         jobs[category] = viewModelScope.launch {
             val result = runCatchingCancellable {
-                sources.categoryApps(
-                    source = AppSource.XIAOMI,
-                    category = category,
-                    subCategory = selection.appSubCategory,
-                    gameSubCategory = selection.gameSubCategory,
-                    page = page,
-                )
+                var optionId = state.selectedOptionId
+                if (source != AppSource.XIAOMI && !state.optionsLoaded) {
+                    val options = sources.categoryOptions(source, category)
+                    coroutineContext.ensureActive()
+                    if (generations[category] != generation) return@launch
+                    optionId = options.firstOrNull()?.id
+                    update(category) { it.copy(options = options, selectedOptionId = optionId, optionsLoaded = true) }
+                }
+                if (source == AppSource.XIAOMI) {
+                    sources.categoryApps(source, category, selection.appSubCategory, selection.gameSubCategory, page)
+                } else {
+                    sources.browseCategory(source, category, optionId, page)
+                }
             }
+            if (generations[category] != generation) return@launch
             val fetched = result.getOrNull()
             if (fetched == null) {
-                update(category) {
-                    it.copy(
-                        loading = false,
-                        loadingMore = false,
-                        errorMessage = result.exceptionOrNull()?.message ?: "Load failed",
-                    )
-                }
+                update(category) { it.copy(loading = false, loadingMore = false, failed = true,
+                    errorMessage = result.exceptionOrNull()?.message.orEmpty()) }
+                return@launch
+            }
+            val existing = if (replace) emptyList() else _states.value[category]?.items.orEmpty()
+            val known = existing.mapTo(HashSet()) { it.app.packageName }
+            val incoming = runCatchingCancellable { resolveItems(fetched.items.filter { known.add(it.packageName) }) }
+            if (generations[category] != generation) return@launch
+            if (incoming.isFailure) {
+                update(category) { it.copy(loading = false, loadingMore = false, failed = true,
+                    errorMessage = incoming.exceptionOrNull()?.message.orEmpty()) }
                 return@launch
             }
             pages[category] = page + 1
-            val existing = if (replace) emptyList() else _states.value[category]?.items.orEmpty()
-            val known = existing.mapTo(HashSet()) { it.app.packageName }
-            val incoming = resolveItems(fetched.items.filter { known.add(it.packageName) })
-            update(category) {
-                it.copy(
-                    items = existing + incoming,
-                    loading = false,
-                    loadingMore = false,
-                    hasMore = fetched.hasMore && fetched.items.isNotEmpty(),
-                )
-            }
+            update(category) { it.copy(items = existing + incoming.getOrThrow(), loading = false,
+                loadingMore = false, hasMore = fetched.hasMore && fetched.items.isNotEmpty(), optionsLoaded = true) }
         }
     }
 

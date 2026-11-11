@@ -4,6 +4,10 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.exception.InstalledPackagesUnavailableException
+import com.app.market.domain.exception.ReleaseAssetFilterException
+import com.app.market.resources.Res
+import com.app.market.resources.release_filter_no_match
+import org.jetbrains.compose.resources.getString
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.installed.PackageChange
 import com.app.market.domain.model.market.AppSource
@@ -174,10 +178,12 @@ class UpdatesViewModel(
     fun setSearchSource(value: AppSource) = persist { prefs.setSearchSources(setOf(value)) }
     fun setUpdateSource(value: AppSource) = persist { prefs.setUpdateSource(value) }
     fun setIncludePrereleaseUpdates(value: Boolean) = persist { features.setIncludePrereleaseUpdates(value) }
+    fun setGithubReleaseMirror(value: String) = persist { features.setGithubReleaseMirror(value) }
     fun setOnlyUnmeteredDownloads(value: Boolean) = persist { features.setOnlyUnmeteredDownloads(value) }
     fun setShowRecommendationUpdates(value: Boolean) = persist { features.setShowRecommendationUpdates(value) }
     fun setAggregateSources(value: Set<AppSource>) = persist { features.setAggregateSources(value) }
     fun setAggregateSourceOrder(value: List<AppSource>) = persist { features.setAggregateSourceOrder(value) }
+    fun setAggregateSourceTimeoutSeconds(value: Int) = persist { features.setAggregateSourceTimeoutSeconds(value) }
     fun setMeteredDownloadPrompt(value: Boolean) = persist { features.setMeteredDownloadPrompt(value) }
     fun setHiddenMainTabs(value: Set<MainTabId>) = persist { features.setHiddenMainTabs(value) }
     fun setPreferredUpdateSource(packageName: String, source: AppSource?) = persist { features.setPreferredUpdateSource(packageName, source) }
@@ -229,7 +235,10 @@ class UpdatesViewModel(
                         sourcesTotal = if (settings.aggregateUpdates) selected.size else 0)
                 }
                 if (settings.aggregateUpdates) {
-                    sources.aggregateUpdatesFlow(requested, settings.updateSelectionPolicy, retained).collect { result ->
+                    sources.aggregateUpdatesFlow(
+                        requested, settings.updateSelectionPolicy, retained,
+                        timeoutMillis = settings.aggregateSourceTimeoutSeconds.coerceIn(15, 300).toLong() * 1_000,
+                    ).collect { result ->
                         _raw.update { it.copy(all = result.updates, failedSources = result.failedSources,
                             failures = result.failures, sourceResults = result.sourceResults,
                             activeSources = result.activeSources,
@@ -278,7 +287,7 @@ class UpdatesViewModel(
                     sources.downloadUpdateMeta(app.source, app)
                 }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

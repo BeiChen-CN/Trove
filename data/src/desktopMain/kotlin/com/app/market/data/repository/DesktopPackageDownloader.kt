@@ -1,5 +1,7 @@
 package com.app.market.data.repository
 
+import com.app.market.data.install.network.prepareStagingIdentity
+import com.app.market.data.install.network.validResumeContentRange
 import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
@@ -46,6 +48,11 @@ internal class DesktopPackageDownloader(
         }
     }
 
+    fun discardStaging(key: com.app.market.domain.model.download.DownloadTaskKey) {
+        val directory = root.resolve(STAGING_ROOT).resolve(stagingDirectoryName(key))
+        deleteStaging(directory)
+    }
+
     suspend fun download(
         meta: DownloadMeta,
         onProgress: (completed: Long, total: Long) -> Unit,
@@ -77,8 +84,12 @@ internal class DesktopPackageDownloader(
         val moved = mutableListOf<Path>()
         try {
             parts.forEachIndexed { index, _ ->
-                val target = if (multiple) directory.resolve(names[index]) else uniqueFile(directory, names[index])
-                moveAtomically(stagingFile(stagingDirectory, index, names[index]), target)
+                val source = stagingFile(stagingDirectory, index, names[index])
+                val target = if (multiple) {
+                    directory.resolve(names[index]).also { moveAtomically(source, it) }
+                } else {
+                    moveToUniqueFile(source, directory, names[index])
+                }
                 moved.add(target)
             }
         } catch (error: Throwable) {
@@ -98,6 +109,7 @@ internal class DesktopPackageDownloader(
     ) {
         require(!requireHttps || part.url.startsWith("https://", ignoreCase = true)) { "Only HTTPS package URLs are allowed" }
         Files.createDirectories(staging.parent)
+        prepareStagingIdentity(staging.toFile(), part.url, headers, part.size, part.hash)
         try {
             stagePartAttempt(part, headers, staging, onBytes)
         } catch (stale: StaleStagingException) {
@@ -168,9 +180,8 @@ internal class DesktopPackageDownloader(
                 }
             }.execute { response ->
                 if (resumeFrom > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                    // 服务器已无更多字节：大小未知视为已完整，否则按过期数据重来
-                    if (part.size > 0L) throw StaleStagingException("range not satisfiable at $resumeFrom")
-                    return@execute
+                    // 416 本身不足以证明本地文件完整，重新下载。
+                    throw StaleStagingException("range not satisfiable at $resumeFrom")
                 }
                 check(response.status.isSuccess()) {
                     "Package download failed: HTTP ${response.status.value}"
@@ -179,8 +190,9 @@ internal class DesktopPackageDownloader(
                     "Package redirect left HTTPS"
                 }
                 // 服务器忽略 Range 返回全量：丢弃暂存重下
-                if (resumeFrom > 0L && response.status != HttpStatusCode.PartialContent) {
-                    throw StaleStagingException("server ignored Range at $resumeFrom (HTTP ${response.status.value})")
+                if (resumeFrom > 0L && (response.status != HttpStatusCode.PartialContent ||
+                    !validResumeContentRange(response.headers[HttpHeaders.ContentRange], resumeFrom, part.size))) {
+                    throw StaleStagingException("invalid Range response at $resumeFrom (HTTP ${response.status.value})")
                 }
                 val options = if (resumeFrom > 0L) {
                     arrayOf(StandardOpenOption.WRITE, StandardOpenOption.APPEND)
@@ -261,9 +273,15 @@ private fun sanitizeFileName(value: String): String =
 private fun String.ensureApkSuffix(): String =
     if (endsWith(".apk", ignoreCase = true)) this else "$this.apk"
 
+private fun stagingDirectoryName(key: com.app.market.domain.model.download.DownloadTaskKey): String =
+    sanitizeFileName("${key.packageName}-${key.versionCode}")
+
+internal fun sameStagingDirectory(a: com.app.market.domain.model.download.DownloadTaskKey, b: com.app.market.domain.model.download.DownloadTaskKey): Boolean =
+    stagingDirectoryName(a) == stagingDirectoryName(b)
+
 private fun stagingDirectory(root: Path, meta: DownloadMeta): Path {
     val directory = root.resolve(STAGING_ROOT)
-        .resolve(sanitizeFileName("${meta.packageName}-${meta.versionCode}"))
+        .resolve(stagingDirectoryName(com.app.market.domain.model.download.DownloadTaskKey(meta.packageName, meta.versionCode)))
     Files.createDirectories(directory)
     return directory
 }
@@ -313,15 +331,24 @@ private fun createUniqueDirectory(parent: Path, requestedName: String): Path {
     }
 }
 
-private fun uniqueFile(directory: Path, requestedName: String): Path {
-    val base = requestedName.removeSuffix(".apk")
-    var candidate = directory.resolve(requestedName)
-    var suffix = 1
-    while (Files.exists(candidate)) {
-        candidate = directory.resolve("$base-$suffix.apk")
-        suffix += 1
+private val destinationMoveLock = Any()
+
+private fun moveToUniqueFile(source: Path, directory: Path, requestedName: String): Path {
+    synchronized(destinationMoveLock) {
+        val base = requestedName.removeSuffix(".apk")
+        var suffix = 0
+        while (true) {
+            val name = if (suffix == 0) requestedName else "$base-$suffix.apk"
+            val candidate = directory.resolve(name)
+            try {
+                // 不启用 ATOMIC_MOVE：部分文件系统会让原子移动覆盖已有目标。
+                Files.move(source, candidate)
+                return candidate
+            } catch (_: java.nio.file.FileAlreadyExistsException) {
+                suffix++
+            }
+        }
     }
-    return candidate
 }
 
 private fun moveAtomically(source: Path, target: Path) {

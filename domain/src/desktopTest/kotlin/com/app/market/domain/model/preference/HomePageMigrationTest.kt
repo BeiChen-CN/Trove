@@ -11,5 +11,7 @@ class HomePageMigrationTest {
         }
         assertEquals(HomePage.UPDATES, HomePage.fromToken("updates"))
         assertEquals(HomePage.SEARCH, HomePage.fromToken("search"))
+        assertEquals(HomePage.DOWNLOADS, HomePage.fromToken("downloads"))
+        assertEquals(HomePage.RECOMMENDATIONS, HomePage.fromToken("unknown"))
     }
 }

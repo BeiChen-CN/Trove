@@ -3,6 +3,8 @@ package com.app.market.data.repository
 import com.app.market.data.remote.oppo.OppoApi
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.installed.InstalledPackage
+import com.app.market.domain.model.market.AppCategory
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.SearchPage
@@ -26,6 +28,12 @@ internal class OppoRepositoryImpl(
     private val installedApkHash: InstalledApkHashRepository,
     private val installerPreferences: InstallerPreferencesRepository,
 ) : OppoRepository {
+    override suspend fun categories(category: AppCategory): List<CategoryOption> =
+        withContext(Dispatchers.Default) { api.categories(category) }
+
+    override suspend fun categoryApps(categoryId: String, page: Int): SearchPage =
+        withContext(Dispatchers.Default) { api.categoryApps(categoryId, page) }
+
     override suspend fun search(keyword: String, page: Int): SearchPage = withContext(Dispatchers.Default) {
         var result = api.search(keyword, page)
         if (updatePreferences.currentRemoveSearchAds()) {

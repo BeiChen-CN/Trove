@@ -59,5 +59,5 @@ internal actual val platformDataModule: Module = module {
     singleOf(::DesktopInstallerPreferencesRepositoryImpl) { bind<InstallerPreferencesRepository>() }
     singleOf(::DesktopInstallerDiscoveryRepositoryImpl) { bind<InstallerDiscoveryRepository>() }
     single { DesktopPackageDownloader(get()) }
-    singleOf(::DesktopDownloadDataSource) { bind<PlatformDownloadDataSource>() }
+    single<PlatformDownloadDataSource> { DesktopDownloadDataSource(get(), get(), get()) }
 }

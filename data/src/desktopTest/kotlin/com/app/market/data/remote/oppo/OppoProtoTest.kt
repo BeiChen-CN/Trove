@@ -10,6 +10,28 @@ import kotlin.test.assertTrue
 
 class OppoProtoTest {
     @Test
+    fun parsesRealCategoryCardShapeAndIgnoresInvalidCards() {
+        fun card(id: Long, name: String, type: String = "com.heytap.cdo.card.domain.dto.CategoryCardDto") =
+            encodeOppoBytesField(3, encodeOppoMessage(
+                encodeOppoStringField(127, type),
+                encodeOppoStringField(101, name),
+                encodeOppoLongField(103, id),
+                encodeOppoBytesField(104, encodeOppoMessage(
+                    encodeOppoStringField(1, "子分类"),
+                    encodeOppoLongField(2, 6787),
+                )),
+            ))
+        val response = encodeOppoMessage(
+            card(6786, "视频播放"), card(6786, "重复"), card(0, "无效"),
+            card(78, "实用工具"), card(99, "其他卡片", "OtherCardDto"),
+        )
+        val categories = parseOppoCategories(response)
+        assertEquals(listOf("6786", "78"), categories.map { it.id })
+        assertEquals(listOf("视频播放", "实用工具"), categories.map { it.name })
+        assertTrue(parseOppoCategories(byteArrayOf()).isEmpty())
+    }
+
+    @Test
     fun recognizesChinaAndGlobalDownloadMetadataRoutes() {
         assertTrue(isOppoDownloadMetadataUrl("https://api-cn.store.heytapmobi.com/download/v2/25925951"))
         assertTrue(isOppoDownloadMetadataUrl("https://api-store-gl.heytapmobile.com/download/v2/25925951"))

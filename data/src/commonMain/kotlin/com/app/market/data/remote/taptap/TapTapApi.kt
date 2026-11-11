@@ -6,6 +6,7 @@ import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.download.DownloadPatch
 import com.app.market.domain.model.market.AppComment
 import com.app.market.domain.model.market.AppComments
+import com.app.market.domain.repository.TapTapRanking
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -199,6 +200,26 @@ internal class TapTapApi(
             .mapNotNull { (it as? JsonObject)?.let(::parseApp) }
     }
 
+    suspend fun ranking(type: TapTapRanking, page: Int, pageSize: Int): Pair<List<TapTapAppRecord>, Boolean> {
+        val limit = pageSize.coerceIn(1, 100)
+        val offset = page.coerceAtLeast(0).toLong() * limit
+        val typeName = when (type) {
+            TapTapRanking.HOT -> "hot"
+            TapTapRanking.NEW -> "new"
+            TapTapRanking.SELL -> "sell"
+        }
+        val query = urlEncodeParameters(linkedMapOf(
+            "type_name" to typeName,
+            "from" to offset.toString(),
+            "limit" to limit.toString(),
+            "X-UA" to xUa,
+        ))
+        val response = client.get("${config.baseUrl}/app-top/v2/hits?$query") {
+            header(HttpHeaders.UserAgent, TapTapUserAgent)
+        }
+        return parseTapTapRanking(response.jsonObject("游戏榜单"))
+    }
+
     suspend fun recommendations(page: Int, pageSize: Int): Pair<List<TapTapRecommendationRecord>, Boolean> {
         val normalizedPage = page.coerceAtLeast(0)
         val normalizedPageSize = pageSize.coerceAtLeast(1)
@@ -330,6 +351,16 @@ internal class TapTapApi(
         }
         requireSuccess(this, operation)
         return root
+    }
+
+    internal fun parseTapTapRanking(root: JsonObject): Pair<List<TapTapAppRecord>, Boolean> {
+        val data = root.obj("data")
+        val items = data?.array("list").orEmpty().mapNotNull { value ->
+            val item = value as? JsonObject ?: return@mapNotNull null
+            if (item.string("type") != "app") return@mapNotNull null
+            item.obj("app")?.let(::parseApp)
+        }
+        return items to data?.string("next_page").orEmpty().isNotBlank()
     }
 
     private fun parseApp(app: JsonObject): TapTapAppRecord? {

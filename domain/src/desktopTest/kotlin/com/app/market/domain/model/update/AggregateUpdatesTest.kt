@@ -73,6 +73,23 @@ class AggregateUpdatesTest {
     }
 
     @Test
+    fun externalTimeoutCancelsChecksInsteadOfBecomingSourceFailure() = runBlocking {
+        val repository = object : MarketSourceRepository by fake({ flow { awaitCancellation() } }) {
+            override suspend fun checkManualUpdate(source: AppSource, request: ManualUpdateRequest): ManualUpdateResult =
+                awaitCancellation()
+        }
+        assertFailsWith<TimeoutCancellationException> {
+            withTimeout(20) { repository.aggregateUpdatesFlow(listOf(AppSource.XIAOMI), timeoutMillis = 10_000).last() }
+        }
+        assertFailsWith<TimeoutCancellationException> {
+            withTimeout(20) {
+                repository.aggregateManualUpdate(ManualUpdateRequest("com.example.app", 1), listOf(AppSource.XIAOMI), timeoutMillis = 10_000)
+            }
+        }
+        assertTrue(currentCoroutineContext().isActive)
+    }
+
+    @Test
     fun manualTimeoutIsAFailureInsteadOfCancellingCallerAndDisabledPinIsReported() = runBlocking {
         val repository = object : MarketSourceRepository by fake({ emptyFlow() }) {
             override suspend fun checkManualUpdate(source: AppSource, request: ManualUpdateRequest): ManualUpdateResult {

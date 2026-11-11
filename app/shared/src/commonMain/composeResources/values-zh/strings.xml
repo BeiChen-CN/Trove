@@ -1,11 +1,29 @@
 <resources>
+    <string name="github_release_mirror">GitHub Release 下载镜像</string>
+    <string name="github_release_mirror_summary">填写 HTTPS 镜像前缀，留空则关闭。公开 Release 资产链接会发送给该服务。</string>
+    <string name="github_release_mirror_invalid">请输入有效的 HTTPS 镜像前缀，且不得包含凭据、查询参数或片段。</string>
+    <string name="release_filter_title">Release 安装包文件名筛选</string>
+    <string name="release_filter_hint">按文件名子串匹配，忽略大小写；留空表示自动选择。</string>
+    <string name="release_filter_label">文件名包含</string>
+    <string name="release_filter_no_match">没有符合文件名筛选规则的 APK，请在应用详情中调整或清除规则。</string>
+    <string name="category_load_failed">分类加载失败</string>
+    <string name="category_ranking_hot">热门榜</string>
+    <string name="category_ranking_new">新品榜</string>
+    <string name="category_ranking_sell">畅销榜</string>
     <string name="app_name">Trove</string>
     <string name="desktop_window_title">Trove</string>
+    <string name="download_concurrency">同时下载任务数</string>
+    <string name="download_concurrency_summary">限制同时执行的任务数量；调低时现有任务继续完成</string>
+    <string name="parallel_download">多线程分片下载</string>
+    <string name="parallel_download_summary">使用多个连接并发下载较大的安装包</string>
+    <string name="parallel_download_connections">单任务连接数</string>
+    <string name="parallel_download_connections_summary">每个安装包最多使用的连接数量</string>
 
     <!-- Navigation -->
     <string name="nav_updates">更新</string>
     <string name="nav_search">搜索</string>
     <string name="nav_settings">设置</string>
+    <string name="nav_downloads">下载</string>
     <string name="nav_today">今日</string>
 
     <!-- Common -->
@@ -44,6 +62,7 @@
     <string name="download_resume">恢复</string>
     <string name="open_failed">无法打开应用</string>
     <string name="download_failed">下载失败</string>
+    <string name="download_resume_version_mismatch">目标版本已不可用</string>
     <string name="reserve">预约</string>
 
     <!-- Updates -->
@@ -301,6 +320,9 @@
     <string name="downloading_apps">下载中的应用</string>
     <string name="downloading_apps_summary">查看和管理进行中的下载任务</string>
     <string name="downloading_apps_empty">暂无下载任务</string>
+    <string name="download_pause_all">全部暂停</string>
+    <string name="download_resume_all">全部恢复</string>
+    <string name="download_cancel_all">全部取消</string>
     <string name="download_ready">待安装</string>
     <string name="download_finished">已完成</string>
     <string name="saved_package_delete_confirm">确定删除“%1$s”？</string>
@@ -355,6 +377,9 @@
     <string name="include_prerelease_updates_summary">允许聚合检查选择 Beta、RC 等版本；已安装的测试版仍可继续更新</string>
     <string name="aggregate_sources">参与聚合的来源</string>
     <string name="aggregate_sources_summary">已选择 %1$d 个来源</string>
+    <string name="update_check_timeout">单个来源检查超时</string>
+    <string name="update_check_timeout_summary">检查时间超过设定值时跳过该来源</string>
+    <string name="update_check_timeout_seconds">%1$d 秒</string>
     <string name="aggregate_sources_order_hint">长按已选来源并拖动可调整优先级。排在上面的来源优先，只有它不是最新版本时才顺移到下一个来源。</string>
     <string name="aggregate_source_priority">优先级 %1$d</string>
     <string name="hidden_main_tabs">显示的页签</string>

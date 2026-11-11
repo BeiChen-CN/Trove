@@ -3,6 +3,9 @@ package com.app.market.domain.model.update
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 
+/** 已安装版本属于测试渠道时，允许继续获取该渠道的更新。 */
+fun isPrereleaseVersion(versionName: String): Boolean = PublicVersion.parse(versionName)?.prerelease != null
+
 data class UpdateSelectionPolicy(
     val includePrereleases: Boolean = false,
     val preferredSources: Map<String, AppSource> = emptyMap(),

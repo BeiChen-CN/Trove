@@ -3,6 +3,8 @@ package com.app.market.viewmodel
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.app.market.domain.exception.ReleaseAssetFilterException
+import com.app.market.resources.release_filter_no_match
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.update.ManualUpdateRequest
@@ -75,7 +77,10 @@ class ManualUpdateViewModel(
             runCatchingCancellable {
                 if (features.settings.value.aggregateUpdates) return@runCatchingCancellable sources.aggregateManualUpdate(
                     ManualUpdateRequest(packageName = packageName, versionCode = versionCode),
-                    sources = features.settings.value.aggregateSources.toList(), policy = features.settings.value.updateSelectionPolicy)
+                    sources = features.settings.value.aggregateSources.toList(),
+                    policy = features.settings.value.updateSelectionPolicy,
+                    timeoutMillis = features.settings.value.aggregateSourceTimeoutSeconds.coerceIn(15, 300).toLong() * 1_000,
+                )
                 sources.checkManualUpdate(
                     source = prefs.updateSource.value, request = ManualUpdateRequest(
                         packageName = packageName,
@@ -98,6 +103,7 @@ class ManualUpdateViewModel(
                 }
             }.onFailure { error ->
                 val message = when (error) {
+                    is ReleaseAssetFilterException -> getString(Res.string.release_filter_no_match)
                     is UpdateSourceTimeoutException -> getString(Res.string.source_timeout)
                     is DisabledUpdateSourceException -> getString(Res.string.pinned_source_disabled_hint)
                     else -> error.message ?: "请求失败"
@@ -122,7 +128,8 @@ class ManualUpdateViewModel(
                 runCatchingCancellable {
                     sources.downloadUpdateMeta(app.source, app)
                 }.onSuccess { downloads.start(it) }.onFailure { error ->
-                    _uiState.update { it.copy(errorMessage = error.message ?: "下载失败") }
+                    val message = if (error is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else error.message ?: "下载失败"
+                    _uiState.update { it.copy(errorMessage = message) }
                 }
             } finally {
                 pendingDownloads.remove(app.packageName)

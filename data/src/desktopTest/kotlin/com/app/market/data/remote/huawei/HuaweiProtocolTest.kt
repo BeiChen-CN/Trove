@@ -127,5 +127,34 @@ class HuaweiProtocolTest {
         assertEquals("https://cdn.example/calculator.apk?token=dynamic", app.downloadUrl)
     }
 
+    @Test
+    fun rankingTabsAreSelectedFromNestedStorefront() {
+        val tabs = parseHuaweiTabs(json("""
+            {"tabInfo":[{"tabId":"home","tabName":"首页","tabInfo":[
+              {"tabId":"apps","tabEnName":"APP RANKINGS","uri":"ranking|apps"},
+              {"realTabId":"games","tabEnName":"game rankings"}
+            ]}]}
+        """.trimIndent()))
+        assertEquals("apps", findHuaweiRankingTab(tabs, games = false)?.id)
+        assertEquals("games", findHuaweiRankingTab(tabs, games = true)?.id)
+        assertEquals(null, findHuaweiRankingTab(emptyList(), games = false))
+    }
+
+    @Test
+    fun rankingCardsAndPaginationAreParsed() {
+        val page = json("""
+            {"totalPages":"3","layoutData":[{"dataList":[{"list":[
+              {"appid":"C1","package":"com.example.first","name":"First"},
+              {"appid":"C2","package":"com.example.second","name":"Second"}
+            ]}]}]}
+        """.trimIndent())
+        assertEquals(listOf("com.example.first", "com.example.second"),
+            parseHuaweiSearchRecords(page).map { it.packageName })
+        assertTrue(huaweiHasNextPage(page, 2))
+        assertFalse(huaweiHasNextPage(page, 3))
+        assertTrue(huaweiHasNextPage(json("""{"hasNextPage":1}"""), 3))
+        assertFalse(huaweiHasNextPage(json("{}"), 1))
+    }
+
     private fun json(value: String) = LenientJson.parseToJsonElement(value) as JsonObject
 }

@@ -87,19 +87,28 @@ internal class ReleaseApi(
         return refs to hasMore
     }
 
-    suspend fun latest(ref: ReleaseRepositoryRef): RepositoryRelease? {
+    suspend fun latest(ref: ReleaseRepositoryRef, includePrereleases: Boolean = false): RepositoryRelease? {
         val project = if (ref.source == AppSource.GITHUB) "https://api.github.com/repos/${ref.path}"
             else "https://gitlab.com/api/v4/projects/${ref.path.encodeURLParameter()}"
         val metadata = get(project) ?: return null
-        val releases = get("$project/releases") {
-            parameter("per_page", 10); parameter("page", 1)
-        } as? JsonArray ?: return null
-        val release = releases.firstOrNull {
-            if (ref.source == AppSource.GITHUB) {
-                it.fdjString("draft") != "true" && it.fdjString("prerelease") != "true" && githubAssets(it).isNotEmpty()
-            } else gitlabAssets(it).isNotEmpty() && it.fdjString("upcoming_release") != "true" &&
-                !Regex("(?i)(alpha|beta|rc|nightly|snapshot)([._-]?\\d*)$").containsMatchIn(it.fdjString("tag_name"))
-        } ?: return null
+        var page = 1
+        var release: JsonElement? = null
+        while (release == null) {
+            val releases = get("$project/releases") {
+                parameter("per_page", RELEASE_PAGE_SIZE); parameter("page", page)
+            } as? JsonArray ?: return null
+            release = releases.firstOrNull {
+                if (ref.source == AppSource.GITHUB) {
+                    it.fdjString("draft") != "true" &&
+                        (includePrereleases || it.fdjString("prerelease") != "true") && githubAssets(it).isNotEmpty()
+                } else {
+                    it.fdjString("upcoming_release") != "true" && gitlabAssets(it).isNotEmpty() &&
+                        (includePrereleases || !GITLAB_PRERELEASE_TAG.containsMatchIn(it.fdjString("tag_name")))
+                }
+            }
+            if (release == null && releases.size < RELEASE_PAGE_SIZE) return null
+            page++
+        }
         return RepositoryRelease(
             ref = ref, description = metadata.fdjString("description"),
             notes = release.fdjString(if (ref.source == AppSource.GITHUB) "body" else "description"),
@@ -134,6 +143,8 @@ internal class ReleaseApi(
 
     private companion object {
         const val PAGE_SIZE = 8
+        const val RELEASE_PAGE_SIZE = 100
+        val GITLAB_PRERELEASE_TAG = Regex("(?i)(alpha|beta|rc|nightly|snapshot)([._-]?\\d*)?(?:\\+[0-9a-z.-]+)?$")
         const val GITHUB_API = "https://api.github.com"
     }
 }

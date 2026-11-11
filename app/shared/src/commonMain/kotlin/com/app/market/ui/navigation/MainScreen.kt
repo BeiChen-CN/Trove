@@ -50,8 +50,11 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.app.market.domain.model.market.MarketAppInfo
+import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.preference.HomePage
 import com.app.market.domain.repository.MainTabId
+import com.app.market.domain.repository.FeaturePreferencesRepository
+import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.domain.repository.ThemePreferencesRepository
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
@@ -60,6 +63,9 @@ import com.app.market.resources.nav_settings
 import com.app.market.resources.nav_updates
 import com.app.market.resources.nav_categories
 import com.app.market.resources.nav_recommendations
+import com.app.market.resources.nav_downloads
+import com.app.market.ui.screen.DownloadingAppsTab
+import com.app.market.viewmodel.DownloadingAppsViewModel
 import com.app.market.ui.screen.CategoryTab
 import com.app.market.ui.screen.DiscoveryTab
 import com.app.market.viewmodel.CategoryViewModel
@@ -101,6 +107,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Create
+import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Settings
@@ -116,6 +123,7 @@ private enum class MainTab(val id: MainTabId) {
     Updates(MainTabId.UPDATES),
     Search(MainTabId.SEARCH),
     Settings(MainTabId.SETTINGS),
+    Downloads(MainTabId.DOWNLOADS),
 }
 
 @Composable
@@ -127,6 +135,13 @@ fun MainPage(
     pendingSearchKeyword: String? = null,
     onPendingSearchConsumed: () -> Unit = {},
 ) {
+    val updatePreferences = koinInject<UpdatePreferencesRepository>()
+    val featurePreferences = koinInject<FeaturePreferencesRepository>()
+    val updatePrefsReady by updatePreferences.initialized.collectAsStateWithLifecycle()
+    val featurePrefsReady by featurePreferences.initialized.collectAsStateWithLifecycle()
+    // 初始化页码与可见标签必须使用已持久化的值，否则冷启动可能停在默认推荐页。
+    if (!updatePrefsReady || !featurePrefsReady) return
+
     val uiPlatform = koinInject<UiPlatform>()
     val themePreferences = koinInject<ThemePreferencesRepository>()
     val preferencesInitialized by themePreferences.initialized.collectAsStateWithLifecycle()
@@ -143,6 +158,7 @@ fun MainPage(
             if (appManagementSupported) add(MainTab.Updates)
             add(MainTab.Search)
             add(MainTab.Settings)
+            add(MainTab.Downloads)
         }.filterNot { it.id in featureSettings.hiddenMainTabs }
             .ifEmpty { listOf(MainTab.Recommendations) }
     }
@@ -249,6 +265,14 @@ fun MainPage(
                     isCurrentPage = selectedPage == page,
                     focusRequestId = searchFocusRequestId,
                 )
+
+                MainTab.Downloads -> {
+                    val viewModel = koinViewModel<DownloadingAppsViewModel>()
+                    DownloadingAppsTab(viewModel, bottomPadding) { state ->
+                        val source = state.source ?: updatesViewModel.searchSources.value.firstOrNull() ?: AppSource.Default.first()
+                        navigator.push(Route.AppDetail(state.appId, state.packageName, state.displayName, source = source))
+                    }
+                }
 
                 MainTab.Settings -> SettingsTab(
                     updatesViewModel = updatesViewModel,
@@ -416,6 +440,7 @@ private fun HomePage.toTab(): MainTab = when (this) {
     HomePage.UPDATES -> MainTab.Updates
     HomePage.SEARCH -> MainTab.Search
     HomePage.RECOMMENDATIONS -> MainTab.Recommendations
+    HomePage.DOWNLOADS -> MainTab.Downloads
 }
 
 private val MainTab.icon
@@ -425,6 +450,7 @@ private val MainTab.icon
         MainTab.Updates -> MiuixIcons.Update
         MainTab.Search -> MiuixIcons.Search
         MainTab.Settings -> MiuixIcons.Settings
+        MainTab.Downloads -> MiuixIcons.Download
     }
 
 private val MainTab.labelRes
@@ -434,6 +460,7 @@ private val MainTab.labelRes
         MainTab.Updates -> Res.string.nav_updates
         MainTab.Search -> Res.string.nav_search
         MainTab.Settings -> Res.string.nav_settings
+        MainTab.Downloads -> Res.string.nav_downloads
     }
 
 @Composable

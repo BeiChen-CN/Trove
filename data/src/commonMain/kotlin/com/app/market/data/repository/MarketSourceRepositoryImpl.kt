@@ -6,6 +6,7 @@ import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.AppSubCategory
+import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.GameSubCategory
 import com.app.market.domain.model.market.HistoricalVersion
 import com.app.market.domain.model.market.HistoricalVersionPage
@@ -33,6 +34,7 @@ import com.app.market.domain.repository.OppoRepository
 import com.app.market.domain.repository.SamsungRepository
 import com.app.market.domain.repository.TodayRepository
 import com.app.market.domain.repository.TapTapRepository
+import com.app.market.domain.repository.TapTapRanking
 import com.app.market.domain.repository.VivoRepository
 import com.app.market.domain.repository.WandoujiaRepository
 import kotlinx.coroutines.flow.Flow
@@ -99,6 +101,28 @@ internal class MarketSourceRepositoryImpl(
         val categoryId = if (category == AppCategory.GAMES) gameSubCategory.xiaomiCategoryId else subCategory.xiaomiCategoryId
         return market.categoryApps(categoryId, page)
     }
+
+    override suspend fun categoryOptions(source: AppSource, category: AppCategory): List<CategoryOption> = when {
+        source == AppSource.OPPO -> oppo.categories(category)
+        source == AppSource.TAPTAP && category == AppCategory.GAMES ->
+            listOf(CategoryOption("hot", "hot"), CategoryOption("new", "new"), CategoryOption("sell", "sell"))
+        else -> emptyList()
+    }
+
+    override suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int): SearchPage =
+        when {
+            source == AppSource.HUAWEI -> if (category == AppCategory.GAMES) huawei.gameRankings(page) else huawei.appRankings(page)
+            source == AppSource.OPPO -> if (optionId == null) SearchPage(emptyList(), hasMore = false)
+                else oppo.categoryApps(optionId, page)
+            source == AppSource.TAPTAP && category == AppCategory.GAMES -> tapTap.ranking(
+                when (optionId) {
+                    "new" -> TapTapRanking.NEW
+                    "sell" -> TapTapRanking.SELL
+                    else -> TapTapRanking.HOT
+                }, page,
+            )
+            else -> throw MarketException("Category source is not supported")
+        }
 
     override suspend fun appDetail(
         source: AppSource,
@@ -187,6 +211,10 @@ internal class MarketSourceRepositoryImpl(
         val xiaomi = app.onXiaomi()
         return filterSameDeveloperCandidates(app.packageName, market.sameDeveloperApps(xiaomi.appId))
     }
+
+    override suspend fun releaseAssetFilter(app: MarketAppInfo): String = releases.assetFilter(app)
+
+    override suspend fun setReleaseAssetFilter(app: MarketAppInfo, filter: String) = releases.setAssetFilter(app, filter)
 
     override suspend fun downloadMeta(source: AppSource, app: MarketAppInfo, keyword: String): DownloadMeta = when (source) {
         AppSource.XIAOMI -> market.downloadMeta(app, keyword)

@@ -12,6 +12,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import com.app.market.domain.model.update.SourceCheckFailure
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.*
@@ -105,6 +110,61 @@ class AggregateUpdatesViewModelTest {
             val cancelled = withTimeout(5000) { vm.uiState.first { !it.loading && it.cancelled } }
             assertEquals(AppSource.TENCENT, cancelled.updates.single().source)
             assertFalse(cancelled.checkFailed)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun configuredTimeoutAppliesPerCheckAndRetryKeepsSuccessfulResults() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val calls = mutableMapOf<AppSource, Int>()
+            val retryBarrier = CompletableDeferred<Unit>()
+            val sources = proxy<MarketSourceRepository> { name, args ->
+                check(name == "checkUpdatesFlow")
+                val source = args!![0] as AppSource
+                flow {
+                    val attempt = (calls[source] ?: 0) + 1
+                    calls[source] = attempt
+                    if (source == AppSource.COOLAPK) {
+                        if (attempt == 1) awaitCancellation() else retryBarrier.await()
+                    }
+                    emit(listOf(app(source)))
+                }
+            }
+            val features = TestFeaturePreferences().apply {
+                setAggregateUpdates(true)
+                setAggregateSources(setOf(AppSource.TENCENT, AppSource.COOLAPK))
+                settings.update { it.copy(aggregateSourceTimeoutSeconds = 1) }
+            }
+            val vm = model(sources, features)
+            vm.startInitialCheck()
+            runCurrent()
+            advanceTimeBy(14_999)
+            runCurrent()
+            assertEquals(1, calls[AppSource.COOLAPK])
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { vm.uiState.first { it.loading && it.sourcesCompleted == 1 } }
+            }
+            features.settings.update { it.copy(aggregateSourceTimeoutSeconds = 300) }
+            advanceTimeBy(1)
+            runCurrent()
+            val timedOut = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { vm.uiState.first { !it.loading && it.sourcesCompleted == 2 } }
+            }
+            assertEquals(SourceCheckFailure.TIMEOUT, timedOut.failures[AppSource.COOLAPK])
+            assertEquals(AppSource.TENCENT, timedOut.updates.single().source)
+
+            vm.retryFailedSources()
+            runCurrent()
+            advanceTimeBy(15_000)
+            runCurrent()
+            assertEquals(2, calls[AppSource.COOLAPK])
+            retryBarrier.complete(Unit)
+            runCurrent()
+            val retried = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { vm.uiState.first { !it.loading && it.failedSources.isEmpty() && it.updates.singleOrNull()?.source == AppSource.COOLAPK } }
+            }
+            assertEquals(2, retried.sourcesCompleted)
+            assertEquals(mapOf(AppSource.TENCENT to 1, AppSource.COOLAPK to 2), calls)
         } finally { Dispatchers.resetMain() }
     }
 

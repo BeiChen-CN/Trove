@@ -9,11 +9,12 @@ enum class MainTabId(val token: String) {
     CATEGORY("category"),
     UPDATES("updates"),
     SEARCH("search"),
-    SETTINGS("settings");
+    SETTINGS("settings"),
+    DOWNLOADS("downloads");
 
     companion object {
         /** 设置页至少保留一个页签，避免底栏为空。 */
-        val Configurable: List<MainTabId> = listOf(RECOMMENDATIONS, CATEGORY, UPDATES, SEARCH, SETTINGS)
+        val Configurable: List<MainTabId> = listOf(RECOMMENDATIONS, CATEGORY, UPDATES, SEARCH, SETTINGS, DOWNLOADS)
 
         fun fromToken(raw: String?): MainTabId? =
             entries.firstOrNull { it.token.equals(raw, ignoreCase = true) }

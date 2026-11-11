@@ -18,6 +18,9 @@ data class DownloadState(
 ) {
     val isComplete: Boolean get() = phase == DownloadPhase.DOWNLOADED && savedPackageId != null
     val isPaused: Boolean get() = phase == DownloadPhase.PAUSED
+    val isClearableTask: Boolean get() = savedPackageId == null && phase in setOf(
+        DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.PAUSED, DownloadPhase.FAILED,
+    )
 }
 
 enum class DownloadPhase {

@@ -99,6 +99,23 @@ class StoreMigrationTest {
     }
 
     @Test
+    fun downloadsHomePagePersistsAndRestores() = runTest {
+        val store = ControlledPreferencesDataSource(eagerDefaults = true)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val prefs = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertEquals(HomePage.RECOMMENDATIONS, prefs.homePage.value)
+            prefs.setHomePage(HomePage.DOWNLOADS)
+            advanceUntilIdle()
+            assertEquals("downloads", store.read(UpdatePreferenceKeys.HomePage))
+            val restored = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertEquals(HomePage.DOWNLOADS, restored.homePage.value)
+        } finally { scope.cancel() }
+    }
+
+    @Test
     fun updatePrefsFallsBackAndUnblocksWhenInitialReadFails() = runTest {
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val prefs = UpdatePreferencesRepositoryImpl(FailingReadPreferencesDataSource(), scope, Json)

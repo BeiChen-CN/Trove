@@ -4,7 +4,8 @@ package com.app.market.domain.model.preference
 enum class HomePage(val token: String) {
     RECOMMENDATIONS("recommendations"),
     UPDATES("updates"),
-    SEARCH("search");
+    SEARCH("search"),
+    DOWNLOADS("downloads");
 
     companion object {
         /** 旧今日页与游戏页的启动设置自动归并到推荐页。 */
