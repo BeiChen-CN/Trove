@@ -89,6 +89,7 @@ object MarketLinkParser {
         }
         if (scheme != "http" && scheme != "https") return null
         return when {
+            host.matches("play.google.com", "market.android.com") -> AppSource.GOOGLE
             host.matches("app.mi.com", "app.xiaomi.com") -> AppSource.XIAOMI
             host.matches("appgallery.huawei.com", "appgallery.cloud.huawei.com", "appstore.huawei.com") ->
                 AppSource.HUAWEI

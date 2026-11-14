@@ -37,7 +37,7 @@ class MarketLinkParserTest {
     fun webLinks() {
         assertLink("https://app.mi.com/details?id=com.tencent.mm", "com.tencent.mm", AppSource.XIAOMI)
         assertLink("https://m.app.mi.com/#page=detail&id=com.tencent.mm", "com.tencent.mm", AppSource.XIAOMI)
-        assertLink("https://play.google.com/store/apps/details?id=com.tencent.mm&hl=zh", "com.tencent.mm", null)
+        assertLink("https://play.google.com/store/apps/details?id=com.tencent.mm&hl=zh", "com.tencent.mm", AppSource.GOOGLE)
         assertLink(
             "https://appgallery.cloud.huawei.com/appDetail?pkgName=com.tencent.mm",
             "com.tencent.mm",

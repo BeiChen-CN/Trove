@@ -68,6 +68,8 @@ import com.app.market.resources.open
 import com.app.market.resources.reserve
 import com.app.market.resources.search_hint
 import com.app.market.resources.search_lsposed_hint
+import com.app.market.resources.search_more
+import com.app.market.resources.search_more_retry
 import com.app.market.resources.search_repository_hint
 import com.app.market.resources.search_history
 import com.app.market.resources.search_sources
@@ -477,6 +479,14 @@ private fun SearchResultsList(
 
         if (state.loadingMore) {
             item(key = "loadmore") { LoadingBox() }
+        } else if (!state.loading && state.hasMore && state.activeKeyword.isNotBlank()) {
+            item(key = "loadmore-action") {
+                Text(
+                    text = stringResource(if (state.paginationFailed) Res.string.search_more_retry else Res.string.search_more),
+                    modifier = Modifier.clickable { viewModel.loadMore(retry = true) }.padding(12.dp),
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }

@@ -24,9 +24,11 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPath
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -83,7 +85,8 @@ internal class AppchinaApi(
         val parsed = parseDetail(fetchDetailPage(targetPackage), targetPackage, app.appId)
         val url = parsed.downloadUrl
         if (url.isBlank()) throw MarketException("应用汇未提供该版本的下载地址")
-        val size = parsed.apkSize.takeIf { it > 0L } ?: sizeOf(url).takeIf { it > 0L } ?: app.apkSize
+        val exactSize = sizeOf(url)
+        val size = exactSize.takeIf { it > 0L } ?: parsed.apkSize.takeIf { it > 0L } ?: app.apkSize.coerceAtLeast(0L)
         return DownloadMeta(
             appId = parsed.appId.takeIf { it > 0L } ?: app.appId,
             packageName = parsed.packageName.ifBlank { targetPackage },
@@ -92,7 +95,7 @@ internal class AppchinaApi(
             versionCode = parsed.versionCode.takeIf { it > 0L } ?: app.versionCode,
             url = url,
             size = size,
-            parts = listOf(DownloadPart(name = "", type = "base", url = url, size = size, hash = "")),
+            parts = listOf(DownloadPart(name = "", type = "base", url = url, size = exactSize, hash = "")),
             icon = parsed.icon.ifBlank { app.icon },
             changeLog = parsed.changeLog,
             requestHeaders = mapOf(
@@ -187,11 +190,30 @@ internal class AppchinaApi(
         return text
     }
 
-    /** HEAD 获取 APK 实际大小；失败时返回 0 交由上层回退。 */
-    private suspend fun sizeOf(url: String): Long = runCatching {
-        val response = client.head(url) { header(HttpHeaders.UserAgent, MobileUserAgent) }
-        response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L
-    }.getOrDefault(0L)
+    /** 仅成功响应的正 Content-Length 可作为精确长度，失败时返回未知大小。 */
+    private suspend fun sizeOf(url: String): Long = try {
+        val response = client.head(url) {
+            header(HttpHeaders.UserAgent, MobileUserAgent)
+            header(HttpHeaders.Referrer, config.webBase.trimEnd('/') + "/")
+            header(HttpHeaders.AcceptEncoding, "identity")
+        }
+        val encodings = response.headers.getAll(HttpHeaders.ContentEncoding).orEmpty()
+        val length = response.headers.getAll(HttpHeaders.ContentLength)?.singleOrNull()
+        if (response.status == HttpStatusCode.OK &&
+            response.headers[HttpHeaders.ContentRange] == null &&
+            response.headers[HttpHeaders.TransferEncoding] == null &&
+            (encodings.isEmpty() || encodings.singleOrNull()?.equals("identity", ignoreCase = true) == true) &&
+            length != null && length.isNotEmpty() && length.all { it in '0'..'9' }
+        ) {
+            length.toLongOrNull()?.takeIf { it > 0L } ?: 0L
+        } else {
+            0L
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        0L
+    }
 
     companion object {
         @OptIn(ExperimentalTime::class)

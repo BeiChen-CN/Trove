@@ -1,5 +1,7 @@
 package com.app.market.domain.model.install
 
+import com.app.market.domain.model.download.GooglePlayDeviceSnapshot
+
 data class InstallArtifact(
     val name: String,
     val source: InstallSource,
@@ -25,6 +27,14 @@ sealed interface InstallSource {
         val patchVersion: Int,
         val baseApkPath: String,
         val patchProtocol: String = "file",
+    ) : InstallSource
+
+    data class GooglePlay(
+        val packageName: String,
+        val versionCode: Long,
+        val offerType: Int,
+        val splitKey: String,
+        val deviceSnapshot: GooglePlayDeviceSnapshot? = null,
     ) : InstallSource
 
     data class Local(val uri: String) : InstallSource

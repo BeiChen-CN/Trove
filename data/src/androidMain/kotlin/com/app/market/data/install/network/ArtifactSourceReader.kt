@@ -9,19 +9,9 @@ import com.app.market.domain.model.install.InstallArtifact
 import com.app.market.domain.model.install.InstallFailureCode
 import com.app.market.domain.model.install.InstallSource
 import com.app.market.domain.repository.InstallerPreferencesRepository
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.client.statement.request
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.URLProtocol
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -37,6 +27,8 @@ internal class ArtifactSourceReader(
     private val preferences: InstallerPreferencesRepository,
 ) {
     private val parallelDownload = ParallelArtifactDownload(http.client)
+    private val singleDownload = SingleArtifactDownload(http.client)
+    private val googlePlayDownload = GooglePlayArtifactDownloader()
     /**
      * 确保 [artifact] 完整落在 [target]（增量补丁暂存在 [patchTarget]）；已有字节走 Range 续传。
      * [onProgress] 同时回调已传输字节与当前分母——增量降级为全量时分母会从补丁大小切到整包大小。
@@ -53,6 +45,7 @@ internal class ArtifactSourceReader(
             }
 
             is InstallSource.Delta -> stageDelta(source, artifact, target, patchTarget, onProgress)
+            is InstallSource.GooglePlay -> googlePlayDownload.stage(source, artifact, target, onProgress)
             is InstallSource.Local -> Unit
         }
     }
@@ -89,17 +82,20 @@ internal class ArtifactSourceReader(
         }
         if (!prepareStagingIdentity(target, source.url, source.headers, expectedSize, checksum)) {
             parallelDownload.clear(target)
+            singleDownload.clear(target)
         }
         try {
             stageRemoteAttempt(source, target, expectedSize, checksum, onBytes)
         } catch (_: StaleStagingException) {
             // 暂存与远端不一致：清空重下一次；仍不一致按完整性错误上抛
+            singleDownload.clear(target)
             target.delete()
             parallelDownload.clear(target)
             onBytes(0L)
             try {
                 stageRemoteAttempt(source, target, expectedSize, checksum, onBytes)
             } catch (_: StaleStagingException) {
+                singleDownload.clear(target)
                 target.delete()
                 throw InstallPipelineException(
                     InstallFailureCode.INTEGRITY,
@@ -109,7 +105,7 @@ internal class ArtifactSourceReader(
         }
     }
 
-    /** 全新下载用滚动摘要；续传改为完成后整文件校验一次，避免恢复前先重放已下载的几百 MB。 */
+    /** 单连接完成后统一校验文件摘要。 */
     private suspend fun stageRemoteAttempt(
         source: InstallSource.Remote,
         target: File,
@@ -118,6 +114,17 @@ internal class ArtifactSourceReader(
         onBytes: suspend (Long) -> Unit,
     ) {
         if (expectedSize in 1..<target.length()) throw StaleStagingException()
+        // 已完整暂存且摘要匹配时可直接复用，避免校验期间取消后整包重下。
+        if (expectedSize > 0 && target.isFile && target.length() == expectedSize && checksum.isNotBlank()) {
+            val digest = messageDigest(checksum).also { streamThroughDigest(target, it) }
+            if (digestMatches(digest, checksum)) {
+                parallelDownload.clear(target)
+                singleDownload.clear(target)
+                onBytes(expectedSize)
+                return
+            }
+            throw StaleStagingException()
+        }
         val parallel = preferences.parallelDownloadEnabled()
         if (!parallel) parallelDownload.discardIncomplete(target)
         val parallelCompleted = if (parallel) try {
@@ -133,97 +140,27 @@ internal class ArtifactSourceReader(
             )
         } else false
         if (parallelCompleted) {
+            singleDownload.clear(target)
             if (checksum.isNotBlank()) {
                 val digest = messageDigest(checksum).also { streamThroughDigest(target, it) }
                 if (!digestMatches(digest, checksum)) throw StaleStagingException()
             }
             return
         }
-        val existing = target.takeIf { it.isFile }?.length() ?: 0L
-        val verifiesChecksum = checksum.isNotBlank()
-        val rollingDigest = checksum.takeIf { verifiesChecksum && existing == 0L }?.let(::messageDigest)
-        var transferred = existing
-        if (existing > 0L) onBytes(existing)
-        if (expectedSize <= 0L || transferred < expectedSize) {
-            transferred = fetchRemote(source, target, transferred, expectedSize, rollingDigest, onBytes)
+        val transferred = try {
+            singleDownload.download(source.url, source.headers, target, expectedSize, onBytes)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: StaleSingleArtifact) {
+            throw StaleStagingException()
+        } catch (error: Exception) {
+            throw InstallPipelineException(InstallFailureCode.NETWORK, error.message ?: "Package download failed", error)
         }
-        if (expectedSize > 0L && transferred != expectedSize) {
-            throw InstallPipelineException(
-                InstallFailureCode.INTEGRITY,
-                "Incomplete artifact ${target.name}: $transferred/$expectedSize",
-            )
+        if (expectedSize > 0L && transferred != expectedSize) throw StaleStagingException()
+        if (checksum.isNotBlank()) {
+            val digest = messageDigest(checksum).also { streamThroughDigest(target, it) }
+            if (!digestMatches(digest, checksum)) throw StaleStagingException()
         }
-        if (!verifiesChecksum) return
-        val digest = rollingDigest ?: messageDigest(checksum).also { streamThroughDigest(target, it) }
-        if (!digestMatches(digest, checksum)) throw StaleStagingException()
-    }
-
-    private suspend fun fetchRemote(
-        source: InstallSource.Remote,
-        target: File,
-        offset: Long,
-        expectedSize: Long,
-        digest: MessageDigest?,
-        onBytes: suspend (Long) -> Unit,
-    ): Long = try {
-        http.client.prepareGet(source.url) {
-            source.headers.forEach { (name, value) ->
-                if (!name.equals(HttpHeaders.Host, ignoreCase = true) &&
-                    !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
-                    !name.equals(HttpHeaders.Range, ignoreCase = true)
-                ) {
-                    header(name, value)
-                }
-            }
-            header(HttpHeaders.AcceptEncoding, "identity")
-            if (offset > 0L) header(HttpHeaders.Range, "bytes=$offset-")
-        }.execute { response ->
-            if (offset > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                // 416 本身不足以证明暂存文件完整。
-                throw StaleStagingException()
-            }
-            if (!response.status.isSuccess()) {
-                throw InstallPipelineException(
-                    InstallFailureCode.NETWORK,
-                    "Package download failed: HTTP ${response.status.value}",
-                )
-            }
-            if (response.request.url.protocol != URLProtocol.HTTPS) {
-                throw InstallPipelineException(InstallFailureCode.NETWORK, "Package redirect left HTTPS")
-            }
-            // 服务器忽略 Range 返回全量：丢弃暂存重下
-            if (offset > 0L && (response.status != HttpStatusCode.PartialContent ||
-                !validResumeContentRange(response.headers[HttpHeaders.ContentRange], offset, expectedSize))) throw StaleStagingException()
-            target.parentFile?.mkdirs()
-            var transferred = offset
-            FileOutputStream(target, offset > 0L).buffered(IO_BUFFER_SIZE).use { output ->
-                val channel = response.bodyAsChannel()
-                val buffer = ByteArray(IO_BUFFER_SIZE)
-                while (true) {
-                    coroutineContext.ensureActive()
-                    val read = channel.readAvailable(buffer, 0, buffer.size)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    output.write(buffer, 0, read)
-                    digest?.update(buffer, 0, read)
-                    transferred += read
-                    onBytes(transferred)
-                }
-            }
-            transferred
-        }
-    } catch (error: InstallPipelineException) {
-        throw error
-    } catch (error: StaleStagingException) {
-        throw error
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Throwable) {
-        throw InstallPipelineException(
-            InstallFailureCode.NETWORK,
-            error.message ?: "Package download failed",
-            error,
-        )
     }
 
     /**

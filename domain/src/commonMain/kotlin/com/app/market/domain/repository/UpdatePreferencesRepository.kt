@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 interface UpdatePreferencesRepository {
     val initialized: StateFlow<Boolean>
     val showSystemUpdates: StateFlow<Boolean>
+    val searchDiagnostics: StateFlow<Boolean>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(false)
+    suspend fun setSearchDiagnostics(value: Boolean) {}
+    val exactSearch: StateFlow<Boolean>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(false)
     val removeSearchAds: StateFlow<Boolean>
     val filterQuickGames: StateFlow<Boolean>
     val filterReservationApps: StateFlow<Boolean>
@@ -27,6 +32,7 @@ interface UpdatePreferencesRepository {
     val permanentIgnores: StateFlow<List<IgnoredUpdate>>
     val onceIgnores: StateFlow<List<IgnoredUpdate>>
     suspend fun setShowSystemUpdates(value: Boolean)
+    suspend fun setExactSearch(value: Boolean) {}
     suspend fun setRemoveSearchAds(value: Boolean)
     suspend fun setFilterQuickGames(value: Boolean)
     suspend fun setFilterReservationApps(value: Boolean)

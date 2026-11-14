@@ -95,6 +95,11 @@ class UpdatesViewModel(
     // Separate flow (not in [uiState]) so the pager can read the seeded value synchronously.
     val homePage: StateFlow<HomePage> = prefs.homePage
     val searchSources: StateFlow<Set<AppSource>> = prefs.searchSources
+    val exactSearch: StateFlow<Boolean> = prefs.exactSearch
+    val searchDiagnostics: StateFlow<Boolean> = prefs.searchDiagnostics
+    internal val searchDiagnosticEvents = SearchDiagnostics.buffer.events
+    fun setSearchDiagnostics(value: Boolean) = persist { prefs.setSearchDiagnostics(value) }
+    fun clearSearchDiagnostics() = SearchDiagnostics.buffer.clear()
     val updateSource: StateFlow<AppSource> = prefs.updateSource
     val featureSettings = features.settings
 
@@ -166,6 +171,7 @@ class UpdatesViewModel(
     }
 
     fun setShowSystemUpdates(value: Boolean) = persist { prefs.setShowSystemUpdates(value) }
+    fun setExactSearch(value: Boolean) = persist { prefs.setExactSearch(value) }
     fun setRemoveSearchAds(value: Boolean) = persist { prefs.setRemoveSearchAds(value) }
     fun setFilterQuickGames(value: Boolean) = persist { prefs.setFilterQuickGames(value) }
     fun setFilterReservationApps(value: Boolean) = persist { prefs.setFilterReservationApps(value) }

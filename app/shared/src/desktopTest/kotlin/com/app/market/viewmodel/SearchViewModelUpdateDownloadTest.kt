@@ -93,6 +93,171 @@ class SearchViewModelUpdateDownloadTest {
     }
 
     @Test
+    fun exactSearchFiltersPagesAndPreferenceSwitchReruns() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources()
+            val prefs = SearchPreferences()
+            val app = honorApp()
+            sources.pages[0] = SearchPage(listOf(app.copy(displayName = "Other")), true)
+            sources.pages[1] = SearchPage(listOf(app.copy(packageName = "com.test", displayName = "CONTACTS")), false)
+            val vm = searchViewModel(sources, RecordingDownloads(), prefs)
+            advanceUntilIdle()
+            vm.searchWith("contacts")
+            advanceUntilIdle()
+            assertEquals("Other", vm.uiState.value.results.single().app.displayName)
+            prefs.exactSearch.value = true
+            advanceUntilIdle()
+            assertEquals("CONTACTS", vm.uiState.value.results.single().app.displayName)
+            assertEquals(false, vm.uiState.value.hasMore)
+            assertEquals(listOf(0, 0, 1), sources.pageRequests)
+            prefs.exactSearch.value = false
+            advanceUntilIdle()
+            assertEquals("Other", vm.uiState.value.results.single().app.displayName)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun exactSearchRerunsSubmittedKeywordWhileInitialSearchIsPending() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources().apply { holdHonorSearch = CompletableDeferred() }
+            val prefs = SearchPreferences()
+            val vm = searchViewModel(sources, RecordingDownloads(), prefs)
+            advanceUntilIdle()
+            vm.searchWith("submitted")
+            runCurrent()
+            vm.setKeyword("draft")
+            prefs.exactSearch.value = true
+            runCurrent()
+            assertEquals(listOf("submitted", "submitted"), sources.searchRequests.map { it.second })
+            sources.holdHonorSearch!!.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("submitted", vm.uiState.value.activeKeyword)
+            assertEquals("draft", vm.uiState.value.keyword)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun exactSearchDoesNotSubmitEditedOrUnsubmittedText() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources()
+            val prefs = SearchPreferences()
+            val vm = searchViewModel(sources, RecordingDownloads(), prefs)
+            advanceUntilIdle()
+            vm.setKeyword("draft")
+            prefs.exactSearch.value = true
+            advanceUntilIdle()
+            assertEquals(emptyList(), sources.searchRequests)
+            vm.searchWith("submitted")
+            advanceUntilIdle()
+            vm.setKeyword("edited")
+            prefs.exactSearch.value = false
+            advanceUntilIdle()
+            assertEquals(listOf("submitted", "submitted"), sources.searchRequests.map { it.second })
+            assertEquals("edited", vm.uiState.value.keyword)
+            assertEquals("submitted", vm.uiState.value.activeKeyword)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun clearAndNewSearchCancelInFlightPagination() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources().apply {
+                pages[0] = SearchPage(listOf(honorApp()), true)
+                holdPage = 1
+                pageGate = CompletableDeferred()
+            }
+            val vm = searchViewModel(sources, RecordingDownloads())
+            advanceUntilIdle()
+            vm.searchWith("first")
+            advanceUntilIdle()
+            vm.loadMore()
+            runCurrent()
+            vm.clearSearch()
+            runCurrent()
+            assertEquals(listOf(1), sources.cancelledPages)
+            assertEquals(false, vm.uiState.value.loadingMore)
+            vm.searchWith("second")
+            advanceUntilIdle()
+            vm.loadMore()
+            runCurrent()
+            vm.searchWith("third")
+            runCurrent()
+            assertEquals(listOf(1, 1), sources.cancelledPages)
+            advanceUntilIdle()
+            assertEquals("third", vm.uiState.value.activeKeyword)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun failedPaginationKeepsPageAndRequiresExplicitRetry() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources().apply {
+                pages[0] = SearchPage(listOf(honorApp()), true)
+                pages[1] = SearchPage(listOf(honorApp().copy(packageName = "second")), false)
+                failingPages += 1
+            }
+            val vm = searchViewModel(sources, RecordingDownloads())
+            advanceUntilIdle()
+            vm.searchWith("contacts")
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(true, vm.uiState.value.paginationFailed)
+            assertEquals(0, vm.uiState.value.paging.getValue(AppSource.HONOR).page)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1), sources.pageRequests)
+            sources.failingPages.clear()
+            vm.loadMore(retry = true)
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1, 1), sources.pageRequests)
+            assertEquals(false, vm.uiState.value.paginationFailed)
+            assertEquals(2, vm.uiState.value.results.size)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun exactSearchNormalizesAndExemptsReleaseSources() {
+        val base = honorApp()
+        val name = base.copy(displayName = "My - App", packageName = "org.example")
+        val pkg = base.copy(displayName = "Unrelated", packageName = "com.example.my_app")
+        val unrelated = base.copy(displayName = "My application", packageName = "other")
+        assertEquals(listOf(name), matchingApps(listOf(name, unrelated), " MY_app ", true))
+        assertEquals(listOf(pkg), matchingApps(listOf(pkg, unrelated), "COM.example.my-app", true))
+        assertEquals(listOf(name, unrelated), matchingApps(listOf(name, unrelated), "missing", false))
+        for (source in listOf(AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED)) {
+            val exempt = unrelated.copy(source = source)
+            assertEquals(listOf(exempt), matchingApps(listOf(exempt), "missing", true))
+        }
+    }
+
+    @Test
+    fun filteredPagesKeepNextPageAvailableAtLimit() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val sources = RecordingSearchSources()
+            val prefs = SearchPreferences().apply { exactSearch.value = true }
+            for (page in 0..5) sources.pages[page] = SearchPage(listOf(honorApp()), true)
+            sources.pages[6] = SearchPage(listOf(honorApp().copy(displayName = "Target")), false)
+            val vm = searchViewModel(sources, RecordingDownloads(), prefs)
+            advanceUntilIdle()
+            vm.searchWith("Target")
+            advanceUntilIdle()
+            assertEquals(true, vm.uiState.value.hasMore)
+            assertEquals(false, vm.uiState.value.showNoResults)
+            vm.loadMore()
+            advanceUntilIdle()
+            assertEquals("Target", vm.uiState.value.results.single().app.displayName)
+            assertEquals(false, vm.uiState.value.hasMore)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
     fun updateActionRequestsUpdateMetadata() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -166,7 +331,13 @@ class SearchViewModelUpdateDownloadTest {
 
 private class RecordingSearchSources : MarketSourceRepository {
     val searchRequests = mutableListOf<Pair<AppSource, String>>()
+    val pageRequests = mutableListOf<Int>()
+    val pages = mutableMapOf<Int, SearchPage>()
     var holdHonorSearch: CompletableDeferred<Unit>? = null
+    var holdPage: Int? = null
+    var pageGate: CompletableDeferred<Unit>? = null
+    val cancelledPages = mutableListOf<Int>()
+    val failingPages = mutableSetOf<Int>()
     val updateRequests = mutableListOf<String>()
     val installRequests = mutableListOf<String>()
 
@@ -182,8 +353,18 @@ private class RecordingSearchSources : MarketSourceRepository {
 
     override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage {
         searchRequests += source to keyword
+        pageRequests += page
         if (source == AppSource.HONOR) holdHonorSearch?.await()
-        return SearchPage(emptyList(), false)
+        if (page == holdPage) {
+            try {
+                pageGate?.await()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                cancelledPages += page
+                throw error
+            }
+        }
+        if (page in failingPages) error("page unavailable")
+        return pages[page] ?: SearchPage(emptyList(), false)
     }
     override suspend fun appDetail(
         source: AppSource,
@@ -273,6 +454,8 @@ private object SilentUiPlatform : UiPlatform {
 private class SearchPreferences : UpdatePreferencesRepository {
     override val initialized = MutableStateFlow(true)
     override val showSystemUpdates = MutableStateFlow(true)
+    override val exactSearch = MutableStateFlow(false)
+    override suspend fun setExactSearch(value: Boolean) { exactSearch.value = value }
     override val removeSearchAds = MutableStateFlow(false)
     override val filterQuickGames = MutableStateFlow(false)
     override val filterReservationApps = MutableStateFlow(false)

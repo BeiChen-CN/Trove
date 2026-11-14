@@ -1,0 +1,87 @@
+package com.app.market.data.remote.google
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class GooglePlayDeliveryTest {
+    @Test
+    fun registrySnapshotRoundTripsAllPropertiesAndDropsUnknownKeys() {
+        val original = requireNotNull(com.aurora.gplayapi.device.DeviceRegistry.byId("px_9a"))
+        val values = original.toProperties().apply {
+            setProperty("token", "secret")
+            setProperty("cookie", "secret")
+            setProperty("url", "https://example.test/secret")
+        }
+        val snapshot = googlePlaySnapshot(values, java.util.Locale.US)
+        assertEquals(original.properties, snapshot.properties)
+        assertEquals(original.properties, snapshot.toDeviceProfile().properties)
+        assertEquals("en-US", snapshot.locale)
+        assertFailsWith<IllegalArgumentException> {
+            snapshot.copy(properties = snapshot.properties + ("token" to "secret"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            snapshot.copy(properties = snapshot.properties - "Build.MODEL").toDeviceProfile()
+        }
+    }
+
+    private val sha256 = "ab".repeat(32)
+    private val sha1 = "cd".repeat(20)
+    private val md5 = "ef".repeat(16)
+    private val file = GooglePlayFile("split:config.en", 123L, sha256, sha1, md5)
+
+    private fun verify(
+        files: List<GooglePlayFile> = listOf(file),
+        version: Long = 42,
+        actualVersion: Long = 42,
+        splitId: String = file.splitId,
+        size: Long = 123,
+        checksum: String = sha256,
+    ) = verifiedGooglePlayFileIndex(files, version, actualVersion, splitId, size, checksum)
+
+    @Test
+    fun acceptsEachSupportedDigestIgnoringHexCase() {
+        for (checksum in listOf(sha256, sha1, md5)) {
+            assertEquals(0, verify(checksum = checksum.uppercase()))
+        }
+    }
+
+    @Test
+    fun rejectsMissingMalformedOrMismatchedDigest() {
+        for (checksum in listOf("", "0".repeat(63), "g".repeat(64), "a".repeat(64), " $sha256")) {
+            assertFailsWith<IllegalArgumentException> { verify(checksum = checksum) }
+        }
+        assertFailsWith<IllegalArgumentException> { verify(files = listOf(file.copy(sha256 = null))) }
+        assertFailsWith<IllegalArgumentException> { verify(files = listOf(file.copy(sha1 = null)), checksum = sha1) }
+        assertFailsWith<IllegalArgumentException> { verify(files = listOf(file.copy(md5 = null)), checksum = md5) }
+    }
+
+    @Test
+    fun rejectsChangedOrUnknownVersionSizeAndId() {
+        assertFailsWith<IllegalArgumentException> { verify(actualVersion = 0) }
+        assertFailsWith<IllegalArgumentException> { verify(actualVersion = 43) }
+        assertFailsWith<IllegalArgumentException> { verify(version = 0, actualVersion = 0) }
+        assertFailsWith<IllegalArgumentException> { verify(size = 0) }
+        assertFailsWith<IllegalArgumentException> { verify(size = 124) }
+        assertFailsWith<IllegalArgumentException> { verify(files = listOf(file.copy(size = null))) }
+        assertFailsWith<IllegalArgumentException> { verify(splitId = "base") }
+    }
+
+    @Test
+    fun emptyTaskSplitIdResolvesTheBaseFile() {
+        val base = GooglePlayFile("base", 10, sha256, null, null)
+        assertEquals(0, verify(files = listOf(base), splitId = "", size = 10))
+    }
+
+    @Test
+    fun rejectsDuplicateIdsEvenWhenAnotherFileIsRequested() {
+        val base = GooglePlayFile("base", 10, sha256, null, null)
+        assertFailsWith<IllegalArgumentException> { verify(files = listOf(base, file, file), splitId = "base", size = 10) }
+        assertFailsWith<IllegalArgumentException> { verify(files = listOf(file, file)) }
+    }
+
+    @Test
+    fun credentialsStringDoesNotExposeSecrets() {
+        assertEquals("GooglePlayFileCredentials(redacted)", GooglePlayFileCredentials("https://secret", listOf("token" to "secret")).toString())
+    }
+}

@@ -13,7 +13,15 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -89,6 +97,134 @@ class LsposedRepositoryTest {
         } finally {
             client.close()
         }
+    }
+
+    @Test
+    fun slowModuleDoesNotBlockNextAndResultsKeepInputOrder() = runBlocking {
+        val started = Channel<Int>(Channel.UNLIMITED)
+        val gates = List(6) { CompletableDeferred<Unit>() }
+        val active = AtomicInteger()
+        val maximum = AtomicInteger()
+        val inspector = object : ReleaseApkInspector {
+            override suspend fun inspect(url: String, size: Long): ReleaseApkIdentity {
+                val index = url.substringAfterLast("m").substringBefore('.').toInt()
+                val count = active.incrementAndGet()
+                maximum.updateAndGet { previous -> maxOf(previous, count) }
+                try {
+                    started.send(index)
+                    gates[index].await()
+                    return ReleaseApkIdentity("org.test.m$index", "manifest", 10, size)
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+        }
+        val (client, repository) = updateFixture(6, inspector)
+        try {
+            withTimeout(5_000) {
+                val updates = async { repository.checkUpdates() }
+                assertEquals(setOf(0, 1, 2, 3), (0..3).map { started.receive() }.toSet())
+                gates[1].complete(Unit)
+                assertEquals(4, started.receive())
+                gates[4].complete(Unit)
+                assertEquals(5, started.receive())
+                assertTrue(!gates[0].isCompleted, "The first module must still be slow")
+                gates.forEach { it.complete(Unit) }
+                assertEquals((0..5).map { "org.test.m$it" }, updates.await().map { it.packageName })
+                assertEquals(4, maximum.get())
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun cancellingUpdateCancelsActiveAndWaitingModules() = runBlocking {
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        val active = AtomicInteger()
+        val calls = AtomicInteger()
+        val inspector = object : ReleaseApkInspector {
+            override suspend fun inspect(url: String, size: Long): ReleaseApkIdentity {
+                calls.incrementAndGet()
+                active.incrementAndGet()
+                try {
+                    started.send(Unit)
+                    awaitCancellation()
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+        }
+        val (client, repository) = updateFixture(6, inspector)
+        try {
+            withTimeout(5_000) {
+                val updates = async { repository.checkUpdates() }
+                repeat(4) { started.receive() }
+                updates.cancelAndJoin()
+                assertTrue(updates.isCancelled)
+                assertEquals(0, active.get())
+                assertEquals(4, calls.get())
+            }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun inspectionCancellationPropagates() = runBlocking {
+        val inspector = object : ReleaseApkInspector {
+            override suspend fun inspect(url: String, size: Long): ReleaseApkIdentity {
+                throw CancellationException("inspection cancelled")
+            }
+        }
+        val (client, repository) = updateFixture(1, inspector)
+        try {
+            val error = try {
+                repository.checkUpdates()
+                null
+            } catch (exception: CancellationException) {
+                exception
+            }
+            assertEquals("inspection cancelled", error?.message)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun individualFailuresAndManifestMismatchDoNotHideOtherUpdates() = runBlocking {
+        val inspector = object : ReleaseApkInspector {
+            override suspend fun inspect(url: String, size: Long): ReleaseApkIdentity = when {
+                url.endsWith("m0.apk") -> throw IllegalStateException("inspection failed")
+                url.endsWith("m1.apk") -> ReleaseApkIdentity("org.test.other", "wrong", 999, size)
+                else -> ReleaseApkIdentity("org.test.m2", "manifest", 10, size)
+            }
+        }
+        val (client, repository) = updateFixture(3, inspector)
+        try {
+            val updates = repository.checkUpdates()
+            assertEquals(listOf("org.test.m2"), updates.map { it.packageName })
+            assertEquals(10L, updates.single().versionCode)
+        } finally {
+            client.close()
+        }
+    }
+
+    private fun updateFixture(count: Int, inspector: ReleaseApkInspector): Pair<HttpClient, LsposedRepository> {
+        val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            val body = if (path == "/search.json") {
+                (0 until count).joinToString(prefix = "[", postfix = "]") { """{"name":"org.test.m$it"}""" }
+            } else {
+                val name = path.substringAfterLast('/').removeSuffix(".json")
+                """{"name":"$name","releases":[{"tagName":"999-guessed","releaseAssets":[{"name":"$name.apk","originalDownloadUrl":"https://github.com/test/$name.apk","size":1}]}]}"""
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        val installed = InstalledPackagesRepository {
+            (0 until count).map { InstalledPackage("org.test.m$it", versionCode = 1, isSystemApp = false, versionName = "old") }
+        }
+        return client to LsposedRepository(LsposedApi(client), inspector, installed)
     }
 
     @Test

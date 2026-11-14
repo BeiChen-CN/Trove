@@ -20,6 +20,9 @@ hiddenapibypass = "6.1"
 rikka-shizuku = "13.1.5"
 focus-api = "1.4"
 jbcrypt = "0.4"
+google-play-api = "4.0.0"
+google-play-okhttp = "5.3.2"
+google-play-protobuf = "4.34.1"
 
 [libraries]
 androidx-activity = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -55,6 +58,10 @@ rikka-shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "rikka-shi
 rikka-shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "rikka-shizuku" }
 focus-api = { module = "com.xzakota.hyper.notification:focus-api", version.ref = "focus-api" }
 jbcrypt = { module = "org.mindrot:jbcrypt", version.ref = "jbcrypt" }
+# GPL-3.0-or-later; distribution must disclose this dependency and meet its license terms.
+google-play-api = { module = "com.auroraoss:gplayapi", version.ref = "google-play-api" }
+google-play-okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "google-play-okhttp" }
+google-play-protobuf = { module = "com.google.protobuf:protobuf-javalite", version.ref = "google-play-protobuf" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 
 [plugins]

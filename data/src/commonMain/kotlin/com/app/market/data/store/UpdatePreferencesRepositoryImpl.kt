@@ -42,6 +42,10 @@ internal class UpdatePreferencesRepositoryImpl(
     private val ignoreMutex = Mutex()
     private val _showSystemUpdates = MutableStateFlow(true)
     override val showSystemUpdates: StateFlow<Boolean> = _showSystemUpdates.asStateFlow()
+    private val _searchDiagnostics = MutableStateFlow(false)
+    override val searchDiagnostics: StateFlow<Boolean> = _searchDiagnostics.asStateFlow()
+    private val _exactSearch = MutableStateFlow(false)
+    override val exactSearch: StateFlow<Boolean> = _exactSearch.asStateFlow()
     private val _removeSearchAds = MutableStateFlow(false)
     override val removeSearchAds: StateFlow<Boolean> = _removeSearchAds.asStateFlow()
     private val _filterQuickGames = MutableStateFlow(false)
@@ -76,6 +80,8 @@ internal class UpdatePreferencesRepositoryImpl(
         // observe 的首个发射即当前值，无需再串行读一遍
         val arrivals = listOf(
             observe("showSystemUpdates", preferences.observe(UpdatePreferenceKeys.ShowSystemUpdates)) { _showSystemUpdates.value = it },
+            observe("exactSearch", preferences.observe(UpdatePreferenceKeys.ExactSearch)) { _exactSearch.value = it },
+            observe("searchDiagnostics", preferences.observe(UpdatePreferenceKeys.SearchDiagnostics)) { _searchDiagnostics.value = it },
             observe("removeSearchAds", preferences.observe(UpdatePreferenceKeys.RemoveSearchAds)) { _removeSearchAds.value = it },
             observe("filterQuickGames", preferences.observe(UpdatePreferenceKeys.FilterQuickGames)) { _filterQuickGames.value = it },
             observe(
@@ -133,6 +139,12 @@ internal class UpdatePreferencesRepositoryImpl(
 
     override suspend fun setShowSystemUpdates(value: Boolean) =
         preferences.put(UpdatePreferenceKeys.ShowSystemUpdates, value)
+
+    override suspend fun setSearchDiagnostics(value: Boolean) =
+        preferences.put(UpdatePreferenceKeys.SearchDiagnostics, value)
+
+    override suspend fun setExactSearch(value: Boolean) =
+        preferences.put(UpdatePreferenceKeys.ExactSearch, value)
 
     override suspend fun setRemoveSearchAds(value: Boolean) =
         preferences.put(UpdatePreferenceKeys.RemoveSearchAds, value)

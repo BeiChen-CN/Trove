@@ -1,5 +1,10 @@
 package com.app.market.ui.screen
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +33,10 @@ import com.app.market.viewmodel.InstallerSettingsUiState
 import com.app.market.viewmodel.InstallerSettingsViewModel
 import com.app.market.viewmodel.UpdatesUiState
 import com.app.market.viewmodel.UpdatesViewModel
+import com.app.market.viewmodel.formatSearchDiagnostics
+import com.app.market.platform.UiPlatform
+import com.app.market.platform.ShareResult
+import top.yukonga.miuix.kmp.window.WindowDialog
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -64,6 +73,11 @@ fun SettingsTab(
     val installerState by installerSettingsViewModel.uiState.collectAsStateWithLifecycle()
     val homePage by updatesViewModel.homePage.collectAsStateWithLifecycle()
     val searchSources by updatesViewModel.searchSources.collectAsStateWithLifecycle()
+    val exactSearch by updatesViewModel.exactSearch.collectAsStateWithLifecycle()
+    val searchDiagnostics by updatesViewModel.searchDiagnostics.collectAsStateWithLifecycle()
+    val diagnosticEvents by updatesViewModel.searchDiagnosticEvents.collectAsStateWithLifecycle()
+    val uiPlatform = koinInject<UiPlatform>()
+    var showDiagnostics by remember { mutableStateOf(false) }
     val showAppComments by updatesViewModel.showAppComments.collectAsStateWithLifecycle()
     val showSameDeveloper by updatesViewModel.showSameDeveloper.collectAsStateWithLifecycle()
     val showPromotions by updatesViewModel.showPromotions.collectAsStateWithLifecycle()
@@ -90,6 +104,9 @@ fun SettingsTab(
         showAppComments = showAppComments,
         stripAppNameSubtitle = stripAppNameSubtitle,
         detectClipboardLinks = detectClipboardLinks,
+        exactSearch = exactSearch,
+        searchDiagnostics = searchDiagnostics,
+        onOpenDiagnostics = { showDiagnostics = true },
         updatesViewModel = updatesViewModel,
         githubLoggedIn = releaseTokenState.loggedIn,
         githubLoginName = releaseTokenState.login,
@@ -152,6 +169,21 @@ fun SettingsTab(
                         summary = stringResource(Res.string.search_sources_summary), items = AppSource.entries.map { appSourceLabel(it) },
                         selectedIndex = selectedSource.ordinal,
                         onSelectedIndexChange = { updatesViewModel.setSearchSource(AppSource.entries[it]) })
+                })
+                add(SettingsRow("exact-search") {
+                    SwitchPreference(title = stringResource(Res.string.exact_search),
+                        summary = stringResource(Res.string.exact_search_summary), checked = exactSearch,
+                        onCheckedChange = updatesViewModel::setExactSearch)
+                })
+                add(SettingsRow("search-diagnostics") {
+                    SwitchPreference(title = stringResource(Res.string.search_diagnostics),
+                        summary = stringResource(Res.string.search_diagnostics_summary), checked = searchDiagnostics,
+                        onCheckedChange = updatesViewModel::setSearchDiagnostics)
+                })
+                add(SettingsRow("search-diagnostics-view") {
+                    ArrowPreference(title = stringResource(Res.string.search_diagnostics_view),
+                        summary = stringResource(Res.string.search_diagnostics_view_summary),
+                        onClick = { showDiagnostics = true })
                 })
                 add(SettingsRow("comments-source") {
                     val options = listOf(null) + CommentSources
@@ -388,6 +420,32 @@ fun SettingsTab(
             }
         }
     }
+    if (showDiagnostics) {
+        val report = formatSearchDiagnostics(diagnosticEvents)
+        val copiedText = stringResource(Res.string.search_diagnostics_copied)
+        val failedText = stringResource(Res.string.share_failed)
+        WindowDialog(show = true, title = stringResource(Res.string.search_diagnostics_view),
+            onDismissRequest = { showDiagnostics = false }) {
+            Column {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(if (report.isEmpty()) stringResource(Res.string.search_diagnostics_empty) else report)
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    AppTextButton(modifier = Modifier.weight(1f), text = stringResource(Res.string.search_diagnostics_clear),
+                        onClick = updatesViewModel::clearSearchDiagnostics)
+                    AppTextButton(modifier = Modifier.weight(1f), text = stringResource(Res.string.search_diagnostics_share),
+                        enabled = report.isNotEmpty(), onClick = {
+                            when (uiPlatform.shareText(report)) {
+                                ShareResult.Shared -> Unit
+                                ShareResult.Copied -> uiPlatform.showToast(copiedText)
+                                ShareResult.Failed, ShareResult.Unsupported -> uiPlatform.showToast(failedText)
+                            }
+                        })
+                }
+                AppTextButton(text = stringResource(Res.string.confirm), onClick = { showDiagnostics = false })
+            }
+        }
+    }
     if (sourcePicker) {
         AggregateSourcesDialog(
             selected = features.aggregateSourceOrder.filter { it in features.aggregateSources },
@@ -479,6 +537,9 @@ private fun settingsSearchEntries(
     showAppComments: Boolean,
     stripAppNameSubtitle: Boolean,
     detectClipboardLinks: Boolean,
+    exactSearch: Boolean,
+    searchDiagnostics: Boolean,
+    onOpenDiagnostics: () -> Unit,
     updatesViewModel: UpdatesViewModel,
     githubLoggedIn: Boolean,
     githubLoginName: String,
@@ -494,6 +555,8 @@ private fun settingsSearchEntries(
     onOpenGithubLogin: () -> Unit,
     onOpenGithubMirror: () -> Unit,
 ): List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry.Link(stringResource(Res.string.search_diagnostics_view), stringResource(Res.string.search_diagnostics_view_summary), onOpenDiagnostics),
+    SettingsSearchEntry.Switch(stringResource(Res.string.search_diagnostics), stringResource(Res.string.search_diagnostics_summary), searchDiagnostics, updatesViewModel::setSearchDiagnostics),
     SettingsSearchEntry.Link(stringResource(Res.string.github_release_mirror), stringResource(Res.string.github_release_mirror_summary), onOpenGithubMirror),
     SettingsSearchEntry.Link(stringResource(Res.string.theme), stringResource(Res.string.theme_summary), onNavigateTheme),
     SettingsSearchEntry.Link(stringResource(Res.string.device_profile), stringResource(Res.string.device_profile_summary), onNavigateDeviceProfile),
@@ -521,6 +584,12 @@ private fun settingsSearchEntries(
         stringResource(Res.string.clipboard_link_detect_summary),
         detectClipboardLinks,
         updatesViewModel::setDetectClipboardLinks,
+    ),
+    SettingsSearchEntry.Switch(
+        stringResource(Res.string.exact_search),
+        stringResource(Res.string.exact_search_summary),
+        exactSearch,
+        updatesViewModel::setExactSearch,
     ),
     SettingsSearchEntry.Switch(
         stringResource(Res.string.show_app_comments),

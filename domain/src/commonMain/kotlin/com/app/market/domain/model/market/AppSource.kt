@@ -278,7 +278,11 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
             supportsUpdates = false,
             supportsHistoricalVersions = true,
         ),
-    );
+    ),
+    GOOGLE("google", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = true,
+    ));
 
     companion object {
         val Default: Set<AppSource> = setOf(WANDOUJIA)

@@ -209,6 +209,17 @@ class DesktopPackageDownloaderResumeTest {
         assertEquals(emptyList<String?>(), receivedRanges)
     }
 
+    @Test
+    fun unknownPartSizeKeepsProgressIndeterminateDespiteEstimatedTotal() = runBlocking {
+        val estimated = meta().copy(parts = listOf(meta().parts.single().copy(size = 0)))
+        val totals = mutableListOf<Long>()
+        assertEquals(null, initialProgress(estimated))
+        val directory = downloader().download(estimated) { _, total -> totals.add(total) }
+        assertContentEquals(payload, Files.readAllBytes(directory.resolve(fileName(estimated))))
+        assertTrue(totals.isNotEmpty())
+        assertTrue(totals.all { it == -1L })
+    }
+
     private fun downloader() = DesktopPackageDownloader(http, root, requireHttps = false)
 
     private fun meta(hash: String = md5(payload)) = DownloadMeta(

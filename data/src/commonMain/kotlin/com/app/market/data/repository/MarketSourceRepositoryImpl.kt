@@ -1,5 +1,6 @@
 package com.app.market.data.repository
 
+import com.app.market.data.remote.google.GooglePlayWebApi
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.market.AppComments
 import com.app.market.domain.model.market.AppCategory
@@ -17,6 +18,8 @@ import com.app.market.domain.model.today.TodayFeedPage
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
 import com.app.market.domain.exception.MarketException
+import com.app.market.domain.repository.GooglePlayAppVersion
+import com.app.market.domain.repository.GooglePlayRepository
 import com.app.market.domain.repository.FdroidRepository
 import com.app.market.domain.repository.HaisRepository
 import com.app.market.domain.repository.ShoudjiRepository
@@ -37,6 +40,8 @@ import com.app.market.domain.repository.TapTapRepository
 import com.app.market.domain.repository.TapTapRanking
 import com.app.market.domain.repository.VivoRepository
 import com.app.market.domain.repository.WandoujiaRepository
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -64,6 +69,8 @@ internal class MarketSourceRepositoryImpl(
     private val x360: X360Repository,
     private val shoudji: ShoudjiRepository,
     private val hais: HaisRepository,
+    private val google: GooglePlayWebApi,
+    private val googleDelivery: GooglePlayRepository,
 ) : MarketSourceRepository {
     private val commentTargets = CommentTargetCache()
     override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage = when (source) {
@@ -88,6 +95,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.X360 -> x360.search(keyword, page)
         AppSource.SHOUDJI -> shoudji.search(keyword, page)
         AppSource.HAIS -> hais.search(keyword, page)
+        AppSource.GOOGLE -> google.search(keyword, page)
     }
 
     override suspend fun categoryApps(
@@ -161,6 +169,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.X360 -> x360.appDetail(appId, packageName)
         AppSource.SHOUDJI -> shoudji.appDetail(appId, packageName)
         AppSource.HAIS -> hais.appDetail(packageName)
+        AppSource.GOOGLE -> googleDetailWithVersion(packageName, google.detail(packageName), googleDelivery::queryVersion)
     }
 
     override suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments {
@@ -240,6 +249,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.X360 -> x360.downloadMeta(app)
         AppSource.SHOUDJI -> shoudji.downloadMeta(app)
         AppSource.HAIS -> hais.downloadMeta(app)
+        AppSource.GOOGLE -> googleDelivery.downloadMeta(app)
     }
 
     override suspend fun downloadUpdateMeta(source: AppSource, app: MarketAppInfo): DownloadMeta = when (source) {
@@ -268,6 +278,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.LSPOSED -> lsposed.downloadMeta(app)
         // 三个新源都只作为搜索/下载渠道，更新元数据回退小米解析。
         AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> market.downloadUpdateMeta(app.onXiaomi())
+        AppSource.GOOGLE -> googleDelivery.downloadMeta(app)
     }
 
     override suspend fun loadReconciledCachedUpdates(): List<MarketAppInfo> =
@@ -296,6 +307,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.LSPOSED -> flow { emit(lsposed.checkUpdates()) }
         // 无更新协议，能力位已保证不会被选为更新来源。
         AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> flow { emit(emptyList()) }
+        AppSource.GOOGLE -> flow { emit(googleDelivery.checkUpdates()) }
     }
 
     override suspend fun checkManualUpdate(source: AppSource, request: ManualUpdateRequest): ManualUpdateResult =
@@ -320,13 +332,14 @@ internal class MarketSourceRepositoryImpl(
             AppSource.GITHUB, AppSource.GITLAB -> releases.checkManualUpdate(source, request)
             AppSource.LSPOSED -> lsposed.checkManualUpdate(request)
             AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> market.checkManualUpdate(request)
+            AppSource.GOOGLE -> googleDelivery.checkManualUpdate(request)
         }
 
     override suspend fun goldMiFeed(source: AppSource, page: Int, pageSize: Int): TodayFeedPage =
         when (source) {
             AppSource.OPPO -> oppo.beautyFeed(page, pageSize)
             // 无独立今日内容的来源回退小米商店今日。
-            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS ->
+            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE ->
                 today.goldMiFeed(page, pageSize)
 
             AppSource.VIVO -> vivo.auroraFeed(page, pageSize)
@@ -336,7 +349,7 @@ internal class MarketSourceRepositoryImpl(
     override suspend fun todayArticle(source: AppSource, rId: String): TodayArticle =
         when (source) {
             AppSource.OPPO -> oppo.beautyArticle(rId)
-            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS ->
+            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE ->
                 today.todayArticle(rId)
 
             AppSource.VIVO -> vivo.auroraArticle(rId)
@@ -413,6 +426,25 @@ internal class MarketSourceRepositoryImpl(
             installedSplits = installedSplits,
         )
     }
+}
+
+internal suspend fun googleDetailWithVersion(
+    packageName: String,
+    detail: AppDetail,
+    queryVersion: suspend (String) -> GooglePlayAppVersion,
+): AppDetail {
+    if (detail.app.packageName != packageName) throw MarketException("Google Play detail identity mismatch")
+    val version = try {
+        queryVersion(packageName)
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        return detail
+    }
+    currentCoroutineContext().ensureActive()
+    if (version.packageName != packageName || version.versionCode <= 0) return detail
+    return detail.copy(app = detail.app.copy(versionCode = version.versionCode, versionName = version.versionName))
 }
 
 private suspend fun resolveStoreAppId(

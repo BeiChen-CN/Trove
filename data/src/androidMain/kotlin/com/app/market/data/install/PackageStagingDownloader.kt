@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.app.market.data.install.network.ArtifactSourceReader
 import com.app.market.data.install.storage.ArtifactStagingStore
+import com.app.market.data.install.storage.addStagingBytes
 import com.app.market.domain.model.install.InstallFailureCode
 import com.app.market.domain.model.install.InstallRequest
 import com.app.market.domain.model.install.InstallSource
@@ -20,8 +21,31 @@ internal class PackageStagingDownloader(
         request: InstallRequest,
         onProgress: suspend (completed: Long, total: Long) -> Unit,
     ): List<File?> {
-        val remoteBytes = request.artifacts.filter { it.source !is InstallSource.Local }.sumOf { it.size }
-        staging.ensureSpaceFor(request.id, remoteBytes)
+        val googleArtifacts = request.artifacts.filter { it.source is InstallSource.GooglePlay }
+        if (googleArtifacts.isNotEmpty()) {
+            val sources = googleArtifacts.map { it.source as InstallSource.GooglePlay }
+            val valid = googleArtifacts.size == request.artifacts.size &&
+                request.artifacts.firstOrNull()?.name == "base.apk" &&
+                sources.firstOrNull()?.splitKey == "" &&
+                sources.count { it.splitKey.isEmpty() } == 1 &&
+                sources.map { it.splitKey }.toSet().size == sources.size &&
+                sources.all { it.packageName == request.packageName && it.versionCode == request.versionCode && it.offerType > 0 } &&
+                sources.drop(1).all { it.splitKey.startsWith("split:") }
+            if (!valid) throw InstallPipelineException(InstallFailureCode.INTEGRITY, "Invalid Google Play install request")
+        }
+        val remoteBytes = request.artifacts.filter { it.source !is InstallSource.Local }
+            .fold(0L) { total, artifact -> addStagingBytes(total, artifact.size) }
+        // 增量合成期间旧产物可能与新文件共存，故只抵扣普通远端下载。
+        val remoteArtifacts = request.artifacts.mapIndexedNotNull { index, artifact ->
+            if (artifact.source is InstallSource.Remote) Triple(index, artifact.name, artifact.size) else null
+        }
+        // 本地源和未知大小沿用既有预检行为；保存副本按已知远端大小保守预留。
+        staging.ensureSpaceFor(
+            request.id,
+            remoteBytes,
+            remoteArtifacts,
+            reserveSavedCopy = request.saveToDownloads && request.sourceSavedPackageId == null,
+        )
         // 分母按 artifact 维护而非一次算死：增量降级为全量时对应项会从补丁大小切到整包大小
         val totals = LongArray(request.artifacts.size) { request.artifacts[it].transferSize }
         val transferred = LongArray(request.artifacts.size)

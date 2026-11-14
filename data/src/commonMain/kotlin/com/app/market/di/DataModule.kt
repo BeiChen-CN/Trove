@@ -2,6 +2,7 @@ package com.app.market.di
 
 import com.app.market.data.download.RecordingDownloadRepositoryImpl
 import com.app.market.data.platform.debugLog
+import com.app.market.data.remote.google.GooglePlayWebApi
 import com.app.market.data.remote.fdroid.FdroidApi
 import com.app.market.data.remote.appchina.AppchinaApi
 import com.app.market.data.remote.appchina.AppchinaApiConfig
@@ -75,6 +76,8 @@ import com.app.market.data.store.UpdatePreferencesRepositoryImpl
 import com.app.market.domain.repository.AccountRepository
 import com.app.market.domain.repository.AppUpdateRepository
 import com.app.market.domain.repository.DownloadRepository
+import com.app.market.domain.repository.GooglePlayRepository
+import com.app.market.domain.repository.InstalledPackagesRepository
 import com.app.market.domain.repository.FdroidRepository
 import com.app.market.domain.repository.HonorRepository
 import com.app.market.domain.repository.HuaweiRepository
@@ -203,6 +206,8 @@ private val commonDataModule = module {
     single { ShoudjiApiConfig() }
     singleOf(::ShoudjiApi)
     singleOf(::ShoudjiRepositoryImpl) { bind<ShoudjiRepository>() }
+    singleOf(::GooglePlayWebApi)
+    single<GooglePlayRepository> { createGooglePlayRepository(get(), get()) { get() } }
     single { HaisApiConfig() }
     singleOf(::HaisApi)
     singleOf(::HaisRepositoryImpl) { bind<HaisRepository>() }
@@ -212,7 +217,7 @@ private val commonDataModule = module {
             samsung = get(), honor = get(), huawei = get(), tapTap = get(), kuaibao = get(), appchina = get(), box7723 = get(),
             fdroid = get(), coolapk = get(), tencent = get(), izzy = get(named("izzy")), releases = get(),
             lsposed = get(), tuna = get(named("tuna")),
-            x360 = get(), shoudji = get(), hais = get(),
+            x360 = get(), shoudji = get(), hais = get(), google = get(), googleDelivery = get(),
         )
     }
 
@@ -221,6 +226,12 @@ private val commonDataModule = module {
     single<DownloadRepository> { get<MeteredDownloadRepository>() }
     single<MeteredDownloadConfirmation> { get<MeteredDownloadRepository>() }
 }
+
+internal expect fun createGooglePlayRepository(
+    web: GooglePlayWebApi,
+    installedPackages: InstalledPackagesRepository,
+    snapshot: () -> com.app.market.domain.model.download.GooglePlayDeviceSnapshot,
+): GooglePlayRepository
 
 internal expect val platformDataModule: Module
 

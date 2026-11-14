@@ -31,6 +31,7 @@ import com.app.market.domain.model.install.InstallRequest
 import com.app.market.domain.model.install.InstallSource
 import com.app.market.domain.model.install.InstallUserAction
 import com.app.market.domain.model.installer.InstallerMode
+import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.repository.InstallRepository
 import com.app.market.domain.repository.InstallerPreferencesRepository
 import com.app.market.domain.repository.PackageRepository
@@ -123,6 +124,7 @@ internal class AndroidDownloadDataSource(
     }
 
     override fun start(meta: DownloadMeta, installAfterDownload: Boolean) {
+        if (meta.source == AppSource.GOOGLE) meta.googlePlayArtifacts(::sessionName)
         scope.launch {
             restored.await()
             val saveToDownloads = !installAfterDownload ||
@@ -152,7 +154,9 @@ internal class AndroidDownloadDataSource(
                 InstallTaskRecord(
                     id = id,
                     appId = meta.appId,
-                    request = meta.toInstallRequest(id, saveToDownloads, deltaUpdateEnabled, deleteAfterUpdate),
+                    request = if (meta.source == AppSource.GOOGLE && resumable?.request?.marketSource == AppSource.GOOGLE) {
+                        resumable.request
+                    } else meta.toInstallRequest(id, saveToDownloads, deltaUpdateEnabled, deleteAfterUpdate),
                     installAfterDownload = installAfterDownload,
                     progress = resumable?.progress,
                 ).also {
@@ -799,7 +803,7 @@ internal class AndroidDownloadDataSource(
             versionCode = versionCode,
             icon = icon,
             marketSource = source,
-            artifacts = resolvedParts.mapIndexed { index, part ->
+            artifacts = if (source == AppSource.GOOGLE) googlePlayArtifacts(::sessionName) else resolvedParts.mapIndexed { index, part ->
                 val fullSource = InstallSource.Remote(part.url, requestHeaders)
                 val patch = part.patch
                 InstallArtifact(
@@ -856,5 +860,31 @@ internal class AndroidDownloadDataSource(
         const val STANDARD_CONFIRM_TIMEOUT_MS = 180_000L
         const val INSTALL_CONFIRM_INTERVAL_MS = 400L
         const val STALE_INSTALL_AGE_MS = 30 * 60 * 1000L
+    }
+}
+
+/** 只持久化可重新解析的身份，不保留 Google 返回的临时 URL 或请求头。 */
+internal fun DownloadMeta.googlePlayArtifacts(
+    sessionName: (Int, String, String) -> String,
+): List<InstallArtifact> {
+    require(packageName.isNotBlank()) { "Google Play packageName is missing" }
+    require(versionCode > 0L) { "Google Play versionCode is missing or invalid" }
+    val offerType = requireNotNull(googleOfferType) { "Google Play offerType is missing" }
+    require(offerType > 0) { "Google Play offerType is invalid" }
+    require(parts.isNotEmpty()) { "Google Play parts are missing" }
+    val splitIds = parts.map { requireNotNull(it.googleSplitId) { "Google Play splitId is missing" } }
+    require(splitIds.first() == "" && splitIds.count { it.isEmpty() } == 1 && splitIds.toSet().size == splitIds.size) {
+        "Google Play requires one base followed by unique splits"
+    }
+    require(splitIds.drop(1).all { it.startsWith("split:") }) { "Unsupported Google Play artifact type" }
+    return parts.mapIndexed { index, part ->
+        val splitId = requireNotNull(part.googleSplitId) { "Google Play splitId is missing for part $index" }
+        require(splitId.isEmpty() || splitId.isNotBlank()) { "Google Play splitId is invalid for part $index" }
+        InstallArtifact(
+            name = sessionName(index, part.name, part.type),
+            source = InstallSource.GooglePlay(packageName, versionCode, offerType, splitId, googleDeviceSnapshot),
+            size = part.size,
+            checksum = part.hash,
+        )
     }
 }

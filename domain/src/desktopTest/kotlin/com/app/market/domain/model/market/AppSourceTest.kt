@@ -39,6 +39,12 @@ class AppSourceTest {
     }
 
     @Test
+    fun googleSupportsUpdatesAndLaunchesInstalledApps() {
+        assertTrue(AppSource.GOOGLE.capabilities.supportsUpdates)
+        assertFalse(AppSource.GOOGLE.capabilities.prefersOpenLinkLaunch)
+    }
+
+    @Test
     fun legacyMultiSelectionMigratesToSingleSource() {
         assertEquals(setOf(AppSource.XIAOMI), AppSource.parse("xiaomi,vivo"))
         assertEquals(setOf(AppSource.WANDOUJIA), AppSource.parse("wandoujia"))

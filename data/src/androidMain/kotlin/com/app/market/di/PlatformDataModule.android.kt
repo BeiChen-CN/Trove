@@ -62,6 +62,7 @@ import com.app.market.data.remote.releases.ReleaseApkInspector
 import java.io.File
 
 internal actual val platformDataModule: Module = module {
+    single { com.app.market.data.remote.google.googlePlaySnapshot(com.aurora.gplayapi.android.NativeDeviceProperties.read(get<Context>())) }
     singleOf(::AndroidNetworkMetering) { bind<NetworkMetering>() }
     single<FdroidIndexCache>(named("tuna")) { JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid-tuna"), get(), TunaApiConfig) }
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }

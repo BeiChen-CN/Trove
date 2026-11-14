@@ -1,4 +1,13 @@
 <resources>
+    <string name="source_google">Google Play（仅网页搜索与详情）</string>
+    <string name="search_diagnostics">搜索诊断</string>
+    <string name="search_diagnostics_summary">在内存中保留最近 100 条搜索事件，不记录搜索词或请求详情。</string>
+    <string name="search_diagnostics_view">查看搜索诊断</string>
+    <string name="search_diagnostics_view_summary">查看、清除或分享近期事件</string>
+    <string name="search_diagnostics_empty">暂无搜索事件</string>
+    <string name="search_diagnostics_share">分享</string>
+    <string name="search_diagnostics_copied">诊断信息已复制</string>
+    <string name="search_diagnostics_clear">清除</string>
     <string name="github_release_mirror">GitHub Release 下载镜像</string>
     <string name="github_release_mirror_summary">填写 HTTPS 镜像前缀，留空则关闭。公开 Release 资产链接会发送给该服务。</string>
     <string name="github_release_mirror_invalid">请输入有效的 HTTPS 镜像前缀，且不得包含凭据、查询参数或片段。</string>
@@ -364,6 +373,10 @@
     <string name="clipboard_link_title">要打开这个商店链接吗？</string>
     <string name="clipboard_link_message">剪贴板里有一个%1$s的应用链接：%2$s</string>
     <string name="clipboard_link_generic_source">其他商店</string>
+    <string name="exact_search">精确搜索</string>
+    <string name="exact_search_summary">按完整应用名或包名匹配，忽略大小写、空格和连字符；GitHub、GitLab 和 LSPosed 不受影响。</string>
+    <string name="search_more">继续搜索更多结果</string>
+    <string name="search_more_retry">加载更多结果失败，点击重试</string>
     <string name="settings_search">搜索设置项</string>
     <string name="settings_search_no_results">没有找到设置项</string>
     <string name="share">分享</string>

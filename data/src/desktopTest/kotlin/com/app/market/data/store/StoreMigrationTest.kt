@@ -32,6 +32,45 @@ import kotlin.test.assertTrue
 class StoreMigrationTest {
 
     @Test
+    fun exactSearchDefaultsOffAndRestoresPersistedValue() = runTest {
+        val store = ControlledPreferencesDataSource(eagerDefaults = true)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val prefs = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertFalse(prefs.exactSearch.value)
+            prefs.setExactSearch(true)
+            advanceUntilIdle()
+            val restored = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertTrue(restored.initialized.value)
+            assertTrue(restored.exactSearch.value)
+            restored.setExactSearch(false)
+            advanceUntilIdle()
+            assertFalse(prefs.exactSearch.value)
+        } finally { scope.cancel() }
+    }
+
+    @Test
+    fun searchDiagnosticsDefaultsOffAndPersists() = runTest {
+        val store = ControlledPreferencesDataSource(eagerDefaults = true)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val prefs = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertFalse(prefs.searchDiagnostics.value)
+            prefs.setSearchDiagnostics(true)
+            advanceUntilIdle()
+            val restored = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertTrue(restored.searchDiagnostics.value)
+            restored.setSearchDiagnostics(false)
+            advanceUntilIdle()
+            assertFalse(prefs.searchDiagnostics.value)
+        } finally { scope.cancel() }
+    }
+
+    @Test
     fun themePrefsRestoreNavRailExpansion() = runTest {
         val store = ControlledPreferencesDataSource(eagerDefaults = true)
         val platform = RecordingThemePlatformPreferences()
@@ -268,6 +307,8 @@ private class ControlledPreferencesDataSource(
     }
 
     fun emitDefaultsForRemainingUpdatePreferences() {
+        emit(UpdatePreferenceKeys.SearchDiagnostics, false)
+        emit(UpdatePreferenceKeys.ExactSearch, false)
         emit(UpdatePreferenceKeys.RemoveSearchAds, false)
         emit(UpdatePreferenceKeys.FilterQuickGames, false)
         emit(UpdatePreferenceKeys.FilterReservationApps, false)

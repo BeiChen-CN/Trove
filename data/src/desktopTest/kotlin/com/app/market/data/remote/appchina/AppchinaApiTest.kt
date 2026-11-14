@@ -1,13 +1,116 @@
 package com.app.market.data.remote.appchina
 
 import com.app.market.domain.model.market.AppSource
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppchinaApiTest {
+    @Test
+    fun downloadMetaUsesHeadLengthInsteadOfRoundedPageSize() = runBlocking {
+        val requests = mutableListOf<HttpMethod>()
+        val client = HttpClient(MockEngine { request ->
+            requests += request.method
+            when (request.method) {
+                HttpMethod.Get -> {
+                    assertEquals("https://m.appchina.com/app/com.tencent.mm", request.url.toString())
+                    respond(DetailHtml.replace("272.07MB", "273.06MB"))
+                }
+                HttpMethod.Head -> {
+                    assertTrue(request.url.toString().contains("/package_3200."))
+                    assertEquals("identity", request.headers[HttpHeaders.AcceptEncoding])
+                    assertEquals("https://m.appchina.com/", request.headers[HttpHeaders.Referrer])
+                    respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "286319384"))
+                }
+                else -> error("Unexpected request: ${request.method}")
+            }
+        })
+        try {
+            val app = parseAppchinaSearch(SearchPayload).items.single()
+            val meta = AppchinaApi(client).downloadMeta(app)
+            assertEquals(listOf(HttpMethod.Get, HttpMethod.Head), requests)
+            assertEquals(286319384L, meta.size)
+            assertEquals(286319384L, meta.parts.single().size)
+            assertEquals(meta.url, meta.parts.single().url)
+            assertTrue(parseAppchinaSize("273.06MB") != meta.parts.single().size)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun downloadMetaTreatsFailedOrInvalidHeadLengthsAsUnknown() = runBlocking {
+        val cases = listOf("error", "404", "500", "missing", "invalid", "zero", "negative", "encoded", "partial", "plus", "duplicate", "multiple-encoding", "no-content", "transfer-encoding", "overflow")
+        for (case in cases) {
+            var headRequests = 0
+            val client = HttpClient(MockEngine { request ->
+                when (request.method) {
+                    HttpMethod.Get -> respond(DetailHtml.replace("272.07MB", "273.06MB"))
+                    HttpMethod.Head -> {
+                        headRequests++
+                        when (case) {
+                            "error" -> throw IllegalStateException("HEAD failed")
+                            "404" -> respond("", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentLength, "123"))
+                            "500" -> respond("", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentLength, "123"))
+                            "missing" -> respond("")
+                            "invalid" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "invalid"))
+                            "zero" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "0"))
+                            "negative" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "-1"))
+                            "plus" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "+123"))
+                            "duplicate" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength to listOf("123", "456")))
+                            "multiple-encoding" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength to listOf("123"), HttpHeaders.ContentEncoding to listOf("identity", "gzip")))
+                            "no-content" -> respond("", HttpStatusCode.NoContent, headersOf(HttpHeaders.ContentLength, "123"))
+                            "transfer-encoding" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength to listOf("123"), HttpHeaders.TransferEncoding to listOf("chunked")))
+                            "overflow" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "99999999999999999999999"))
+                            "encoded" -> respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength to listOf("123"), HttpHeaders.ContentEncoding to listOf("gzip")))
+                            "partial" -> respond("", HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentLength to listOf("123"), HttpHeaders.ContentRange to listOf("bytes 0-122/456")))
+                            else -> error("Unexpected case")
+                        }
+                    }
+                    else -> error("Unexpected request: ${request.method}")
+                }
+            })
+            try {
+                val app = parseAppchinaSearch(SearchPayload).items.single()
+                val meta = AppchinaApi(client).downloadMeta(app)
+                assertEquals(1, headRequests, case)
+                assertEquals(parseAppchinaSize("273.06MB"), meta.size, case)
+                assertEquals(0L, meta.parts.single().size, case)
+            } finally {
+                client.close()
+            }
+        }
+    }
+
+    @Test
+    fun downloadMetaPropagatesHeadCancellation() = runBlocking<Unit> {
+        val client = HttpClient(MockEngine { request ->
+            when (request.method) {
+                HttpMethod.Get -> respond(DetailHtml)
+                HttpMethod.Head -> throw CancellationException("cancelled HEAD")
+                else -> error("Unexpected request: ${request.method}")
+            }
+        })
+        try {
+            val app = parseAppchinaSearch(SearchPayload).items.single()
+            assertFailsWith<CancellationException> { AppchinaApi(client).downloadMeta(app) }
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun parsesSearchPayloadAndFiltersUnavailableEntries() {
         val page = parseAppchinaSearch(SearchPayload)

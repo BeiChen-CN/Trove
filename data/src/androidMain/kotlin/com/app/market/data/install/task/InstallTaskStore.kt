@@ -3,6 +3,7 @@ package com.app.market.data.install.task
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.StringPreferenceKey
 import com.app.market.domain.model.download.DownloadPhase
+import com.app.market.domain.model.download.GooglePlayDeviceSnapshot
 import com.app.market.domain.model.install.InstallArtifact
 import com.app.market.domain.model.install.InstallRequest
 import com.app.market.domain.model.install.InstallSource
@@ -147,7 +148,10 @@ internal class InstallTaskStore(
         val artifactArray = optJSONArray("artifacts") ?: return null
         val artifacts = buildList {
             for (index in 0 until artifactArray.length()) {
-                artifactArray.optJSONObject(index)?.toArtifact()?.let(::add)
+                val json = artifactArray.optJSONObject(index) ?: continue
+                val artifact = json.toArtifact()
+                if (artifact == null && json.optString("sourceType") == "googlePlay") return null
+                artifact?.let(::add)
             }
         }
         if (artifacts.isEmpty()) return null
@@ -190,6 +194,15 @@ internal class InstallTaskStore(
                 put("baseApkPath", value.baseApkPath)
             }
 
+            is InstallSource.GooglePlay -> {
+                put("sourceType", "googlePlay")
+                put("packageName", value.packageName)
+                put("versionCode", value.versionCode)
+                put("offerType", value.offerType)
+                put("splitKey", value.splitKey)
+                value.deviceSnapshot?.let { put("deviceSnapshot", it.toJson()) }
+            }
+
             is InstallSource.Local -> {
                 put("sourceType", "local")
                 put("uri", value.uri)
@@ -220,6 +233,17 @@ internal class InstallTaskStore(
                 )
             }
 
+            "googlePlay" -> InstallSource.GooglePlay(
+                packageName = optString("packageName").takeIf { it.isNotBlank() } ?: return null,
+                versionCode = (opt("versionCode") as? Number)?.toLong() ?: return null,
+                offerType = (opt("offerType") as? Number)?.toInt() ?: return null,
+                splitKey = if (has("splitKey") && !isNull("splitKey")) optString("splitKey") else return null,
+                deviceSnapshot = if (!has("deviceSnapshot") || isNull("deviceSnapshot")) null
+                    else optJSONObject("deviceSnapshot")?.let {
+                        if (it.opt("schemaVersion") == 1) null else it.toDeviceSnapshot() ?: return null
+                    } ?: if (optJSONObject("deviceSnapshot") == null) return null else null,
+            )
+
             "local" -> InstallSource.Local(optString("uri").takeIf { it.isNotBlank() } ?: return null)
             else -> return null
         }
@@ -229,6 +253,26 @@ internal class InstallTaskStore(
             size = optLong("size", -1L),
             checksum = optString("checksum"),
         )
+    }
+
+    private fun GooglePlayDeviceSnapshot.toJson(): JSONObject = JSONObject().apply {
+        put("schemaVersion", schemaVersion)
+        put("properties", JSONObject(properties))
+        put("locale", locale)
+    }
+
+    private fun JSONObject.toDeviceSnapshot(): GooglePlayDeviceSnapshot? {
+        // 版本 1 的零散字段从未用于 Play 会话，按历史 px_9a 恢复。
+        if (opt("schemaVersion") == 1) return null
+        if (opt("schemaVersion") != 2) return null
+        val values = optJSONObject("properties") ?: return null
+        val properties = buildMap {
+            values.keys().forEach { key -> put(key, values.opt(key) as? String ?: return null) }
+        }
+        return runCatching {
+            GooglePlayDeviceSnapshot(properties = properties, locale = opt("locale") as? String ?: return null)
+                .also { com.app.market.data.remote.google.validateGooglePlaySnapshot(it) }
+        }.getOrNull()
     }
 
     private fun JSONObject.stringMap(name: String): Map<String, String> {

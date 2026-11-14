@@ -27,7 +27,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlin.time.Clock
 
 /**
@@ -250,9 +252,10 @@ internal class LsposedRepository(
     }
 
     private suspend fun <T, R> parallel(items: List<T>, block: suspend (T) -> R): List<Result<R>> = coroutineScope {
-        items.chunked(4).flatMap { batch ->
-            batch.map { item ->
-                async {
+        val semaphore = Semaphore(4)
+        items.map { item ->
+            async {
+                semaphore.withPermit {
                     try {
                         Result.success(block(item))
                     } catch (error: CancellationException) {
@@ -261,8 +264,8 @@ internal class LsposedRepository(
                         Result.failure(error)
                     }
                 }
-            }.map { it.await() }
-        }
+            }
+        }.map { it.await() }
     }
 
     private companion object {

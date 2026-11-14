@@ -1,4 +1,13 @@
 <resources>
+    <string name="source_google">Google Play (web search and details only)</string>
+    <string name="search_diagnostics">Search diagnostics</string>
+    <string name="search_diagnostics_summary">Keep the last 100 search events in memory. Search terms and request details are excluded.</string>
+    <string name="search_diagnostics_view">View search diagnostics</string>
+    <string name="search_diagnostics_view_summary">Review, clear or share recent events</string>
+    <string name="search_diagnostics_empty">No search events yet</string>
+    <string name="search_diagnostics_share">Share</string>
+    <string name="search_diagnostics_copied">Diagnostics copied</string>
+    <string name="search_diagnostics_clear">Clear</string>
     <string name="github_release_mirror">GitHub Release download mirror</string>
     <string name="github_release_mirror_summary">HTTPS mirror prefix; leave empty to disable. Public release asset URLs are sent to this service.</string>
     <string name="github_release_mirror_invalid">Enter a valid HTTPS mirror prefix without credentials, query, or fragment.</string>
@@ -364,6 +373,10 @@
     <string name="clipboard_link_title">Open this store link?</string>
     <string name="clipboard_link_message">Your clipboard has a link to an app on %1$s: %2$s</string>
     <string name="clipboard_link_generic_source">another store</string>
+    <string name="exact_search">Exact search</string>
+    <string name="exact_search_summary">Match the full app name or package name, ignoring case, spaces and hyphens. GitHub, GitLab and LSPosed are exempt.</string>
+    <string name="search_more">Search more results</string>
+    <string name="search_more_retry">Could not load more results. Tap to retry</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_no_results">No settings found</string>
     <string name="share">Share</string>

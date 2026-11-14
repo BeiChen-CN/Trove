@@ -193,7 +193,7 @@ internal class AndroidInstallRepositoryImpl(
                 when (val source = artifact.source) {
                     is InstallSource.Remote -> source.url
                     is InstallSource.Delta -> source.patch.url
-                    is InstallSource.Local -> null
+                    is InstallSource.Local, is InstallSource.GooglePlay -> null
                 }
             }?.let { setOriginatingUri(Uri.parse(it)) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

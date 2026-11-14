@@ -5,6 +5,7 @@ import com.app.market.data.install.network.validResumeContentRange
 import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
+import com.app.market.domain.model.market.AppSource
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
@@ -35,7 +36,10 @@ internal class DesktopPackageDownloader(
     private val http: HttpClient,
     private val root: Path = Path.of(System.getProperty("user.home"), "Downloads", "AppMarket"),
     private val requireHttps: Boolean = true,
+    googlePlayTransfer: DesktopGooglePlayTransfer? = null,
 ) {
+    private val googlePlayTransfer by lazy { googlePlayTransfer ?: DesktopGooglePlayTransfer() }
+
     /** 丢弃 [packageName] 的全部暂存数据（任务被删除时调用，不必等 14 天的过期清理）。 */
     fun discardStaging(packageName: String) {
         runCatching {
@@ -58,8 +62,14 @@ internal class DesktopPackageDownloader(
         onProgress: (completed: Long, total: Long) -> Unit,
     ): Path {
         val parts = resolvedParts(meta)
+        if (meta.source == AppSource.GOOGLE) {
+            val ids = parts.map { requireNotNull(it.googleSplitId) { "Missing Google Play split ID" } }
+            require(meta.packageName.isNotBlank() && meta.versionCode > 0 && (meta.googleOfferType ?: 0) > 0)
+            require(ids.isNotEmpty() && ids.first().isEmpty() && ids.count { it.isEmpty() } == 1 && ids.toSet().size == ids.size)
+            require(ids.drop(1).all { it.startsWith("split:") }) { "Unsupported Google Play artifact type" }
+        }
         val names = desktopDownloadFileNames(meta, parts)
-        val total = totalSize(meta, parts)
+        val total = totalSize(parts)
         Files.createDirectories(root)
         val stagingDirectory = stagingDirectory(root, meta)
         pruneStaleStaging(root.resolve(STAGING_ROOT), keep = stagingDirectory)
@@ -67,9 +77,21 @@ internal class DesktopPackageDownloader(
         // 第一阶段：断点续传到暂存目录；取消保留 .part 文件，重新下载同版本时接着传
         val transferred = LongArray(parts.size)
         parts.forEachIndexed { index, part ->
-            stagePart(part, meta.requestHeaders, stagingFile(stagingDirectory, index, names[index])) { bytes ->
+            val staging = stagingFile(stagingDirectory, index, names[index])
+            val report: (Long) -> Unit = { bytes ->
                 transferred[index] = bytes
                 onProgress(transferred.sum(), total)
+            }
+            if (meta.source == AppSource.GOOGLE) {
+                val split = requireNotNull(part.googleSplitId) { "Missing Google Play split ID" }
+                val deliveryId = if (split.isEmpty()) "base" else split
+                googlePlayTransfer.stage(
+                    DesktopGooglePlayPart(meta.packageName, meta.versionCode, requireNotNull(meta.googleOfferType), deliveryId, part.size, part.hash, meta.googleDeviceSnapshot),
+                    staging,
+                    report,
+                )
+            } else {
+                stagePart(part, meta.requestHeaders, staging, report)
             }
         }
         coroutineContext.ensureActive()
@@ -238,17 +260,16 @@ internal fun desktopDownloadFileNames(
 }
 
 internal fun initialProgress(meta: DownloadMeta): Int? =
-    if (totalSize(meta, resolvedParts(meta)) > 0L) 0 else null
+    if (totalSize(resolvedParts(meta)) > 0L) 0 else null
 
 private fun resolvedParts(meta: DownloadMeta): List<DownloadPart> =
     meta.parts.takeIf { it.isNotEmpty() }
         ?: listOf(DownloadPart(name = "base", type = "base", url = meta.url, size = meta.size))
 
-private fun totalSize(meta: DownloadMeta, parts: List<DownloadPart>): Long =
+private fun totalSize(parts: List<DownloadPart>): Long =
     parts.map(DownloadPart::size)
-        .takeIf { sizes -> sizes.all { it > 0L } }
+        .takeIf { sizes -> sizes.isNotEmpty() && sizes.all { it > 0L } }
         ?.sum()
-        ?: meta.size.takeIf { it > 0L }
         ?: -1L
 
 private fun sessionFileName(index: Int, part: DownloadPart): String {
