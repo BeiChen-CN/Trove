@@ -2,6 +2,7 @@ package com.app.market.domain.repository
 
 import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.domain.model.update.UpdateSources
 import com.app.market.domain.model.update.UpdateSelectionPolicy
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ data class FeaturePreferences(
     val aggregateSourceTimeoutSeconds: Int = 90,
     /** 空字符串表示关闭 GitHub Release 下载镜像。 */
     val githubReleaseMirror: String = "",
+    val fdroidMirror: FdroidMirror = FdroidMirror.OFFICIAL,
 ) {
     val aggregateSources: Set<AppSource> get() = aggregateSourceOrder.toSet()
 }
@@ -38,7 +40,7 @@ val CommentSources = listOf(
     AppSource.X360, AppSource.SHOUDJI,
 )
 val RecommendationSources = listOf(AppSource.XIAOMI, AppSource.VIVO, AppSource.OPPO, AppSource.TAPTAP, AppSource.KUAIBAO)
-val AppCategorySources = listOf(AppSource.XIAOMI, AppSource.HUAWEI, AppSource.OPPO)
+val AppCategorySources = listOf(AppSource.XIAOMI, AppSource.HUAWEI, AppSource.OPPO, AppSource.GITHUB, AppSource.GOOGLE)
 val GameCategorySources = AppCategorySources + AppSource.TAPTAP
 
 fun effectiveCommentSource(preferred: AppSource?, app: AppSource): AppSource =
@@ -57,6 +59,7 @@ fun isValidGithubReleaseMirror(value: String): Boolean {
 
 interface FeaturePreferencesRepository {
     suspend fun setGithubReleaseMirror(value: String) {}
+    suspend fun setFdroidMirror(mirror: FdroidMirror) {}
 
     val initialized: StateFlow<Boolean>
     val settings: StateFlow<FeaturePreferences>

@@ -1,5 +1,7 @@
 package com.app.market
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.CornerRadius
@@ -21,6 +23,8 @@ import com.app.market.data.platform.DebugLogging
 import com.app.market.di.dataModules
 import com.app.market.di.uiPlatformModule
 import com.app.market.di.viewModelModule
+import com.app.market.domain.repository.AppLanguageRepository
+import com.app.market.platform.AppLanguageProvider
 import com.app.market.platform.setupImageLoader
 import com.app.market.resources.Res
 import com.app.market.resources.desktop_window_title
@@ -37,24 +41,29 @@ fun main() {
         modules(*dataModules.toTypedArray(), uiPlatformModule, viewModelModule)
     }
     setupImageLoader(koinApplication.koin.get())
+    val appLanguagePreferences = koinApplication.koin.get<AppLanguageRepository>()
     application {
-        val state = rememberWindowState(
-            size = DpSize(420.dp, 860.dp),
-            position = WindowPosition.Aligned(Alignment.Center),
-        )
-        val baseIcon = painterResource(Res.drawable.ic_launcher)
-        val windowIcon = remember(baseIcon) { RoundedCornerPainter(baseIcon, cornerRadiusFraction = 0.23f) }
-        Window(
-            state = state,
-            onCloseRequest = {
-                // 尽力让在途 IO 收尾；桌面端任务状态不持久化，不等它落完
-                runCatching { koinApplication.koin.get<CoroutineScope>().cancel() }
-                exitApplication()
-            },
-            title = stringResource(Res.string.desktop_window_title),
-            icon = windowIcon,
-        ) {
-            App()
+        val language by appLanguagePreferences.language.collectAsState()
+        val selectedLanguage = language ?: return@application
+        AppLanguageProvider(selectedLanguage) {
+            val state = rememberWindowState(
+                size = DpSize(420.dp, 860.dp),
+                position = WindowPosition.Aligned(Alignment.Center),
+            )
+            val baseIcon = painterResource(Res.drawable.ic_launcher)
+            val windowIcon = remember(baseIcon) { RoundedCornerPainter(baseIcon, cornerRadiusFraction = 0.23f) }
+            Window(
+                state = state,
+                onCloseRequest = {
+                    // 尽力让在途 IO 收尾；桌面端任务状态不持久化，不等它落完
+                    runCatching { koinApplication.koin.get<CoroutineScope>().cancel() }
+                    exitApplication()
+                },
+                title = stringResource(Res.string.desktop_window_title),
+                icon = windowIcon,
+            ) {
+                App()
+            }
         }
     }
 }

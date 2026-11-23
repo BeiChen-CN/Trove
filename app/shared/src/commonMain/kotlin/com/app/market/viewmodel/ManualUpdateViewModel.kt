@@ -2,6 +2,8 @@ package com.app.market.viewmodel
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.app.market.domain.repository.AppLanguageRepository
+import com.app.market.platform.AppStrings
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.exception.ReleaseAssetFilterException
 import com.app.market.resources.release_filter_no_match
@@ -26,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.getString
 
 @Immutable
 data class ManualUpdateUiState(
@@ -46,7 +47,9 @@ class ManualUpdateViewModel(
     private val prefs: UpdatePreferencesRepository,
     private val downloads: DownloadRepository,
     private val features: FeaturePreferencesRepository,
+    appLanguagePreferences: AppLanguageRepository? = null,
 ) : ViewModel() {
+    private val strings = AppStrings(appLanguagePreferences)
 
     private val _uiState = MutableStateFlow(ManualUpdateUiState())
     val uiState: StateFlow<ManualUpdateUiState> = _uiState.asStateFlow()
@@ -63,7 +66,7 @@ class ManualUpdateViewModel(
         val versionCode = state.versionCode.toLongOrNull()
         if (packageName.isBlank() || versionCode == null) {
             viewModelScope.launch {
-                val message = getString(Res.string.manual_update_required)
+                val message = strings.getString(Res.string.manual_update_required)
                 _uiState.update {
                     it.copy(errorMessage = message, result = null, noApk = false, recognizedNoUpdate = false)
                 }
@@ -103,9 +106,9 @@ class ManualUpdateViewModel(
                 }
             }.onFailure { error ->
                 val message = when (error) {
-                    is ReleaseAssetFilterException -> getString(Res.string.release_filter_no_match)
-                    is UpdateSourceTimeoutException -> getString(Res.string.source_timeout)
-                    is DisabledUpdateSourceException -> getString(Res.string.pinned_source_disabled_hint)
+                    is ReleaseAssetFilterException -> strings.getString(Res.string.release_filter_no_match)
+                    is UpdateSourceTimeoutException -> strings.getString(Res.string.source_timeout)
+                    is DisabledUpdateSourceException -> strings.getString(Res.string.pinned_source_disabled_hint)
                     else -> error.message ?: "请求失败"
                 }
                 _uiState.update {
@@ -128,7 +131,7 @@ class ManualUpdateViewModel(
                 runCatchingCancellable {
                     sources.downloadUpdateMeta(app.source, app)
                 }.onSuccess { downloads.start(it) }.onFailure { error ->
-                    val message = if (error is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else error.message ?: "下载失败"
+                    val message = if (error is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else error.message ?: "下载失败"
                     _uiState.update { it.copy(errorMessage = message) }
                 }
             } finally {

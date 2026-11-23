@@ -3,6 +3,7 @@ package com.app.market.data.store
 import com.app.market.data.local.*
 import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.domain.model.update.UpdateSources
 import com.app.market.domain.repository.MainTabId
 import kotlinx.coroutines.*
@@ -10,6 +11,31 @@ import kotlinx.coroutines.flow.*
 import kotlin.test.*
 
 class FeaturePreferencesRepositoryTest {
+    @Test
+    fun fdroidMirrorDefaultsToOfficialAndPersistsStableTokens() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val storage = FeatureMemoryPreferences()
+            val key = StringPreferenceKey("features", "fdroid_mirror")
+            val repository = FeaturePreferencesRepositoryImpl(storage, scope)
+            withTimeout(1_000) { repository.initialized.first { it } }
+            assertEquals(FdroidMirror.OFFICIAL, repository.settings.value.fdroidMirror)
+            assertNull(storage.read(key))
+            for ((mirror, token) in listOf(FdroidMirror.TUNA to "tuna", FdroidMirror.NJU to "nju", FdroidMirror.OFFICIAL to "official")) {
+                repository.setFdroidMirror(mirror)
+                assertEquals(token, storage.read(key))
+                withTimeout(1_000) { repository.settings.first { it.fdroidMirror == mirror } }
+                val restored = FeaturePreferencesRepositoryImpl(storage, scope)
+                withTimeout(1_000) { restored.initialized.first { it } }
+                assertEquals(mirror, restored.settings.value.fdroidMirror)
+            }
+            repository.setFdroidMirror(FdroidMirror.NJU)
+            withTimeout(1_000) { repository.settings.first { it.fdroidMirror == FdroidMirror.NJU } }
+            storage.put(key, "future-mirror")
+            withTimeout(1_000) { repository.settings.first { it.fdroidMirror == FdroidMirror.OFFICIAL } }
+        } finally { scope.cancel() }
+    }
+
     @Test
     fun githubMirrorDefaultsOffPersistsAndRejectsCredentials() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

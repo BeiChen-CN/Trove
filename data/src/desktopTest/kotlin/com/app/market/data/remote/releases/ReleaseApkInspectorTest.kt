@@ -1,5 +1,6 @@
 package com.app.market.data.remote.releases
 
+import com.app.market.domain.exception.MarketException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -13,6 +14,8 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ReleaseApkInspectorTest {
@@ -35,7 +38,7 @@ class ReleaseApkInspectorTest {
 
     @Test
     fun rangeReadsManifestWithoutFetchingLargeApk() = runBlocking {
-        val apk = archive(large = true)
+        val apk = archive(large = true, abis = listOf("arm64-v8a", "x86_64"))
         var transferred = 0
         val client = HttpClient(MockEngine { request ->
             val value = request.headers[HttpHeaders.Range].orEmpty().removePrefix("bytes=")
@@ -46,9 +49,10 @@ class ReleaseApkInspectorTest {
             respond(data, HttpStatusCode.PartialContent, headersOf(HttpHeaders.ContentRange, "bytes $start-$end/${apk.size}"))
         })
         try {
-            val identity = JvmReleaseApkInspector(client).inspect("https://example.test/app.apk", apk.size.toLong())
+            val identity = JvmReleaseApkInspector(client).inspectWithAbis("https://example.test/app.apk", apk.size.toLong())
             assertEquals("com.app.market", identity.packageName)
             assertEquals(apk.size.toLong(), identity.size)
+            assertEquals(setOf("arm64-v8a", "x86_64"), identity.nativeAbis)
             assertTrue(transferred < 100_000, "Transferred $transferred bytes")
         } finally { client.close() }
     }
@@ -62,7 +66,30 @@ class ReleaseApkInspectorTest {
         } finally { client.close() }
     }
 
-    private fun archive(large: Boolean): ByteArray {
+    @Test
+    fun verifiesNoNativeLibrariesInCompleteResponseWithoutRange() = runBlocking {
+        val apk = archive(large = false)
+        val client = HttpClient(MockEngine { respond(apk, HttpStatusCode.OK) })
+        try {
+            val identity = JvmReleaseApkInspector(client).inspectWithAbis("https://example.test/app.apk", apk.size.toLong())
+            assertEquals(emptySet(), identity.nativeAbis)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun refusesIncompleteDirectoryWithoutChangingLegacyPrefixRead() = runBlocking {
+        val apk = archive(large = true, abis = listOf("x86_64"))
+        val client = HttpClient(MockEngine { respond(apk, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, apk.size.toString())) })
+        try {
+            val inspector = JvmReleaseApkInspector(client)
+            assertFailsWith<MarketException> { inspector.inspectWithAbis("https://example.test/app.apk", apk.size.toLong()) }
+            val legacy = inspector.inspect("https://example.test/app.apk", apk.size.toLong())
+            assertEquals(231L, legacy.versionCode)
+            assertNull(legacy.nativeAbis)
+        } finally { client.close() }
+    }
+
+    private fun archive(large: Boolean, abis: List<String> = emptyList()): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry("AndroidManifest.xml"))
@@ -73,6 +100,11 @@ class ReleaseApkInspectorTest {
                 val crc = java.util.zip.CRC32().apply { update(filler) }
                 zip.putNextEntry(ZipEntry("assets/large.bin").apply { method = ZipEntry.STORED; size = filler.size.toLong(); compressedSize = size; this.crc = crc.value })
                 zip.write(filler)
+                zip.closeEntry()
+            }
+            abis.forEach { abi ->
+                zip.putNextEntry(ZipEntry("lib/$abi/libexample.so"))
+                zip.write(byteArrayOf(1))
                 zip.closeEntry()
             }
         }

@@ -31,6 +31,7 @@ class HistoricalVersionSourcesTest {
             AppSource.IZZYONDROID,
             AppSource.FDROID_TUNA,
             AppSource.HAIS,
+            AppSource.GOOGLE,
         )
         val resolvable = packageOnly + setOf(AppSource.WANDOUJIA, AppSource.APPCHINA)
         for (source in HistoricalVersionSources.filterNotNull()) {

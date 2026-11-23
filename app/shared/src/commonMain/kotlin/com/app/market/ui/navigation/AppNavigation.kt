@@ -11,7 +11,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.LayoutDirection
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.MarketLink
+import com.app.market.ui.screen.GithubRepositoryScreen
+import com.app.market.viewmodel.GithubRepositoryViewModel
 import com.app.market.domain.model.update.IgnoredUpdate
 import com.app.market.ui.screen.AboutScreen
 import com.app.market.ui.screen.AppDetailScreen
@@ -139,6 +142,29 @@ fun AppNavigation(
                             )
                         )
                     },
+                    onOpenGithubRepository = { app ->
+                        navigator.push(Route.GithubRepository(app.appId, app.packageName, app.displayName, app.icon, app.openLink))
+                    },
+                    onBack = { navigator.pop() },
+                )
+            }
+            entry<Route.GithubRepository>(swipeDismiss = swipeBackDirection) { route ->
+                val vm = koinViewModel<GithubRepositoryViewModel>()
+                GithubRepositoryScreen(
+                    app = MarketAppInfo(
+                        appId = route.appId,
+                        packageName = route.packageName,
+                        displayName = route.displayName,
+                        publisherName = "",
+                        versionName = "",
+                        versionCode = 0L,
+                        icon = route.icon,
+                        apkSize = 0L,
+                        ratingScore = 0.0,
+                        openLink = route.openLink,
+                        source = AppSource.GITHUB,
+                    ),
+                    viewModel = vm,
                     onBack = { navigator.pop() },
                 )
             }
@@ -284,13 +310,13 @@ internal fun ignoredDetailRoute(entry: IgnoredUpdate, activeSource: AppSource): 
 internal fun Navigator.openMarketLink(link: MarketLink, xiaomiQuery: String? = null) {
     if (link.packageName.isBlank() && link.storeAppId <= 0L) return
     val source = link.source
-        ?.takeIf { link.storeAppId > 0L || it in PackageResolvableSources }
+        ?.takeIf { link.storeAppId > 0L || link.listingUrl != null || it in PackageResolvableSources }
         ?: AppSource.XIAOMI
     val target = Route.AppDetail(
         appId = link.storeAppId,
         packageName = link.packageName,
         displayName = link.packageName.ifBlank { "#${link.storeAppId}" },
-        externalQuery = if (source == AppSource.XIAOMI) xiaomiQuery ?: "id=${link.packageName}" else null,
+        externalQuery = if (source == AppSource.XIAOMI) xiaomiQuery ?: "id=${link.packageName}" else link.listingUrl,
         source = source,
     )
     if (current() != target) push(target)

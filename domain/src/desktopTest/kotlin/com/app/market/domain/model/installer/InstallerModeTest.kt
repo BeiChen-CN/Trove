@@ -15,6 +15,7 @@ class InstallerModeTest {
     fun restoresPrivilegedModes() {
         assertEquals(InstallerMode.ROOT, InstallerMode.fromKey("root"))
         assertEquals(InstallerMode.SHIZUKU, InstallerMode.fromKey("shizuku"))
+        assertEquals(InstallerMode.DHIZUKU, InstallerMode.fromKey("dhizuku"))
         assertEquals(InstallerMode.STANDARD, InstallerMode.fromKey("standard"))
     }
 

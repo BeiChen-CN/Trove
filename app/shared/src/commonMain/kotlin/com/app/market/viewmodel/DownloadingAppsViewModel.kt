@@ -1,6 +1,8 @@
 package com.app.market.viewmodel
 
 import androidx.lifecycle.ViewModel
+import com.app.market.domain.repository.AppLanguageRepository
+import com.app.market.platform.AppStrings
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.download.DownloadState
@@ -22,7 +24,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.getString
 
 fun clearableTasks(tasks: Map<DownloadTaskKey, DownloadState>): Set<DownloadTaskKey> =
     tasks.filterValues { it.isClearableTask }.keys
@@ -41,7 +42,9 @@ class DownloadingAppsViewModel(
     private val prefs: UpdatePreferencesRepository,
     private val downloads: DownloadRepository,
     private val uiPlatform: UiPlatform,
+    appLanguagePreferences: AppLanguageRepository? = null,
 ) : ViewModel() {
+    private val strings = AppStrings(appLanguagePreferences)
 
     val downloadStates: StateFlow<Map<String, DownloadState>> = downloads.states
     val taskStates: StateFlow<Map<DownloadTaskKey, DownloadState>> = downloads.taskStates
@@ -68,13 +71,13 @@ class DownloadingAppsViewModel(
                             taskStates.value[key]?.phase == state.phase
                         ) {
                             if (it.taskKey == key) downloads.start(it)
-                            else uiPlatform.showToast(getString(Res.string.download_resume_version_mismatch))
+                            else uiPlatform.showToast(strings.getString(Res.string.download_resume_version_mismatch))
                         }
                     }
                     .onFailure { error ->
                         currentCoroutineContext().ensureActive()
                         if (pendingResumes[key] === currentCoroutineContext()[Job]) {
-                            uiPlatform.showToast(error.message ?: getString(Res.string.download_failed))
+                            uiPlatform.showToast(error.message ?: strings.getString(Res.string.download_failed))
                         }
                     }
             } finally {

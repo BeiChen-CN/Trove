@@ -308,6 +308,7 @@ class SearchViewModelUpdateDownloadTest {
         packages = EmptyPackages,
         downloads = downloads,
         uiPlatform = SilentUiPlatform,
+        features = TestFeaturePreferences(),
     )
 
     private fun honorApp() = MarketAppInfo(

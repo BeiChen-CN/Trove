@@ -48,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,13 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.AppSource
+import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
+import com.app.market.resources.apkpure_open_website
+import com.app.market.resources.open_link_failed
+import com.app.market.ui.component.AppTextButton
+import io.ktor.http.encodeURLParameter
+import org.koin.compose.koinInject
 import com.app.market.resources.cancel
 import com.app.market.resources.clear_history
 import com.app.market.resources.nav_search
@@ -349,11 +356,20 @@ private fun SearchResultsList(
         if (state.loading && state.results.isNotEmpty()) item(key = "loading") { LoadingBox() }
         if (state.errorMessage.isNotEmpty()) {
             item(key = "error") {
-                Text(
-                    state.errorMessage,
-                    color = MiuixTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
+                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(state.errorMessage, color = MiuixTheme.colorScheme.onErrorContainer)
+                    val keyword = state.activeKeyword.ifBlank { state.keyword }.trim()
+                    if (state.sources.firstOrNull() == AppSource.APKPURE && keyword.isNotEmpty()) {
+                        val uriHandler = LocalUriHandler.current
+                        val uiPlatform = koinInject<UiPlatform>()
+                        val errorText = stringResource(Res.string.open_link_failed)
+                        AppTextButton(text = stringResource(Res.string.apkpure_open_website), onClick = {
+                            val query = keyword.encodeURLParameter()
+                            runCatching { uriHandler.openUri("https://apkpure.com/search?q=$query") }
+                                .onFailure { uiPlatform.showToast(errorText) }
+                        })
+                    }
+                }
             }
         } else if (state.showNoResults) {
             item(key = "empty") {

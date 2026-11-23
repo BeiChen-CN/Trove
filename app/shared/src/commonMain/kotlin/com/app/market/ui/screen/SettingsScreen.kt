@@ -19,8 +19,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.preference.AppLanguage
+import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.domain.model.preference.HomePage
 import com.app.market.resources.*
+import com.app.market.domain.repository.AppLanguageRepository
 import com.app.market.domain.repository.CommentSources
 import com.app.market.domain.repository.FeaturePreferences
 import com.app.market.domain.repository.RecommendationSources
@@ -95,8 +98,17 @@ fun SettingsTab(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val releaseToken = koinInject<ReleaseTokenRepository>()
     val releaseTokenState by releaseToken.state.collectAsStateWithLifecycle()
+    val appLanguagePreferences = koinInject<AppLanguageRepository>()
+    val appLanguage by appLanguagePreferences.language.collectAsStateWithLifecycle()
+    val languageSetting = SettingsSearchEntry.Dropdown(
+        title = stringResource(Res.string.app_language),
+        summary = stringResource(Res.string.app_language_summary),
+        items = AppLanguage.entries.map { stringResource(it.labelRes) },
+        selectedIndex = (appLanguage ?: AppLanguage.SYSTEM).ordinal,
+        onSelect = { appLanguagePreferences.setLanguage(AppLanguage.entries[it]) },
+    )
 
-    val searchEntries = settingsSearchEntries(
+    val searchEntries = listOf(languageSetting) + settingsSearchEntries(
         features = features,
         updatesState = updatesState,
         installerState = installerState,
@@ -169,6 +181,15 @@ fun SettingsTab(
                         summary = stringResource(Res.string.search_sources_summary), items = AppSource.entries.map { appSourceLabel(it) },
                         selectedIndex = selectedSource.ordinal,
                         onSelectedIndexChange = { updatesViewModel.setSearchSource(AppSource.entries[it]) })
+                })
+                add(SettingsRow("fdroid-mirror") {
+                    WindowDropdownPreference(
+                        title = stringResource(Res.string.fdroid_mirror),
+                        summary = stringResource(Res.string.fdroid_mirror_summary),
+                        items = FdroidMirror.entries.map { fdroidMirrorLabel(it) },
+                        selectedIndex = features.fdroidMirror.ordinal,
+                        onSelectedIndexChange = { updatesViewModel.setFdroidMirror(FdroidMirror.entries[it]) },
+                    )
                 })
                 add(SettingsRow("exact-search") {
                     SwitchPreference(title = stringResource(Res.string.exact_search),
@@ -391,6 +412,15 @@ fun SettingsTab(
                 SettingsRow("theme") {
                     ArrowPreference(title = stringResource(Res.string.theme), summary = stringResource(Res.string.theme_summary), onClick = onNavigateTheme)
                 },
+                SettingsRow("app-language") {
+                    WindowDropdownPreference(
+                        title = languageSetting.title,
+                        summary = languageSetting.summary,
+                        items = languageSetting.items,
+                        selectedIndex = languageSetting.selectedIndex,
+                        onSelectedIndexChange = languageSetting.onSelect,
+                    )
+                },
                 SettingsRow("about") {
                     ArrowPreference(title = stringResource(Res.string.about), summary = stringResource(Res.string.about_summary), onClick = onNavigateAbout)
                 },
@@ -399,7 +429,8 @@ fun SettingsTab(
                 val query = searchQuery.trim()
                 val entries = searchEntries.filter { entry ->
                     entry.title.contains(query, ignoreCase = true) ||
-                        entry.summary?.contains(query, ignoreCase = true) == true
+                        entry.summary?.contains(query, ignoreCase = true) == true ||
+                        (entry === languageSetting && languageSetting.items.any { it.contains(query, ignoreCase = true) })
                 }
                 if (entries.isEmpty()) {
                     item(key = "settings-search-empty") {
@@ -475,6 +506,22 @@ fun SettingsTab(
 }
 
 private data class SettingsRow(val key: String, val content: @Composable () -> Unit)
+
+private val AppLanguage.labelRes: StringResource
+    get() = when (this) {
+        AppLanguage.SYSTEM -> Res.string.app_language_system
+        AppLanguage.SIMPLIFIED_CHINESE -> Res.string.app_language_zh_cn
+        AppLanguage.TRADITIONAL_CHINESE_TAIWAN -> Res.string.app_language_zh_tw
+        AppLanguage.TRADITIONAL_CHINESE_HONG_KONG -> Res.string.app_language_zh_hk
+        AppLanguage.ENGLISH -> Res.string.app_language_en
+    }
+
+@Composable
+private fun fdroidMirrorLabel(mirror: FdroidMirror): String = stringResource(when (mirror) {
+    FdroidMirror.OFFICIAL -> Res.string.fdroid_mirror_official
+    FdroidMirror.TUNA -> Res.string.fdroid_mirror_tuna
+    FdroidMirror.NJU -> Res.string.fdroid_mirror_nju
+})
 
 private sealed interface SettingsSearchEntry {
     val title: String
@@ -555,6 +602,13 @@ private fun settingsSearchEntries(
     onOpenGithubLogin: () -> Unit,
     onOpenGithubMirror: () -> Unit,
 ): List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry.Dropdown(
+        stringResource(Res.string.fdroid_mirror),
+        stringResource(Res.string.fdroid_mirror_summary),
+        FdroidMirror.entries.map { fdroidMirrorLabel(it) },
+        features.fdroidMirror.ordinal,
+        { updatesViewModel.setFdroidMirror(FdroidMirror.entries[it]) },
+    ),
     SettingsSearchEntry.Link(stringResource(Res.string.search_diagnostics_view), stringResource(Res.string.search_diagnostics_view_summary), onOpenDiagnostics),
     SettingsSearchEntry.Switch(stringResource(Res.string.search_diagnostics), stringResource(Res.string.search_diagnostics_summary), searchDiagnostics, updatesViewModel::setSearchDiagnostics),
     SettingsSearchEntry.Link(stringResource(Res.string.github_release_mirror), stringResource(Res.string.github_release_mirror_summary), onOpenGithubMirror),

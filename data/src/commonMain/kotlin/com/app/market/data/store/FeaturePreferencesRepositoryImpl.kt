@@ -7,6 +7,7 @@ import com.app.market.data.local.preferences.UpdatePreferenceKeys
 import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.domain.model.update.UpdateSources
 import com.app.market.domain.repository.*
 import kotlinx.coroutines.CancellationException
@@ -18,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal val IncludePrereleaseUpdatesKey = BooleanPreferenceKey("features", "include_prerelease_updates")
 internal val GithubReleaseMirrorKey = StringPreferenceKey("features", "github_release_mirror")
+internal val FdroidMirrorKey = StringPreferenceKey("features", "fdroid_mirror")
 
 internal class FeaturePreferencesRepositoryImpl(
     private val preferences: PreferencesDataSource,
@@ -92,6 +94,8 @@ internal class FeaturePreferencesRepositoryImpl(
                     settings.copy(
                         aggregateSourceTimeoutSeconds = rawTimeout?.toIntOrNull()?.coerceIn(15, 300) ?: 90,
                     )
+                }.combine(preferences.observe(FdroidMirrorKey)) { settings, raw ->
+                    settings.copy(fdroidMirror = FdroidMirror.fromToken(raw))
                 }
                     .collect { mutableSettings.value = it; mutableInitialized.value = true }
             } catch (e: CancellationException) {
@@ -109,6 +113,8 @@ internal class FeaturePreferencesRepositoryImpl(
         require(isValidGithubReleaseMirror(trimmed))
         preferences.put(GithubReleaseMirror, trimmed)
     }
+
+    override suspend fun setFdroidMirror(mirror: FdroidMirror) = preferences.put(FdroidMirrorKey, mirror.token)
 
     override suspend fun setAggregateUpdates(value: Boolean) = preferences.put(Aggregate, value)
     override suspend fun setAggregateSourceTimeoutSeconds(value: Int) =

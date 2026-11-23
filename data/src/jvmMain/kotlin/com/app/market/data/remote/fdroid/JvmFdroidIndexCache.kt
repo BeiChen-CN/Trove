@@ -47,8 +47,10 @@ internal data class FdroidEntryJson(
 internal class JvmFdroidIndexCache(
     private val rootDir: File,
     private val client: HttpClient,
-    private val config: FdroidApiConfig = FdroidApiConfig(),
+    config: FdroidApiConfig = FdroidApiConfig(),
+    archive: Boolean = false,
 ) : FdroidIndexCache {
+    private val indexBase = (if (archive) config.archiveBase else config.repoBase).trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val mutex = Mutex()
@@ -145,7 +147,7 @@ internal class JvmFdroidIndexCache(
     }
 
     private suspend fun downloadIndexTo(target: File) {
-        val url = "${config.repoBase.trimEnd('/')}/index-v2.json"
+        val url = "$indexBase/index-v2.json"
         client.prepareGet(url) {
             header(HttpHeaders.UserAgent, FdroidApiUserAgent)
             // 显式声明 gzip：OkHttp 引擎在调用方自带 Accept-Encoding 时不做透明解压，
@@ -239,7 +241,7 @@ internal class JvmFdroidIndexCache(
     }
 
     private suspend fun fetchEntry(): FdroidEntryJson {
-        val url = "${config.repoBase.trimEnd('/')}/entry.json"
+        val url = "$indexBase/entry.json"
         val text = try {
             client.get(url) {
                 header(HttpHeaders.UserAgent, FdroidApiUserAgent)

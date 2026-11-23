@@ -50,6 +50,17 @@ class MarketLinkParserTest {
     }
 
     @Test
+    fun apkPureListingsRetainTheCanonicalDetailPath() {
+        val url = "https://apkpure.com/vlc-for-android-app/org.videolan.vlc"
+        assertEquals(
+            MarketLink("org.videolan.vlc", AppSource.APKPURE, listingUrl = url),
+            MarketLinkParser.parse("$url?ref=share#details"),
+        )
+        assertNull(MarketLinkParser.parse("$url/download"))
+        assertNull(MarketLinkParser.parse("https://apkpure.com.example.org/vlc/org.videolan.vlc"))
+    }
+
+    @Test
     fun tapTapLinksResolveByStoreId() {
         assertLink("https://www.taptap.cn/app/168332", "", AppSource.TAPTAP, 168332L)
         assertLink("https://www.taptap.cn/app/168332?os=android", "", AppSource.TAPTAP, 168332L)

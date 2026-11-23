@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_translate">使用 Google 翻譯</string>
+    <string name="content_translating">正在翻譯…</string>
+    <string name="content_show_original">顯示原文</string>
+    <string name="content_show_translation">顯示譯文</string>
+    <string name="content_translation_failed">翻譯失敗，請重試。</string>
+</resources>

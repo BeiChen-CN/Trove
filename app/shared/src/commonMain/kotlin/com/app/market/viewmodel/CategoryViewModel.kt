@@ -9,6 +9,7 @@ import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.AppSubCategory
 import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.GameSubCategory
+import com.app.market.domain.model.market.GithubRankingEntry
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.isDownloadBlocked
 import com.app.market.domain.model.market.isReservation
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 @Immutable
 data class CategoryUiState(
     val items: List<SearchResultItem> = emptyList(),
+    val ranking: List<GithubRankingEntry> = emptyList(),
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val hasMore: Boolean = true,
@@ -45,7 +47,9 @@ data class CategoryUiState(
     val selectedOptionId: String? = null,
     val optionsLoaded: Boolean = false,
     val failed: Boolean = false,
-)
+) {
+    val isEmpty: Boolean get() = items.isEmpty() && ranking.isEmpty()
+}
 
 @Immutable
 data class CategorySelection(
@@ -140,7 +144,7 @@ class CategoryViewModel(
     fun ensureLoaded(category: AppCategory) {
         requested.add(category)
         val state = _states.value[category]
-        if (state?.source == null || state.items.isNotEmpty() || state.loading || state.failed || state.optionsLoaded) return
+        if (state?.source == null || !state.isEmpty || state.loading || state.failed || state.optionsLoaded) return
         load(category, replace = true)
     }
 
@@ -148,18 +152,18 @@ class CategoryViewModel(
 
     fun retry(category: AppCategory) {
         val state = _states.value[category] ?: return
-        load(category, replace = state.items.isEmpty())
+        load(category, replace = state.isEmpty || pages[category] == 0)
     }
 
     fun loadMore(category: AppCategory) {
         val state = _states.value[category] ?: return
-        if (state.loading || state.loadingMore || state.failed || !state.hasMore || state.items.isEmpty()) return
+        if (state.loading || state.loadingMore || state.failed || !state.hasMore || state.isEmpty) return
         load(category, replace = false)
     }
 
     private fun reload(category: AppCategory) {
         pages[category] = 0
-        update(category) { it.copy(items = emptyList(), hasMore = true, errorMessage = "", failed = false) }
+        update(category) { it.copy(items = emptyList(), ranking = emptyList(), hasMore = true, errorMessage = "", failed = false) }
         load(category, replace = true)
     }
 
@@ -177,6 +181,23 @@ class CategoryViewModel(
         generations[category] = generation
         update(category) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "", failed = false) }
         jobs[category] = viewModelScope.launch {
+            if (source == AppSource.GITHUB) {
+                val result = runCatchingCancellable { sources.githubRanking(category, page) }
+                coroutineContext.ensureActive()
+                if (generations[category] != generation) return@launch
+                val fetched = result.getOrNull()
+                if (fetched == null) {
+                    update(category) { it.copy(loading = false, loadingMore = false, failed = true,
+                        errorMessage = result.exceptionOrNull()?.message.orEmpty()) }
+                    return@launch
+                }
+                val existing = if (replace) emptyList() else _states.value[category]?.ranking.orEmpty()
+                val combined = (existing + fetched.items).distinctBy { it.repository.lowercase() }
+                pages[category] = page + 1
+                update(category) { it.copy(ranking = combined, loading = false, loadingMore = false,
+                    hasMore = fetched.hasMore, optionsLoaded = true) }
+                return@launch
+            }
             val result = runCatchingCancellable {
                 var optionId = state.selectedOptionId
                 if (source != AppSource.XIAOMI && !state.optionsLoaded) {

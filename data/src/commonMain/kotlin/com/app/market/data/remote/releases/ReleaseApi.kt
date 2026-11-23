@@ -6,18 +6,25 @@ import com.app.market.data.remote.fdroid.fdjObject
 import com.app.market.data.remote.fdroid.fdjString
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.GithubReadme
+import com.app.market.domain.model.market.GithubRelease
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.Url
+import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlin.io.encoding.Base64
 
 @Serializable
 internal data class ReleaseRepositoryRef(val source: AppSource, val path: String) {
@@ -28,7 +35,14 @@ internal data class ReleaseAsset(val name: String, val url: String, val size: Lo
 internal data class RepositoryRelease(
     val ref: ReleaseRepositoryRef, val description: String, val notes: String,
     val icon: String, val assets: List<ReleaseAsset>,
+    val anonymousGithub: Boolean,
 )
+
+internal data class GithubReleaseEntry(val release: GithubRelease, val assets: List<ReleaseAsset>)
+
+internal data class GithubReleaseEntries(val entries: List<GithubReleaseEntry>, val nextPage: Int?)
+
+internal data class GithubPageResponse<out T>(val content: T, val anonymous: Boolean)
 
 internal class ReleaseApi(
     private val client: HttpClient,
@@ -87,16 +101,74 @@ internal class ReleaseApi(
         return refs to hasMore
     }
 
+    suspend fun githubReadme(ref: ReleaseRepositoryRef): GithubPageResponse<GithubReadme>? {
+        val token = tokens.token.trim()
+        val endpoint = "$GITHUB_API/repos/${ref.path}/readme"
+        val response = getResponse(endpoint, GITHUB_JSON, token) ?: return null
+        val entry = json.parseToJsonElement(response.bodyAsText())
+        val htmlUrl = githubWebUrl(entry.fdjString("html_url")) ?: ref.link
+        val anonymous = token.isEmpty() && response.isAnonymousGithubRequest()
+        return when (entry.fdjString("encoding")) {
+            "base64" -> {
+                val markdown = try {
+                    Base64.decode(entry.fdjString("content").filterNot(Char::isWhitespace)).decodeToString()
+                } catch (error: IllegalArgumentException) {
+                    throw MarketException("GitHub README 内容格式无效", error)
+                }
+                GithubPageResponse(GithubReadme(markdown, htmlUrl), anonymous)
+            }
+            "none" -> {
+                val raw = getResponse(endpoint, GITHUB_RAW, token) ?: return null
+                GithubPageResponse(GithubReadme(raw.bodyAsText(), htmlUrl), anonymous && raw.isAnonymousGithubRequest())
+            }
+            else -> throw MarketException("GitHub README 内容格式无效")
+        }
+    }
+
+    suspend fun githubReleases(ref: ReleaseRepositoryRef, page: Int): GithubPageResponse<GithubReleaseEntries> {
+        require(page in 0 until Int.MAX_VALUE - 1)
+        val token = tokens.token.trim()
+        val response = getResponse("$GITHUB_API/repos/${ref.path}/releases", GITHUB_JSON, token) {
+            parameter("per_page", GITHUB_HISTORY_PAGE_SIZE)
+            parameter("page", page + 1)
+        } ?: throw MarketException("GitHub 仓库已失效，请重新搜索")
+        val entries = json.parseToJsonElement(response.bodyAsText()) as? JsonArray
+            ?: throw MarketException("GitHub 发布列表格式无效")
+        val nextPage = (page + 1).takeIf {
+            response.headers.getAll(HttpHeaders.Link).orEmpty().any(GITHUB_NEXT_LINK::containsMatchIn)
+        }
+        return GithubPageResponse(
+            GithubReleaseEntries(entries.mapNotNull { githubReleaseEntry(ref, it) }, nextPage),
+            token.isEmpty() && response.isAnonymousGithubRequest(),
+        )
+    }
+
+    private fun HttpResponse.isAnonymousGithubRequest(): Boolean =
+        request.url.host.equals("api.github.com", ignoreCase = true) &&
+            request.headers[HttpHeaders.Authorization] == null && request.headers[HttpHeaders.Cookie] == null
+
+    suspend fun githubRelease(ref: ReleaseRepositoryRef, id: Long): GithubReleaseEntry? {
+        require(id > 0)
+        val response = getResponse("$GITHUB_API/repos/${ref.path}/releases/$id", GITHUB_JSON) ?: return null
+        return githubReleaseEntry(ref, json.parseToJsonElement(response.bodyAsText()))
+    }
+
     suspend fun latest(ref: ReleaseRepositoryRef, includePrereleases: Boolean = false): RepositoryRelease? {
         val project = if (ref.source == AppSource.GITHUB) "https://api.github.com/repos/${ref.path}"
             else "https://gitlab.com/api/v4/projects/${ref.path.encodeURLParameter()}"
-        val metadata = get(project) ?: return null
+        val token = if (ref.source == AppSource.GITHUB) tokens.token.trim() else ""
+        val projectResponse = getResponse(project, token = token) ?: return null
+        val metadata = json.parseToJsonElement(projectResponse.bodyAsText())
+        var anonymousGithub = ref.source == AppSource.GITHUB && token.isEmpty() &&
+            projectResponse.isAnonymousGithubRequest() && metadata.fdjString("private") != "true"
         var page = 1
         var release: JsonElement? = null
         while (release == null) {
-            val releases = get("$project/releases") {
+            val response = getResponse("$project/releases", token = token) {
                 parameter("per_page", RELEASE_PAGE_SIZE); parameter("page", page)
-            } as? JsonArray ?: return null
+            } ?: return null
+            anonymousGithub = anonymousGithub && response.isAnonymousGithubRequest()
+            val releases = json.parseToJsonElement(response.bodyAsText()) as? JsonArray ?: return null
             release = releases.firstOrNull {
                 if (ref.source == AppSource.GITHUB) {
                     it.fdjString("draft") != "true" &&
@@ -114,15 +186,23 @@ internal class ReleaseApi(
             notes = release.fdjString(if (ref.source == AppSource.GITHUB) "body" else "description"),
             icon = if (ref.source == AppSource.GITHUB) metadata.fdjObject("owner").fdjString("avatar_url") else metadata.fdjString("avatar_url"),
             assets = if (ref.source == AppSource.GITHUB) githubAssets(release) else gitlabAssets(release),
+            anonymousGithub = anonymousGithub,
         )
     }
 
-    private suspend fun get(url: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): JsonElement? {
-        // 只有 GitHub 的 api.github.com 接受令牌；GitLab 匿名即可，避免把 GitHub 凭据发给第三方。
-        val token = if (url.startsWith(GITHUB_API)) tokens.token else ""
+    private suspend fun get(url: String, configure: HttpRequestBuilder.() -> Unit = {}): JsonElement? =
+        getResponse(url, configure = configure)?.let { json.parseToJsonElement(it.bodyAsText()) }
+
+    private suspend fun getResponse(
+        url: String,
+        accept: String = "application/json",
+        // GitHub README 的两次请求显式传入同一份快照。
+        token: String = if (url.startsWith("$GITHUB_API/")) tokens.token else "",
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse? {
         val response = client.get(url) {
             header(HttpHeaders.UserAgent, "Trove")
-            header(HttpHeaders.Accept, "application/json")
+            header(HttpHeaders.Accept, accept)
             if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${token.trim()}")
             configure()
         }
@@ -138,11 +218,49 @@ internal class ReleaseApi(
             throw MarketException("来源 API 请求次数已达上限，$hint")
         }
         if (response.status.value !in 200..299) throw MarketException("来源请求失败：HTTP ${response.status.value}")
-        return json.parseToJsonElement(response.bodyAsText())
+        return response
+    }
+
+    private fun githubReleaseEntry(ref: ReleaseRepositoryRef, entry: JsonElement): GithubReleaseEntry? {
+        val id = entry.fdjLong("id")
+        val tag = entry.fdjString("tag_name")
+        if (id <= 0 || tag.isBlank() || entry.fdjString("draft") == "true") return null
+        val assets = githubAssets(entry).filter { asset ->
+            val url = githubWebUrl(asset.url)?.let(::Url) ?: return@filter false
+            val path = runCatching { url.encodedPath.decodeURLPart() }.getOrNull() ?: return@filter false
+            val repositoryPath = "/${ref.path}"
+            path.take(repositoryPath.length).equals(repositoryPath, ignoreCase = true) &&
+                path.drop(repositoryPath.length) == "/releases/download/$tag/${asset.name}" &&
+                asset.name.none { it == '/' || it == '\\' }
+        }
+        val release = GithubRelease(
+            id = id,
+            tagName = tag,
+            name = entry.fdjString("name").ifBlank { tag },
+            notes = entry.fdjString("body"),
+            publishedAt = entry.fdjString("published_at"),
+            htmlUrl = githubWebUrl(entry.fdjString("html_url")) ?: "${ref.link}/releases",
+            prerelease = entry.fdjString("prerelease") == "true",
+            hasApk = assets.isNotEmpty(),
+        )
+        return GithubReleaseEntry(release, assets)
+    }
+
+    private fun githubWebUrl(value: String): String? {
+        val url = runCatching { Url(value) }.getOrNull() ?: return null
+        return value.takeIf {
+            value.startsWith("https://", ignoreCase = true) && url.protocol.name == "https" &&
+                url.host.equals("github.com", ignoreCase = true) && url.port == 443 &&
+                url.user.isNullOrEmpty() && url.password.isNullOrEmpty()
+        }
     }
 
     private companion object {
         const val PAGE_SIZE = 8
+        const val GITHUB_HISTORY_PAGE_SIZE = 20
+        const val GITHUB_JSON = "application/vnd.github+json"
+        const val GITHUB_RAW = "application/vnd.github.raw+json"
+        val GITHUB_NEXT_LINK = Regex("<[^>]+>\\s*;\\s*rel=\"next\"")
         const val RELEASE_PAGE_SIZE = 100
         val GITLAB_PRERELEASE_TAG = Regex("(?i)(alpha|beta|rc|nightly|snapshot)([._-]?\\d*)?(?:\\+[0-9a-z.-]+)?$")
         const val GITHUB_API = "https://api.github.com"

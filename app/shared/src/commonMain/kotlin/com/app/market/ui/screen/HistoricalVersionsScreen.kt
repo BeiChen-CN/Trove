@@ -39,6 +39,7 @@ import com.app.market.resources.download
 import com.app.market.resources.download_finished
 import com.app.market.resources.download_paused
 import com.app.market.resources.downloading_short
+import com.app.market.resources.google_play_history_availability
 import com.app.market.resources.historical_version_source
 import com.app.market.resources.historical_versions_title
 import com.app.market.resources.installing_short
@@ -156,6 +157,17 @@ fun HistoricalVersionsScreen(
                             onClick = { viewModel.retry(source, appId, packageName) },
                         )
                     }
+                }
+            }
+
+            if (source == AppSource.GOOGLE && state.items.isNotEmpty()) {
+                item(key = "google-play-history-availability") {
+                    Text(
+                        text = stringResource(Res.string.google_play_history_availability),
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
                 }
             }
 

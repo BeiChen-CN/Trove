@@ -19,7 +19,7 @@ internal class GooglePlayWebApi(private val client: HttpClient) {
     suspend fun search(keyword: String, page: Int): SearchPage {
         if (keyword.isBlank() || page != 0) return SearchPage(emptyList(), false)
         val response = client.get("https://play.google.com/store/search") {
-            header(HttpHeaders.UserAgent, USER_AGENT)
+            header(HttpHeaders.UserAgent, GOOGLE_PLAY_USER_AGENT)
             parameter("q", keyword.trim())
             parameter("c", "apps")
             parameter("hl", "en")
@@ -30,9 +30,9 @@ internal class GooglePlayWebApi(private val client: HttpClient) {
     }
 
     suspend fun detail(packageName: String): AppDetail {
-        if (!PACKAGE.matches(packageName)) throw MarketException("Invalid Google Play package name")
+        if (!GOOGLE_PLAY_PACKAGE.matches(packageName)) throw MarketException("Invalid Google Play package name")
         val response = client.get("https://play.google.com/store/apps/details") {
-            header(HttpHeaders.UserAgent, USER_AGENT)
+            header(HttpHeaders.UserAgent, GOOGLE_PLAY_USER_AGENT)
             parameter("id", packageName)
             parameter("hl", "en")
             parameter("gl", "US")
@@ -42,8 +42,8 @@ internal class GooglePlayWebApi(private val client: HttpClient) {
     }
 }
 
-private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"
-private val PACKAGE = Regex("""[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+""")
+internal const val GOOGLE_PLAY_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"
+internal val GOOGLE_PLAY_PACKAGE = Regex("""[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+""")
 private val ANCHOR = Regex("""<a\b([^>]*)>([\s\S]*?)</a\s*>""", RegexOption.IGNORE_CASE)
 private val TITLE = Regex("""<span\b[^>]*class=["'][^"']*\bDdYX5\b[^"']*["'][^>]*>([^<]*)</span\s*>""", RegexOption.IGNORE_CASE)
 private val META = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
@@ -55,10 +55,16 @@ private fun attributes(tag: String): Map<String, String> = ATTRIBUTE.findAll(tag
 private fun decode(s: String): String = s.replace("&quot;", "\"").replace("&#39;", "'")
     .replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
-private fun app(packageName: String, title: String, icon: String = ""): MarketAppInfo = MarketAppInfo(
+internal fun googlePlayListing(
+    packageName: String,
+    title: String,
+    icon: String = "",
+    publisher: String = "",
+    rating: Double = 0.0,
+): MarketAppInfo = MarketAppInfo(
     appId = fdroidStableId("google:$packageName"), packageName = packageName, displayName = title,
-    publisherName = "", versionName = "", versionCode = 0L, icon = icon, apkSize = 0L,
-    ratingScore = 0.0, source = AppSource.GOOGLE,
+    publisherName = publisher, versionName = "", versionCode = 0L, icon = icon, apkSize = 0L,
+    ratingScore = rating, source = AppSource.GOOGLE,
     openLink = "https://play.google.com/store/apps/details?id=$packageName",
 )
 
@@ -71,8 +77,8 @@ internal fun parseGoogleSearch(html: String): SearchPage {
         val title = attr["aria-label"]?.trim().orEmpty().ifBlank {
             TITLE.find(match.groupValues[2])?.groupValues?.get(1)?.let(::decode)?.trim().orEmpty()
         }
-        if (!PACKAGE.matches(packageName) || title.isBlank()) return@mapNotNull null
-        app(packageName, title)
+        if (!GOOGLE_PLAY_PACKAGE.matches(packageName) || title.isBlank()) return@mapNotNull null
+        googlePlayListing(packageName, title)
     }.distinctBy { it.packageName }.toList()
     // 页面结构变化、验证码和空结果无法可靠区分时显示错误，避免误报无结果。
     if (apps.isEmpty()) throw MarketException("Google Play search response has no recognised results")
@@ -92,5 +98,5 @@ internal fun parseGoogleDetail(html: String, packageName: String): AppDetail {
     if (title.isBlank()) throw MarketException("Google Play detail response is not recognised")
     val description = meta["og:description"].orEmpty()
     val icon = meta["og:image"].orEmpty().takeIf { it.startsWith("https://play-lh.googleusercontent.com/") }.orEmpty()
-    return AppDetail(app(packageName, title, icon), description, description, "", "", "", 0L, "", privacyUrl = "", screenshots = emptyList(), comments = emptyList(), sameDeveloperApps = emptyList())
+    return AppDetail(googlePlayListing(packageName, title, icon), description, description, "", "", "", 0L, "", privacyUrl = "", screenshots = emptyList(), comments = emptyList(), sameDeveloperApps = emptyList())
 }

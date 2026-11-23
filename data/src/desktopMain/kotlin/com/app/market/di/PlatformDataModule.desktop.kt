@@ -3,6 +3,8 @@ package com.app.market.di
 import com.app.market.data.download.PlatformDownloadDataSource
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.PreferencesDataSourceImpl
+import com.app.market.data.local.cache.JvmPageContentStore
+import com.app.market.data.local.cache.PageContentStore
 import com.app.market.data.platform.DesktopThemePlatformPreferences
 import com.app.market.data.platform.ThemePlatformPreferences
 import com.app.market.data.platform.createHttpClient
@@ -31,6 +33,7 @@ import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import org.koin.core.qualifier.named
+import com.app.market.data.remote.fdroid.FdroidNjuMirrorApiConfig
 import com.app.market.data.remote.fdroid.IzzyApiConfig
 import com.app.market.data.remote.fdroid.TunaApiConfig
 import com.app.market.data.download.NetworkMetering
@@ -38,18 +41,26 @@ import com.app.market.data.remote.releases.JvmReleaseApkInspector
 import com.app.market.data.remote.releases.ReleaseApkInspector
 import java.io.File
 
+private fun fdroidCacheDir(name: String): File = File(System.getProperty("user.home"), ".app-market/cache/$name")
+
 internal actual val platformDataModule: Module = module {
     single { com.app.market.data.remote.google.desktopGooglePlaySnapshot() }
     single<NetworkMetering> { NetworkMetering { false } }
-    single<FdroidIndexCache>(named("tuna")) { JvmFdroidIndexCache(File(File(System.getProperty("user.home"), ".app-market"), "cache/fdroid-tuna"), get(), TunaApiConfig) }
+    single<FdroidIndexCache>(named("tuna")) { JvmFdroidIndexCache(fdroidCacheDir("fdroid-tuna"), get(), TunaApiConfig) }
+    single<FdroidIndexCache>(named("nju")) { JvmFdroidIndexCache(fdroidCacheDir("fdroid-nju"), get(), FdroidNjuMirrorApiConfig) }
+    single<FdroidIndexCache>(named("tuna-archive")) {
+        JvmFdroidIndexCache(fdroidCacheDir("fdroid-tuna-archive"), get(), TunaApiConfig, archive = true)
+    }
+    single<FdroidIndexCache>(named("nju-archive")) {
+        JvmFdroidIndexCache(fdroidCacheDir("fdroid-nju-archive"), get(), FdroidNjuMirrorApiConfig, archive = true)
+    }
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }
     single<FdroidIndexCache>(named("izzy")) { JvmFdroidIndexCache(File(File(System.getProperty("user.home"), ".app-market"), "cache/izzyondroid"), get(), IzzyApiConfig) }
     single { createHttpClient() }
     // 与桌面端偏好设置同一根目录（~/.app-market），缓存目录由系统/用户清理策略管理
-    single<FdroidIndexCache> {
-        JvmFdroidIndexCache(File(File(System.getProperty("user.home"), ".app-market"), "cache/fdroid"), get(), get())
-    }
+    single<FdroidIndexCache> { JvmFdroidIndexCache(fdroidCacheDir("fdroid"), get(), get()) }
     singleOf(::PreferencesDataSourceImpl) { bind<PreferencesDataSource>() }
+    single<PageContentStore> { JvmPageContentStore(File(System.getProperty("user.home"), ".app-market/cache/page-content")) }
     singleOf(::DesktopThemePlatformPreferences) { bind<ThemePlatformPreferences>() }
     singleOf(::DesktopDeviceDefaultsDataSource) { bind<DeviceDefaultsDataSource>() }
     singleOf(::DesktopXiaomiDeviceIdentityDataSource) { bind<XiaomiDeviceIdentityDataSource>() }

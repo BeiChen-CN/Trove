@@ -17,8 +17,11 @@ internal class XiaomiClient {
         private set
 
     fun updateUserAgent(profile: MarketProfile) {
-        userAgent = buildUserAgent(profile.androidVersion, profile.model, profile.buildId)
+        userAgent = userAgentFor(profile)
     }
+
+    fun userAgentFor(profile: MarketProfile): String =
+        buildUserAgent(profile.androidVersion, profile.model, profile.buildId)
 
     fun downloadHeaders(ref: String): Map<String, String> = mapOf(
         "User-Agent" to userAgent,
@@ -33,8 +36,8 @@ internal class XiaomiClient {
 }
 
 /** Xiaomi Market's /apm client sends its system UA and, only when logged in, its account cookie. */
-internal fun HttpRequestBuilder.xiaomiHeaders(client: XiaomiClient, cookie: String = "") {
-    header("User-Agent", client.userAgent)
+internal fun HttpRequestBuilder.xiaomiHeaders(cookie: String, userAgent: String) {
+    header("User-Agent", userAgent)
     if (cookie.isNotBlank()) header("Cookie", cookie)
 }
 

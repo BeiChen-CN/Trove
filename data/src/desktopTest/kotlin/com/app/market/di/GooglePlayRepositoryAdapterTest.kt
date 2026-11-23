@@ -6,6 +6,7 @@ import com.app.market.data.remote.google.GooglePlayRelease
 import com.app.market.data.remote.google.GooglePlayVersion
 import com.app.market.domain.model.installed.InstalledPackage
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.HistoricalVersion
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateStatus
@@ -210,6 +211,31 @@ class GooglePlayRepositoryAdapterTest {
         assertFailsWith<IllegalStateException> { repository.checkUpdates() }
         allFail = false
         assertEquals(listOf(app.packageName), repository.checkUpdates().map { it.packageName })
+    }
+
+    @Test fun historicalDownloadRequestsExactlyTheSelectedVersion() = runTest {
+        val row = HistoricalVersion(
+            app.appId, app.packageName, app.displayName, "", 8, "8.0", 8, 0, "", 0, 0, 0,
+        )
+        var returnedVersion = row.versionCode
+        val repository = GooglePlayRepositoryAdapter(
+            object : GooglePlayDelivery {
+                override suspend fun queryVersion(packageName: String) = error("unexpected version check")
+                override suspend fun resolve(packageName: String) = error("unexpected latest delivery")
+                override suspend fun resolveVersion(packageName: String, versionCode: Long): GooglePlayRelease {
+                    assertEquals(row.packageName, packageName)
+                    assertEquals(row.versionCode, versionCode)
+                    return release.copy(versionCode = returnedVersion)
+                }
+            },
+            InstalledPackagesRepository { emptyList() },
+        ) { error("unexpected detail") }
+        val meta = repository.historicalDownloadMeta(row)
+        assertEquals(8L, meta.versionCode)
+        assertEquals("8.0", meta.versionName)
+        assertEquals(listOf("", "split:config.en"), meta.parts.map { it.googleSplitId })
+        returnedVersion = release.versionCode
+        assertFailsWith<Exception> { repository.historicalDownloadMeta(row) }
     }
 
     @Test fun rejectsUnverifiableFilesAndStaleVersions() = runTest {

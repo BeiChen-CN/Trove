@@ -227,8 +227,13 @@ fun MainPage(
     MainScreenBackHandler(mainPagerState, navigator, homeIndexOf(homePage))
 
     val openDetail: (MarketAppInfo) -> Unit = { app ->
-        // 搜索页可能给出 vivo 条目，详情要打对应源的接口
-        navigator.push(Route.AppDetail(app.appId, app.packageName, app.displayName, source = app.source))
+        navigator.push(Route.AppDetail(
+            appId = app.appId,
+            packageName = app.packageName,
+            displayName = app.displayName,
+            externalQuery = app.openLink.takeIf { app.source == AppSource.APKPURE && it.isNotBlank() },
+            source = app.source,
+        ))
     }
 
     val pagerContent: @Composable (Modifier, Dp) -> Unit = { pagerModifier, bottomPadding ->
@@ -249,7 +254,9 @@ fun MainPage(
 
                 MainTab.Category -> {
                     val viewModel = koinViewModel<CategoryViewModel>()
-                    CategoryTab(viewModel, bottomPadding, openDetail)
+                    CategoryTab(viewModel, bottomPadding, openDetail) { entry ->
+                        navigator.push(Route.AppDetail(0L, "", entry.name, entry.repoUrl, AppSource.GITHUB))
+                    }
                 }
 
                 MainTab.Updates -> UpdatesTab(

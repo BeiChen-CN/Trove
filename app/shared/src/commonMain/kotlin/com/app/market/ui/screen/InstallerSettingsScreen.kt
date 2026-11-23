@@ -26,6 +26,8 @@ import com.app.market.resources.installer_delete_after_install
 import com.app.market.resources.installer_delete_after_install_summary
 import com.app.market.resources.installer_mode_default
 import com.app.market.resources.installer_mode_default_summary
+import com.app.market.resources.installer_mode_dhizuku
+import com.app.market.resources.installer_mode_dhizuku_summary
 import com.app.market.resources.installer_mode_root
 import com.app.market.resources.installer_mode_root_summary
 import com.app.market.resources.installer_mode_shizuku
@@ -100,6 +102,12 @@ fun InstallerSettingsScreen(
                         summary = stringResource(Res.string.installer_mode_shizuku_summary),
                         selected = state.mode == InstallerMode.SHIZUKU,
                         onClick = { viewModel.setMode(InstallerMode.SHIZUKU) },
+                    )
+                    InstallerModeRow(
+                        label = stringResource(Res.string.installer_mode_dhizuku),
+                        summary = stringResource(Res.string.installer_mode_dhizuku_summary),
+                        selected = state.mode == InstallerMode.DHIZUKU,
+                        onClick = { viewModel.setMode(InstallerMode.DHIZUKU) },
                     )
                     val selectedInstaller = state.installerCandidates.firstOrNull {
                         it.packageName == state.thirdPartyInstallerPackage

@@ -7,6 +7,7 @@ import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.AppSubCategory
 import com.app.market.domain.model.market.GameSubCategory
+import com.app.market.domain.model.market.GithubRankingPage
 import com.app.market.domain.model.market.CategoryOption
 import com.app.market.domain.model.market.HistoricalVersion
 import com.app.market.domain.model.market.HistoricalVersionPage
@@ -43,12 +44,22 @@ interface MarketSourceRepository {
     suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int = 0): SearchPage =
         SearchPage(emptyList(), hasMore = false)
 
+    suspend fun githubRanking(category: AppCategory, page: Int = 0): GithubRankingPage =
+        GithubRankingPage(emptyList(), hasMore = false)
+
     suspend fun appDetail(
         source: AppSource,
         appId: Long,
         packageName: String,
         externalQuery: String? = null,
     ): AppDetail
+
+    suspend fun cachedAppDetail(
+        source: AppSource,
+        appId: Long,
+        packageName: String,
+        externalQuery: String? = null,
+    ): AppDetail? = null
 
     suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments
 

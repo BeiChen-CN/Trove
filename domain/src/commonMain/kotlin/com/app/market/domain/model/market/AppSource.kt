@@ -282,6 +282,15 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
     GOOGLE("google", SourceCapabilities(
         supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
         reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = true,
+        supportsHistoricalVersions = true,
+    )),
+    APTOIDE("aptoide", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
+    )),
+    APKPURE("apkpure", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
     ));
 
     companion object {

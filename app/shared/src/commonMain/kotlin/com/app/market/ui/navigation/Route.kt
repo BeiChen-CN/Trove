@@ -27,6 +27,15 @@ sealed interface Route : NavKey {
     ) : Route
 
     @Serializable
+    data class GithubRepository(
+        val appId: Long,
+        val packageName: String,
+        val displayName: String,
+        val icon: String,
+        val openLink: String,
+    ) : Route
+
+    @Serializable
     data class TodayArticle(val rId: String) : Route
 
     @Serializable

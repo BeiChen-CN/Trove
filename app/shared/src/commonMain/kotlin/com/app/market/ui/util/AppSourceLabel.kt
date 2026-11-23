@@ -3,6 +3,8 @@ package com.app.market.ui.util
 import androidx.compose.runtime.Composable
 import com.app.market.domain.model.market.AppSource
 import com.app.market.resources.Res
+import com.app.market.resources.source_apkpure
+import com.app.market.resources.source_aptoide
 import com.app.market.resources.source_google
 import com.app.market.resources.source_fdroid
 import com.app.market.resources.source_fdroid_tuna
@@ -53,4 +55,6 @@ fun appSourceLabel(source: AppSource): String = when (source) {
     AppSource.SHOUDJI -> stringResource(Res.string.source_shoudji)
     AppSource.HAIS -> stringResource(Res.string.source_hais)
     AppSource.GOOGLE -> stringResource(Res.string.source_google)
+    AppSource.APTOIDE -> stringResource(Res.string.source_aptoide)
+    AppSource.APKPURE -> stringResource(Res.string.source_apkpure)
 }

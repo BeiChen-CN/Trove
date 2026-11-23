@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="content_translate">Translate with Google</string>
+    <string name="content_translating">Translating…</string>
+    <string name="content_show_original">Show original</string>
+    <string name="content_show_translation">Show translation</string>
+    <string name="content_translation_failed">Translation unavailable. Try again.</string>
+</resources>

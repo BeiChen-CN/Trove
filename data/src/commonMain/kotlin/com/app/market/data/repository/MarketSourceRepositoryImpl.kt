@@ -1,6 +1,11 @@
 package com.app.market.data.repository
 
+import com.app.market.data.local.cache.AppDetailCache
+import com.app.market.data.remote.apkpure.ApkPureApi
+import com.app.market.data.remote.aptoide.AptoideApi
+import com.app.market.data.remote.google.GooglePlayHistory
 import com.app.market.data.remote.google.GooglePlayWebApi
+import com.app.market.data.remote.releases.GithubRankingCatalog
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.market.AppComments
 import com.app.market.domain.model.market.AppCategory
@@ -17,6 +22,7 @@ import com.app.market.domain.model.today.TodayArticle
 import com.app.market.domain.model.today.TodayFeedPage
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
+import com.app.market.domain.model.update.ManualUpdateStatus
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.repository.GooglePlayAppVersion
 import com.app.market.domain.repository.GooglePlayRepository
@@ -71,6 +77,11 @@ internal class MarketSourceRepositoryImpl(
     private val hais: HaisRepository,
     private val google: GooglePlayWebApi,
     private val googleDelivery: GooglePlayRepository,
+    private val googleHistory: GooglePlayHistory,
+    private val aptoide: AptoideApi,
+    private val apkPure: ApkPureApi,
+    private val detailCache: AppDetailCache,
+    private val githubCatalog: GithubRankingCatalog,
 ) : MarketSourceRepository {
     private val commentTargets = CommentTargetCache()
     override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage = when (source) {
@@ -96,6 +107,8 @@ internal class MarketSourceRepositoryImpl(
         AppSource.SHOUDJI -> shoudji.search(keyword, page)
         AppSource.HAIS -> hais.search(keyword, page)
         AppSource.GOOGLE -> google.search(keyword, page)
+        AppSource.APTOIDE -> aptoide.search(keyword, page)
+        AppSource.APKPURE -> apkPure.search(keyword, page)
     }
 
     override suspend fun categoryApps(
@@ -112,6 +125,7 @@ internal class MarketSourceRepositoryImpl(
 
     override suspend fun categoryOptions(source: AppSource, category: AppCategory): List<CategoryOption> = when {
         source == AppSource.OPPO -> oppo.categories(category)
+        source == AppSource.GOOGLE -> googleDelivery.categoryOptions(category)
         source == AppSource.TAPTAP && category == AppCategory.GAMES ->
             listOf(CategoryOption("hot", "hot"), CategoryOption("new", "new"), CategoryOption("sell", "sell"))
         else -> emptyList()
@@ -120,6 +134,7 @@ internal class MarketSourceRepositoryImpl(
     override suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int): SearchPage =
         when {
             source == AppSource.HUAWEI -> if (category == AppCategory.GAMES) huawei.gameRankings(page) else huawei.appRankings(page)
+            source == AppSource.GOOGLE -> googleDelivery.browseCategory(category, optionId, page)
             source == AppSource.OPPO -> if (optionId == null) SearchPage(emptyList(), hasMore = false)
                 else oppo.categoryApps(optionId, page)
             source == AppSource.TAPTAP && category == AppCategory.GAMES -> tapTap.ranking(
@@ -132,7 +147,27 @@ internal class MarketSourceRepositoryImpl(
             else -> throw MarketException("Category source is not supported")
         }
 
+    override suspend fun githubRanking(category: AppCategory, page: Int) =
+        githubCatalog.ranking(category, page)
+
+    override suspend fun cachedAppDetail(
+        source: AppSource,
+        appId: Long,
+        packageName: String,
+        externalQuery: String?,
+    ): AppDetail? = if (source == AppSource.GITHUB) releases.cachedGithubDetail(appId, packageName)
+        else detailCache.read(source, appId, packageName, externalQuery)
+
     override suspend fun appDetail(
+        source: AppSource,
+        appId: Long,
+        packageName: String,
+        externalQuery: String?,
+    ): AppDetail = detailCache.fetch(source, appId, packageName, externalQuery) {
+        fetchAppDetail(source, appId, packageName, externalQuery)
+    }
+
+    private suspend fun fetchAppDetail(
         source: AppSource,
         appId: Long,
         packageName: String,
@@ -164,12 +199,17 @@ internal class MarketSourceRepositoryImpl(
         AppSource.TENCENT -> tencent.appDetail(packageName)
         AppSource.IZZYONDROID -> izzy.appDetail(packageName)
         AppSource.FDROID_TUNA -> tuna.appDetail(packageName)
-        AppSource.GITHUB, AppSource.GITLAB -> releases.appDetail(source, appId, packageName)
+        AppSource.GITHUB -> if (packageName.isEmpty() && externalQuery != null) {
+            releases.githubRepositoryDetail(externalQuery)
+        } else releases.appDetail(source, appId, packageName)
+        AppSource.GITLAB -> releases.appDetail(source, appId, packageName)
         AppSource.LSPOSED -> lsposed.appDetail(packageName)
         AppSource.X360 -> x360.appDetail(appId, packageName)
         AppSource.SHOUDJI -> shoudji.appDetail(appId, packageName)
         AppSource.HAIS -> hais.appDetail(packageName)
         AppSource.GOOGLE -> googleDetailWithVersion(packageName, google.detail(packageName), googleDelivery::queryVersion)
+        AppSource.APTOIDE -> aptoide.detail(packageName)
+        AppSource.APKPURE -> apkPure.detail(packageName, externalQuery.orEmpty())
     }
 
     override suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments {
@@ -250,6 +290,8 @@ internal class MarketSourceRepositoryImpl(
         AppSource.SHOUDJI -> shoudji.downloadMeta(app)
         AppSource.HAIS -> hais.downloadMeta(app)
         AppSource.GOOGLE -> googleDelivery.downloadMeta(app)
+        AppSource.APTOIDE -> aptoide.downloadMeta(app)
+        AppSource.APKPURE -> apkPure.downloadMeta(app)
     }
 
     override suspend fun downloadUpdateMeta(source: AppSource, app: MarketAppInfo): DownloadMeta = when (source) {
@@ -279,6 +321,8 @@ internal class MarketSourceRepositoryImpl(
         // 三个新源都只作为搜索/下载渠道，更新元数据回退小米解析。
         AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> market.downloadUpdateMeta(app.onXiaomi())
         AppSource.GOOGLE -> googleDelivery.downloadMeta(app)
+        AppSource.APTOIDE -> aptoide.downloadMeta(app)
+        AppSource.APKPURE -> apkPure.downloadMeta(app)
     }
 
     override suspend fun loadReconciledCachedUpdates(): List<MarketAppInfo> =
@@ -306,7 +350,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.GITHUB, AppSource.GITLAB -> flow { emit(releases.checkUpdates(source)) }
         AppSource.LSPOSED -> flow { emit(lsposed.checkUpdates()) }
         // 无更新协议，能力位已保证不会被选为更新来源。
-        AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> flow { emit(emptyList()) }
+        AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE -> flow { emit(emptyList()) }
         AppSource.GOOGLE -> flow { emit(googleDelivery.checkUpdates()) }
     }
 
@@ -333,13 +377,14 @@ internal class MarketSourceRepositoryImpl(
             AppSource.LSPOSED -> lsposed.checkManualUpdate(request)
             AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> market.checkManualUpdate(request)
             AppSource.GOOGLE -> googleDelivery.checkManualUpdate(request)
+            AppSource.APTOIDE, AppSource.APKPURE -> ManualUpdateResult(ManualUpdateStatus.NOT_FOUND)
         }
 
     override suspend fun goldMiFeed(source: AppSource, page: Int, pageSize: Int): TodayFeedPage =
         when (source) {
             AppSource.OPPO -> oppo.beautyFeed(page, pageSize)
             // 无独立今日内容的来源回退小米商店今日。
-            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE ->
+            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
                 today.goldMiFeed(page, pageSize)
 
             AppSource.VIVO -> vivo.auroraFeed(page, pageSize)
@@ -349,7 +394,7 @@ internal class MarketSourceRepositoryImpl(
     override suspend fun todayArticle(source: AppSource, rId: String): TodayArticle =
         when (source) {
             AppSource.OPPO -> oppo.beautyArticle(rId)
-            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE ->
+            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
                 today.todayArticle(rId)
 
             AppSource.VIVO -> vivo.auroraArticle(rId)
@@ -377,6 +422,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.IZZYONDROID -> izzy.historicalVersions(packageName, offset)
         AppSource.FDROID_TUNA -> tuna.historicalVersions(packageName, offset)
         AppSource.HAIS -> hais.historicalVersions(packageName, offset)
+        AppSource.GOOGLE -> googleHistory.versions(packageName, offset)
         // 其余来源未声明 supportsHistoricalVersions，UI 不会进入；返回空页兜底
         else -> HistoricalVersionPage(items = emptyList(), nextOffset = null)
     }
@@ -389,6 +435,7 @@ internal class MarketSourceRepositoryImpl(
             AppSource.IZZYONDROID -> izzy.historicalDownloadMeta(version)
             AppSource.FDROID_TUNA -> tuna.historicalDownloadMeta(version)
             AppSource.HAIS -> hais.historicalDownloadMeta(version)
+            AppSource.GOOGLE -> googleDelivery.historicalDownloadMeta(version)
             else -> throw MarketException("该来源不支持历史版本下载")
         }
 

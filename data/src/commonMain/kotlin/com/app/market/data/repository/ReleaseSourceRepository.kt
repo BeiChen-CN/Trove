@@ -3,9 +3,19 @@ package com.app.market.data.repository
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.PreferenceChanges
 import com.app.market.data.local.StringPreferenceKey
+import com.app.market.data.local.cache.AppDetailSnapshot
+import com.app.market.data.local.cache.GithubReadmeSnapshot
+import com.app.market.data.local.cache.GithubReleasePageSnapshot
+import com.app.market.data.local.cache.NoPageContentStore
+import com.app.market.data.local.cache.PageContentStore
+import com.app.market.data.local.cache.bestEffortPageCache
+import com.app.market.data.local.cache.pageContentKey
+import com.app.market.data.local.cache.readPage
+import com.app.market.data.local.cache.writePage
 import com.app.market.data.remote.fdroid.fdroidStableId
 import com.app.market.data.remote.releases.ReleaseApi
 import com.app.market.data.remote.releases.ReleaseApkInspector
+import com.app.market.data.remote.releases.GithubReleaseEntry
 import com.app.market.data.remote.releases.ReleaseAsset
 import com.app.market.data.remote.releases.ReleaseRepositoryRef
 import com.app.market.data.remote.releases.parseReleaseRepository
@@ -16,12 +26,16 @@ import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.GithubReadme
+import com.app.market.domain.model.market.GithubRelease
+import com.app.market.domain.model.market.GithubReleasePage
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.SearchPage
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
 import com.app.market.domain.model.update.ManualUpdateStatus
 import com.app.market.domain.model.update.isPrereleaseVersion
+import com.app.market.domain.repository.GithubRepository
 import com.app.market.domain.repository.InstalledPackagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -37,8 +51,15 @@ internal class ReleaseSourceRepository(
     private val installed: InstalledPackagesRepository,
     private val cpuArchitecture: String = "arm64-v8a,armeabi-v7a",
     private val mirror: com.app.market.data.remote.releases.GithubReleaseMirror? = null,
-) {
-    private data class Resolved(val detail: AppDetail, val asset: ReleaseAsset, val fetchedAt: Long)
+    private val pageContentStore: PageContentStore = NoPageContentStore,
+) : GithubRepository {
+    private data class Resolved(
+        val detail: AppDetail,
+        val asset: ReleaseAsset,
+        val fetchedAt: Long,
+        val cacheKey: CacheKey,
+        val anonymousGithub: Boolean,
+    )
     private val mutex = Mutex()
     private val filterMutex = Mutex()
     private data class CacheKey(val ref: ReleaseRepositoryRef, val prereleases: Boolean, val packageName: String?, val filter: String)
@@ -82,14 +103,44 @@ internal class ReleaseSourceRepository(
         }
     }
 
+    suspend fun githubRepositoryDetail(repositoryUrl: String): AppDetail {
+        val ref = parseReleaseRepository(AppSource.GITHUB, repositoryUrl)
+            ?: throw MarketException("Invalid GitHub repository")
+        val app = resolve(ref)?.detail?.app ?: throw MarketException("请先确认该仓库有符合当前设置的 APK Release")
+        return appDetail(AppSource.GITHUB, app.appId, app.packageName)
+    }
+
+    suspend fun cachedGithubDetail(appId: Long, packageName: String): AppDetail? {
+        val key = bestEffortPageCache {
+            val ref = detailRef(AppSource.GITHUB, appId, packageName) ?: return@bestEffortPageCache null
+            val installedVersion = installed.installedPackage(packageName)?.versionName.orEmpty()
+            val includePrereleases = preferences.read(IncludePrereleaseUpdatesKey) || isPrereleaseVersion(installedVersion)
+            CacheKey(ref, includePrereleases, packageName, preferences.read(filterKey(ref, packageName)).orEmpty())
+        } ?: return null
+        val detail = pageContentStore.readPage<AppDetailSnapshot>(detailKey(key))?.restore() ?: return null
+        if (detail.app.source != AppSource.GITHUB || detail.app.packageName != packageName) return null
+        return detail.copy(app = detail.app.copy(openLink = key.ref.link))
+    }
+
     suspend fun appDetail(source: AppSource, appId: Long, packageName: String): AppDetail {
-        val ref = mutex.withLock { refsById[source to appId] } ?: storedRef(source, packageName)
+        val ref = detailRef(source, appId, packageName)
             ?: throw MarketException("请先搜索应用或仓库链接以建立来源关联")
         val installedVersion = installed.installedPackage(packageName)?.versionName.orEmpty()
-        val detail = resolve(ref, expectedPackage = packageName, installedVersion = installedVersion)?.detail ?: throw MarketException("该仓库没有对应应用的 APK")
+        val resolved = resolve(ref, expectedPackage = packageName, installedVersion = installedVersion)
+            ?: throw MarketException("该仓库没有对应应用的 APK")
         preferences.put(associationKey(source, packageName), ref.link)
-        return detail
+        if (resolved.anonymousGithub) {
+            pageContentStore.writePage(detailKey(resolved.cacheKey), AppDetailSnapshot(resolved.detail))
+        }
+        return resolved.detail
     }
+
+    private suspend fun detailRef(source: AppSource, appId: Long, packageName: String): ReleaseRepositoryRef? =
+        mutex.withLock { refsById[source to appId] } ?: storedRef(source, packageName)
+
+    private fun detailKey(key: CacheKey): String = pageContentKey(
+        "github-detail", key.ref.path.lowercase(), key.packageName, key.prereleases.toString(), key.filter, cpuArchitecture,
+    )
 
     suspend fun assetFilter(app: MarketAppInfo): String {
         val ref = parseReleaseRepository(app.source, app.openLink) ?: storedRef(app.source, app.packageName) ?: return ""
@@ -115,6 +166,100 @@ internal class ReleaseSourceRepository(
         preferences.put(associationKey(app.source, app.packageName), ref.link)
         mutex.withLock { cache.keys.removeAll { it.ref == ref } }
     }
+
+    override suspend fun cachedReadme(app: MarketAppInfo): GithubReadme? {
+        val ref = bestEffortPageCache { githubRef(app) } ?: return null
+        return pageContentStore.readPage<GithubReadmeSnapshot>(readmeKey(ref))?.restore()
+    }
+
+    override suspend fun readme(app: MarketAppInfo): GithubReadme? {
+        val ref = githubRef(app)
+        val response = api.githubReadme(ref) ?: return null
+        return response.content.also { readme ->
+            if (response.anonymous) pageContentStore.writePage(readmeKey(ref), GithubReadmeSnapshot(readme))
+        }
+    }
+
+    override suspend fun cachedReleases(app: MarketAppInfo, page: Int): GithubReleasePage? {
+        if (page !in 0 until Int.MAX_VALUE - 1) return null
+        val key = bestEffortPageCache {
+            val ref = githubRef(app)
+            val filter = preferences.read(filterKey(ref, app.packageName)).orEmpty()
+            releasesKey(ref, app.packageName, page, filter)
+        } ?: return null
+        return pageContentStore.readPage<GithubReleasePageSnapshot>(key)?.restore()
+    }
+
+    override suspend fun releases(app: MarketAppInfo, page: Int): GithubReleasePage {
+        val ref = githubRef(app)
+        val response = api.githubReleases(ref, page)
+        val filter = preferences.read(filterKey(ref, app.packageName)).orEmpty()
+        val result = response.content
+        return GithubReleasePage(
+            result.entries.map { it.release.copy(hasApk = historyCandidates(it, filter).isNotEmpty()) },
+            result.nextPage,
+        ).also { releasePage ->
+            if (response.anonymous) {
+                val key = releasesKey(ref, app.packageName, page, filter)
+                pageContentStore.writePage(key, GithubReleasePageSnapshot(releasePage))
+            }
+        }
+    }
+
+    private fun readmeKey(ref: ReleaseRepositoryRef): String =
+        pageContentKey("github-readme", ref.path.lowercase())
+
+    private fun releasesKey(ref: ReleaseRepositoryRef, packageName: String, page: Int, filter: String): String =
+        pageContentKey("github-releases", ref.path.lowercase(), packageName, page.toString(), filter, cpuArchitecture)
+
+    override suspend fun downloadMeta(app: MarketAppInfo, release: GithubRelease): DownloadMeta {
+        val ref = githubRef(app)
+        val entry = api.githubRelease(ref, release.id)
+            ?.takeIf { it.release.id == release.id && it.release.tagName == release.tagName }
+            ?: throw MarketException("所选 GitHub 发布已变化，请刷新发布列表")
+        val filter = preferences.read(filterKey(ref, app.packageName)).orEmpty()
+        val candidates = historyCandidates(entry, filter)
+        if (candidates.isEmpty() && filter.isNotEmpty()) throw ReleaseAssetFilterException()
+        var inspectionFailure: Exception? = null
+        var inspected = false
+        val supportedAbis = cpuArchitecture.split(',').map { normalizeNativeAbi(it.trim()) }.toSet()
+        for (asset in candidates) {
+            val url = mirror?.map(asset.url) ?: asset.url
+            val identity = try {
+                inspector.inspectWithAbis(url, asset.size)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (inspectionFailure == null) inspectionFailure = error
+                continue
+            }
+            inspected = true
+            val abis = identity.nativeAbis ?: continue
+            if (identity.packageName != app.packageName || identity.versionCode <= 0 || identity.isSplit ||
+                !matchesReleaseVersion(entry.release.tagName, identity.versionName) ||
+                (abis.isNotEmpty() && abis.none { normalizeNativeAbi(it) in supportedAbis })
+            ) continue
+            val size = identity.size.takeIf { it > 0 } ?: asset.size
+            return DownloadMeta(
+                appId = app.appId, packageName = app.packageName, displayName = app.displayName,
+                versionName = identity.versionName, versionCode = identity.versionCode, url = url, size = size,
+                parts = listOf(DownloadPart(asset.name, "base", url, size, asset.sha256)), icon = app.icon,
+                changeLog = entry.release.notes, source = AppSource.GITHUB, abis = abis.toList(),
+            )
+        }
+        if (!inspected && inspectionFailure != null) throw MarketException("所选 GitHub 发布的 APK 核验失败", inspectionFailure)
+        throw MarketException("所选 GitHub 发布没有通过包名、版本和架构核验的 APK")
+    }
+
+    private suspend fun githubRef(app: MarketAppInfo): ReleaseRepositoryRef {
+        require(app.source == AppSource.GITHUB)
+        return parseReleaseRepository(app.source, app.openLink) ?: storedRef(app.source, app.packageName)
+            ?: throw MarketException("应用仓库关联已失效，请重新搜索")
+    }
+
+    private fun historyCandidates(entry: GithubReleaseEntry, filter: String): List<ReleaseAsset> =
+        preferredReleaseAssets(entry.assets, cpuArchitecture)
+            .filter { filter.isEmpty() || it.name.contains(filter, ignoreCase = true) }
 
     suspend fun downloadMeta(source: AppSource, app: MarketAppInfo): DownloadMeta {
         val ref = parseReleaseRepository(source, app.openLink) ?: storedRef(source, app.packageName)
@@ -198,7 +343,7 @@ internal class ReleaseSourceRepository(
                 changeLog = release.notes, category = "", ageClassification = "", downloadCount = 0L,
                 registrationNum = "", privacyUrl = "", screenshots = emptyList(), comments = emptyList(), sameDeveloperApps = emptyList(),
             )
-            val resolved = Resolved(detail, asset, now)
+            val resolved = Resolved(detail, asset, now, cacheKey, release.anonymousGithub)
             mutex.withLock {
                 cache[cacheKey] = resolved
                 refsById[ref.source to app.appId] = ref
@@ -237,6 +382,23 @@ internal class ReleaseSourceRepository(
             } }.map { it.await() }
         }
     }
+}
+
+private fun matchesReleaseVersion(tag: String, versionName: String): Boolean {
+    fun normalize(value: String): String {
+        val trimmed = value.trim()
+        return if (trimmed.length > 1 && trimmed[0].equals('v', ignoreCase = true) && trimmed[1].isDigit())
+            trimmed.drop(1) else trimmed
+    }
+    val version = normalize(versionName)
+    return version.isNotEmpty() && version == normalize(tag)
+}
+
+private fun normalizeNativeAbi(value: String): String = when (value.lowercase()) {
+    "arm64", "aarch64" -> "arm64-v8a"
+    "armv7", "armv7l" -> "armeabi-v7a"
+    "amd64" -> "x86_64"
+    else -> value.lowercase()
 }
 
 internal fun preferredReleaseAssets(assets: List<ReleaseAsset>, cpuArchitecture: String = "arm64-v8a,armeabi-v7a"): List<ReleaseAsset> = assets

@@ -151,13 +151,15 @@ internal class AndroidDownloadDataSource(
                 }
 
                 val id = resumable?.id ?: UUID.randomUUID().toString()
+                val googleRestart = resumable?.takeIf {
+                    meta.source == AppSource.GOOGLE && it.request.marketSource == AppSource.GOOGLE
+                }
                 InstallTaskRecord(
                     id = id,
                     appId = meta.appId,
-                    request = if (meta.source == AppSource.GOOGLE && resumable?.request?.marketSource == AppSource.GOOGLE) {
-                        resumable.request
-                    } else meta.toInstallRequest(id, saveToDownloads, deltaUpdateEnabled, deleteAfterUpdate),
-                    installAfterDownload = installAfterDownload,
+                    request = googleRestart?.request
+                        ?: meta.toInstallRequest(id, saveToDownloads, deltaUpdateEnabled, deleteAfterUpdate),
+                    installAfterDownload = googleRestart?.installAfterDownload ?: installAfterDownload,
                     progress = resumable?.progress,
                 ).also {
                     tasks.put(it)
@@ -855,7 +857,7 @@ internal class AndroidDownloadDataSource(
         )
         val ResumablePhases = setOf(DownloadPhase.PAUSED, DownloadPhase.FAILED)
         val PendingResultPhases = setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)
-        val PrivilegedModes = setOf(InstallerMode.ROOT, InstallerMode.SHIZUKU)
+        val PrivilegedModes = setOf(InstallerMode.ROOT, InstallerMode.SHIZUKU, InstallerMode.DHIZUKU)
         const val PRIVILEGED_CONFIRM_TIMEOUT_MS = 30_000L
         const val STANDARD_CONFIRM_TIMEOUT_MS = 180_000L
         const val INSTALL_CONFIRM_INTERVAL_MS = 400L

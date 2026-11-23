@@ -17,6 +17,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 interface GooglePlayDelivery {
     suspend fun queryVersion(packageName: String): GooglePlayVersion
     suspend fun resolve(packageName: String): GooglePlayRelease
+    suspend fun resolveVersion(packageName: String, versionCode: Long): GooglePlayRelease =
+        resolve(packageName).takeIf { it.versionCode == versionCode } ?: throw GooglePlayDeliveryException()
 }
 
 data class GooglePlayVersion(val packageName: String, val versionCode: Long, val versionName: String = "")
@@ -78,14 +80,23 @@ internal class GooglePlayDeliveryClient(private val snapshot: GooglePlayDeviceSn
 
     override suspend fun resolve(packageName: String): GooglePlayRelease = guarded {
         val app = details(packageName)
-        require(app.offerType > 0)
-        val delivery = client.delivery.resolveDelivery(packageName, app.versionCode, app.offerType, patchFormats = emptyList())
-        require(delivery.versionCode == app.versionCode)
+        resolveRelease(app.packageName, app.versionCode, app.offerType)
+    }
+
+    override suspend fun resolveVersion(packageName: String, versionCode: Long): GooglePlayRelease = guarded {
+        val app = details(packageName)
+        resolveRelease(app.packageName, versionCode, app.offerType)
+    }
+
+    private suspend fun resolveRelease(packageName: String, versionCode: Long, offerType: Int): GooglePlayRelease {
+        require(versionCode > 0 && offerType > 0)
+        val delivery = client.delivery.resolveDelivery(packageName, versionCode, offerType, patchFormats = emptyList())
+        require(delivery.versionCode == versionCode)
         require(delivery.encryption == null)
         val files = delivery.files.map(::metadata)
         require(files.isNotEmpty() && files.count { it.splitId == "base" } == 1)
         require(files.map { it.splitId }.toSet().size == files.size)
-        GooglePlayRelease(packageName, app.versionCode, app.offerType, files, snapshot)
+        return GooglePlayRelease(packageName, versionCode, offerType, files, snapshot)
     }
 
     /** 重新获取短期凭据，恢复时仅使用已持久化的文件身份。 */

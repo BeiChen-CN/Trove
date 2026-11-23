@@ -1,5 +1,6 @@
 package com.app.market.di
 
+import com.app.market.data.remote.google.GooglePlayBrowsing
 import com.app.market.data.remote.google.GooglePlayDelivery
 import com.app.market.data.remote.google.GooglePlayRelease
 import com.app.market.data.remote.google.GooglePlayWebApi
@@ -8,6 +9,7 @@ import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.HistoricalVersion
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
@@ -25,8 +27,11 @@ import kotlinx.coroutines.ensureActive
 internal actual fun createGooglePlayRepository(
     web: GooglePlayWebApi,
     installedPackages: InstalledPackagesRepository,
+    http: io.ktor.client.HttpClient,
     snapshot: () -> com.app.market.domain.model.download.GooglePlayDeviceSnapshot,
-): GooglePlayRepository = GooglePlayRepositoryAdapter(lazyGooglePlayDelivery(snapshot), installedPackages) { web.detail(it).app }
+): GooglePlayRepository = GooglePlayRepositoryAdapter(lazyGooglePlayDelivery(snapshot), installedPackages, GooglePlayBrowsing(http)) {
+    web.detail(it).app
+}
 
 internal fun lazyGooglePlayDelivery(
     snapshot: () -> com.app.market.domain.model.download.GooglePlayDeviceSnapshot,
@@ -37,6 +42,8 @@ internal fun lazyGooglePlayDelivery(
 
     override suspend fun queryVersion(packageName: String) = delivery.queryVersion(packageName)
     override suspend fun resolve(packageName: String) = delivery.resolve(packageName)
+    override suspend fun resolveVersion(packageName: String, versionCode: Long) =
+        delivery.resolveVersion(packageName, versionCode)
 }
 
 internal const val UPDATE_CHECK_CONCURRENCY = 6
@@ -44,8 +51,17 @@ internal const val UPDATE_CHECK_CONCURRENCY = 6
 internal class GooglePlayRepositoryAdapter(
     private val delivery: GooglePlayDelivery,
     private val installedPackages: InstalledPackagesRepository,
+    private val browsing: GooglePlayBrowsing? = null,
     private val detail: suspend (String) -> MarketAppInfo,
 ) : GooglePlayRepository {
+    override suspend fun categoryOptions(category: com.app.market.domain.model.market.AppCategory) =
+        requireNotNull(browsing).options(category)
+
+    override suspend fun browseCategory(category: com.app.market.domain.model.market.AppCategory, optionId: String?, page: Int) =
+        requireNotNull(browsing).browse(category, optionId, page)
+
+    override fun close() { browsing?.close() }
+
     override suspend fun queryVersion(packageName: String): GooglePlayAppVersion {
         val version = delivery.queryVersion(packageName)
         if (version.packageName != packageName || version.versionCode <= 0) {
@@ -55,11 +71,29 @@ internal class GooglePlayRepositoryAdapter(
     }
 
     override suspend fun downloadMeta(app: MarketAppInfo): DownloadMeta {
-        val release = delivery.resolve(app.packageName)
-        requireRelease(release, app.packageName)
+        val release = if (app.versionCode > 0) delivery.resolveVersion(app.packageName, app.versionCode)
+            else delivery.resolve(app.packageName)
         if (app.versionCode > 0 && release.versionCode != app.versionCode) {
             throw MarketException("Google Play version changed; refresh the app before downloading")
         }
+        return downloadMeta(app, release)
+    }
+
+    override suspend fun historicalDownloadMeta(version: HistoricalVersion): DownloadMeta {
+        val release = delivery.resolveVersion(version.packageName, version.versionCode)
+        if (release.versionCode != version.versionCode) {
+            throw MarketException("Google Play no longer offers the requested version")
+        }
+        val app = MarketAppInfo(
+            appId = version.appId, packageName = version.packageName, displayName = version.displayName,
+            publisherName = "", versionName = version.versionName, versionCode = version.versionCode,
+            icon = version.icon, apkSize = version.size, ratingScore = 0.0, source = AppSource.GOOGLE,
+        )
+        return downloadMeta(app, release)
+    }
+
+    private fun downloadMeta(app: MarketAppInfo, release: GooglePlayRelease): DownloadMeta {
+        requireRelease(release, app.packageName)
         val parts = release.files.sortedBy { if (it.splitId == "base") 0 else 1 }.map { file ->
             if (file.splitId != "base" && !file.splitId.startsWith("split:")) {
                 throw MarketException("Google Play file type is not supported")

@@ -105,6 +105,7 @@ import com.app.market.domain.model.market.isReservation
 import com.app.market.platform.ImageSaveResult
 import com.app.market.platform.ShareResult
 import com.app.market.platform.UiPlatform
+import com.app.market.resources.github_repository
 import com.app.market.resources.release_filter_title
 import com.app.market.resources.release_filter_hint
 import com.app.market.resources.release_filter_label
@@ -119,14 +120,19 @@ import com.app.market.resources.comments_source_label
 import com.app.market.resources.comments_empty
 import com.app.market.resources.loading
 import com.app.market.resources.retry
+import com.app.market.resources.cached_page_refreshing
+import com.app.market.resources.cached_page_offline
 import com.app.market.domain.repository.CommentSources
 import com.app.market.domain.repository.effectiveCommentSource
 import com.app.market.ui.component.SourcePickerDialog
 import com.app.market.ui.component.AppTextButton
+import com.app.market.ui.component.ContentTranslation
+import com.app.market.resources.app_update_changelog
 import com.app.market.ui.util.appSourceLabel
 import com.app.market.resources.age_rating
 import com.app.market.resources.app_detail
 import com.app.market.resources.app_info
+import com.app.market.resources.app_installed_version
 import com.app.market.resources.app_size
 import com.app.market.resources.app_update_time
 import com.app.market.resources.app_version
@@ -147,6 +153,7 @@ import com.app.market.resources.no_other_app_store
 import com.app.market.resources.num_comments
 import com.app.market.resources.open
 import com.app.market.resources.open_in_other_app_store
+import com.app.market.resources.apkpure_open_website
 import com.app.market.resources.open_link_failed
 import com.app.market.resources.package_name
 import com.app.market.resources.preview
@@ -159,6 +166,7 @@ import com.app.market.resources.save_image
 import com.app.market.resources.share
 import com.app.market.resources.share_failed
 import com.app.market.resources.share_link_copied
+import com.app.market.resources.source_version_build
 import com.app.market.resources.tap_to_open
 import com.app.market.resources.update
 import com.app.market.resources.video_play
@@ -253,6 +261,7 @@ fun AppDetailScreen(
     source: AppSource = AppSource.XIAOMI,
     onOpenDetail: (MarketAppInfo) -> Unit,
     onOpenHistory: (MarketAppInfo) -> Unit,
+    onOpenGithubRepository: (MarketAppInfo) -> Unit,
     onBack: () -> Unit,
 ) {
     val uiPlatform = koinInject<UiPlatform>()
@@ -284,7 +293,7 @@ fun AppDetailScreen(
     val currentDownloadState = remember(currentPackageName) {
         derivedStateOf { currentPackageName?.let { downloadStates.value[it] } }
     }
-    val canRedownload = current != null && currentActionKind == AppActionKind.OPEN
+    val canRedownload = !state.showingCachedDetail && current != null && currentActionKind == AppActionKind.OPEN
     val canCancelDownload by remember(currentDownloadState) {
         derivedStateOf { currentDownloadState.value?.isComplete == false }
     }
@@ -305,8 +314,9 @@ fun AppDetailScreen(
     val shareApp: () -> Unit = {
         val app = current?.app
         if (app != null) {
-            val link = MarketLink(packageName = app.packageName, source = app.source)
-            when (uiPlatform.shareText("$collapsedTitle\n${link.toUnifiedUri()}")) {
+            val link = app.openLink.takeIf { app.source == AppSource.APKPURE && it.startsWith("https://apkpure.com/") }
+                ?: MarketLink(packageName = app.packageName, source = app.source).toUnifiedUri()
+            when (uiPlatform.shareText("$collapsedTitle\n$link")) {
                 ShareResult.Shared -> Unit
                 ShareResult.Copied -> uiPlatform.showToast(shareCopiedText)
                 ShareResult.Failed, ShareResult.Unsupported -> uiPlatform.showToast(shareFailedText)
@@ -380,6 +390,13 @@ fun AppDetailScreen(
                 title = collapsedTitle,
                 onBack = onBack,
                 persistentActions = {
+                    val githubApp = current?.app?.takeIf { it.source == AppSource.GITHUB }
+                    if (githubApp != null) {
+                        AppTextButton(
+                            text = stringResource(Res.string.github_repository),
+                            onClick = { onOpenGithubRepository(githubApp) },
+                        )
+                    }
                     if (source == AppSource.GITHUB || source == AppSource.GITLAB) {
                         AppTextButton(text = stringResource(Res.string.release_filter_title), onClick = { filterDialog = true })
                     }
@@ -407,7 +424,7 @@ fun AppDetailScreen(
                             actionText = actionText,
                             actionKind = actionKind,
                             downloadStateProvider = currentDownloadState,
-                            enabled = actionKind == AppActionKind.OPEN || !current.app.isDownloadBlocked(),
+                            enabled = actionKind == AppActionKind.OPEN || (!state.showingCachedDetail && !current.app.isDownloadBlocked()),
                             onAction = {
                                 when (actionKind) {
                                     AppActionKind.OPEN -> viewModel.openApp(current.app)
@@ -445,6 +462,7 @@ fun AppDetailScreen(
                         Box(Modifier.padding(bottom = 12.dp)) {
                             AppDetailHeading(
                                 detail = current,
+                                showingCachedDetail = state.showingCachedDetail,
                                 actionText = actionText,
                                 actionKind = actionKind,
                                 downloadStateProvider = currentDownloadState,
@@ -517,6 +535,8 @@ fun AppDetailScreen(
                         DetailPhase.Content -> current?.let { detail ->
                             AppDetailContent(
                                 current = detail,
+                                cachedRefresh = state.loading.takeIf { state.showingCachedDetail },
+                                onRetry = { viewModel.load(appId, packageName, externalQuery, source) },
                                 downloadStates = downloadStates,
                                 showComments = showComments,
                                 commentsLoading = state.commentsLoading,
@@ -610,6 +630,8 @@ private enum class DetailPhase { Loading, Error, Content }
 @Composable
 private fun AppDetailContent(
     current: AppDetail,
+    cachedRefresh: Boolean?,
+    onRetry: () -> Unit,
     downloadStates: State<Map<String, DownloadState>>,
     showComments: Boolean,
     commentsLoading: Boolean,
@@ -675,6 +697,34 @@ private fun AppDetailContent(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        if (cachedRefresh != null) {
+            item(key = "cached-status") {
+                Column(modifier = Modifier.padding(horizontal = 28.dp)) {
+                    Text(
+                        text = stringResource(if (cachedRefresh) Res.string.cached_page_refreshing else Res.string.cached_page_offline),
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    if (!cachedRefresh) AppTextButton(text = stringResource(Res.string.retry), onClick = onRetry)
+                }
+            }
+        }
+        val apkPureLink = current.app.openLink.takeIf {
+            current.app.source == AppSource.APKPURE && it.startsWith("https://apkpure.com/")
+        }
+        if (apkPureLink != null) {
+            item(key = "apkpure-website") {
+                val errorText = stringResource(Res.string.open_link_failed)
+                AppTextButton(
+                    text = stringResource(Res.string.apkpure_open_website),
+                    onClick = {
+                        runCatching { uriHandler.openUri(apkPureLink) }
+                            .onFailure { uiPlatform.showToast(errorText) }
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        }
         item(key = "stats") {
             AppDetailStatsRow(
                 rating = formatRating(current.app.ratingScore),
@@ -720,6 +770,14 @@ private fun AppDetailContent(
             }
         }
 
+        if (current.changeLog.isNotBlank()) {
+            item(key = "changelog") {
+                DetailSection(title = stringResource(Res.string.app_update_changelog)) {
+                    IntroductionSummary(current.changeLog)
+                }
+            }
+        }
+
         item(key = "appinfo") {
             DetailSection(
                 title = appInfoTitle,
@@ -734,6 +792,18 @@ private fun AppDetailContent(
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         InfoLine(packageNameLabel, current.app.packageName)
                         InfoLine(versionLabel, current.app.versionName)
+                        if (current.app.installedVersionCode > 0L) {
+                            val installedVersion = if (current.app.installedVersionName.isBlank()) {
+                                current.app.installedVersionCode.toString()
+                            } else {
+                                stringResource(
+                                    Res.string.source_version_build,
+                                    current.app.installedVersionName,
+                                    current.app.installedVersionCode,
+                                )
+                            }
+                            InfoLine(stringResource(Res.string.app_installed_version), installedVersion)
+                        }
                         if (current.updateTime > 0L) {
                             val date = localDateOf(current.updateTime)
                             InfoLine(
@@ -1396,59 +1466,58 @@ private fun DrawScope.drawPromotionBackground(painter: Painter) {
 }
 
 @Composable
-private fun IntroductionSummary(
-    text: String,
-) {
-    var expanded by remember(text) { mutableStateOf(false) }
+private fun IntroductionSummary(text: String) {
+    ContentTranslation(text, modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()) { displayedText ->
+        ExpandableDetailTextCard(displayedText)
+    }
+}
+
+@Composable
+private fun ExpandableDetailTextCard(text: String) {
+    var expanded by remember { mutableStateOf(false) }
     var hasVisualOverflow by remember(text) { mutableStateOf(false) }
     val showMore = !expanded && hasVisualOverflow
     val descriptionStyle = MiuixTheme.textStyles.paragraph.copy(lineHeight = 22.sp)
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .fillMaxWidth(),
-    ) {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-            val surface = MiuixTheme.colorScheme.surfaceContainer
-            Box(Modifier.fillMaxWidth()) {
-                Text(
-                    text = text,
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MiuixTheme.colorScheme.onSurface,
-                    style = descriptionStyle,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Clip,
-                    onTextLayout = { result ->
-                        if (!expanded) hasVisualOverflow = result.hasVisualOverflow
-                    },
-                )
-                if (showMore) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .height(IntrinsicSize.Min)
-                            .clickable { expanded = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .width(58.dp)
-                                .fillMaxHeight()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        1f to surface,
-                                    ),
+    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+        val surface = MiuixTheme.colorScheme.surfaceContainer
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                text = text,
+                modifier = Modifier.fillMaxWidth(),
+                color = MiuixTheme.colorScheme.onSurface,
+                style = descriptionStyle,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Clip,
+                onTextLayout = { result ->
+                    if (!expanded) hasVisualOverflow = result.hasVisualOverflow
+                },
+            )
+            if (showMore) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .height(IntrinsicSize.Min)
+                        .clickable { expanded = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(58.dp)
+                            .fillMaxHeight()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0f to Color.Transparent,
+                                    1f to surface,
                                 ),
-                        )
-                        Text(
-                            text = stringResource(Res.string.view_more),
-                            modifier = Modifier.background(surface),
-                            color = MiuixTheme.colorScheme.primary,
-                            style = descriptionStyle,
-                            maxLines = 1,
-                        )
-                    }
+                            ),
+                    )
+                    Text(
+                        text = stringResource(Res.string.view_more),
+                        modifier = Modifier.background(surface),
+                        color = MiuixTheme.colorScheme.primary,
+                        style = descriptionStyle,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -1477,6 +1546,7 @@ private fun DetailSection(
 @Composable
 private fun AppDetailHeading(
     detail: AppDetail,
+    showingCachedDetail: Boolean,
     actionText: String,
     actionKind: AppActionKind,
     downloadStateProvider: State<DownloadState?>,
@@ -1544,7 +1614,7 @@ private fun AppDetailHeading(
                     actionText = actionText,
                     actionKind = actionKind,
                     downloadStateProvider = downloadStateProvider,
-                    enabled = actionKind == AppActionKind.OPEN || !detail.app.isDownloadBlocked(),
+                    enabled = actionKind == AppActionKind.OPEN || (!showingCachedDetail && !detail.app.isDownloadBlocked()),
                     onAction = onAction,
                     onResumeDownload = onResumeDownload,
                     onInstallDownloaded = onInstallDownloaded,

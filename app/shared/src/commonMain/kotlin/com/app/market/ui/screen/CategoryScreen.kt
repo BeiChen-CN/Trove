@@ -1,5 +1,6 @@
 package com.app.market.ui.screen
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,11 +36,16 @@ import com.app.market.domain.repository.AppCategorySources
 import com.app.market.domain.repository.GameCategorySources
 import com.app.market.domain.model.market.AppSubCategory
 import com.app.market.domain.model.market.GameSubCategory
+import com.app.market.domain.model.market.GithubRankingEntry
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.resources.Res
 import com.app.market.resources.category_education
 import com.app.market.resources.category_source
 import com.app.market.resources.category_load_failed
+import com.app.market.resources.google_play_chart_free
+import com.app.market.resources.google_play_chart_grossing
+import com.app.market.resources.google_play_chart_paid
+import com.app.market.resources.google_play_overview
 import com.app.market.resources.category_ranking_hot
 import com.app.market.resources.category_ranking_new
 import com.app.market.resources.category_ranking_sell
@@ -58,6 +66,9 @@ import com.app.market.resources.game_category_racing
 import com.app.market.resources.game_category_rpg
 import com.app.market.resources.game_category_runner
 import com.app.market.resources.game_category_strategy
+import com.app.market.resources.github_open_page
+import com.app.market.resources.github_ranking_stars
+import com.app.market.resources.github_ranking_summary
 import com.app.market.resources.nav_apps
 import com.app.market.resources.nav_categories
 import com.app.market.resources.nav_games
@@ -66,6 +77,7 @@ import com.app.market.resources.open
 import com.app.market.resources.reserve
 import com.app.market.resources.retry
 import com.app.market.resources.update
+import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppRow
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
@@ -92,6 +104,7 @@ fun CategoryTab(
     viewModel: CategoryViewModel,
     bottomPadding: Dp,
     onOpenDetail: (MarketAppInfo) -> Unit,
+    onOpenRankedRepository: (GithubRankingEntry) -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf(AppCategory.GAMES) }
     var picker by remember { mutableStateOf(false) }
@@ -175,17 +188,35 @@ fun CategoryTab(
             if (state.source != AppSource.XIAOMI && state.options.isNotEmpty()) item(key = "options") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.options.forEach { option ->
-                        val label = if (state.source == AppSource.TAPTAP) when (option.id) {
-                            "hot" -> stringResource(Res.string.category_ranking_hot)
-                            "new" -> stringResource(Res.string.category_ranking_new)
-                            "sell" -> stringResource(Res.string.category_ranking_sell)
+                        val label = when (state.source) {
+                            AppSource.TAPTAP -> when (option.id) {
+                                "hot" -> stringResource(Res.string.category_ranking_hot)
+                                "new" -> stringResource(Res.string.category_ranking_new)
+                                "sell" -> stringResource(Res.string.category_ranking_sell)
+                                else -> option.name
+                            }
+                            AppSource.GOOGLE -> when (option.id) {
+                                "overview" -> stringResource(Res.string.google_play_overview)
+                                "chart:free" -> stringResource(Res.string.google_play_chart_free)
+                                "chart:paid" -> stringResource(Res.string.google_play_chart_paid)
+                                "chart:grossing" -> stringResource(Res.string.google_play_chart_grossing)
+                                else -> option.name
+                            }
                             else -> option.name
-                        } else option.name
+                        }
                         CategoryToggle(label, state.selectedOptionId == option.id) { viewModel.selectOption(category, option.id) }
                     }
                 }
             }
-            if ((state.loading || state.source == null) && state.items.isEmpty()) {
+            if (state.source == AppSource.GITHUB) item(key = "github-ranking-summary") {
+                Text(
+                    text = stringResource(Res.string.github_ranking_summary),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.body2,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            if ((state.loading || state.source == null) && state.isEmpty) {
                 item(key = "loading") { LoadingBox(Modifier.fillMaxWidth().padding(vertical = 80.dp)) }
             }
             if (state.failed) {
@@ -203,7 +234,7 @@ fun CategoryTab(
                     }
                 }
             }
-            if (state.source != null && !state.loading && state.items.isEmpty() && !state.failed) {
+            if (state.source != null && !state.loading && state.isEmpty && !state.failed) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -232,6 +263,11 @@ fun CategoryTab(
                     )
                 }
             }
+            itemsIndexed(state.ranking, key = { _, entry -> entry.repository }) { index, entry ->
+                CardSegmentContainer(isFirst = index == 0, isLast = index == state.ranking.lastIndex) {
+                    GithubRankingRow(entry) { onOpenRankedRepository(entry) }
+                }
+            }
             if (state.loadingMore) {
                 item(key = "loading-more") { LoadingBox(Modifier.fillMaxWidth().padding(vertical = 16.dp)) }
             }
@@ -245,6 +281,27 @@ fun CategoryTab(
         onSelect = { viewModel.selectSource(category, it) },
         onDismiss = { picker = false },
     )
+}
+
+@Composable
+private fun GithubRankingRow(entry: GithubRankingEntry, onOpen: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (entry.iconUrl.isNotEmpty()) AppIcon(entry.iconUrl, null, 44.dp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.repository, style = MiuixTheme.textStyles.body2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(Res.string.github_ranking_stars, entry.stars.toString()), style = MiuixTheme.textStyles.body2)
+        }
+        AppTextButton(
+            text = stringResource(Res.string.github_open_page),
+            onClick = { uriHandler.openUri(entry.repoUrl) },
+        )
+    }
 }
 
 @Composable

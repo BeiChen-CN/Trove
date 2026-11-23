@@ -1,7 +1,9 @@
 package com.app.market.data.remote.xiaomi
 
+import com.app.market.data.local.cache.AppDetailRequestScope
 import com.app.market.data.platform.debugLog
 import com.app.market.domain.exception.MarketException
+import com.app.market.domain.model.market.AppSource
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -12,13 +14,18 @@ import io.ktor.client.statement.request
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.currentCoroutineContext
 
 internal class XiaomiHttpClient(
     private val client: HttpClient,
     private val xiaomiClient: XiaomiClient,
 ) {
-    suspend fun get(url: String, cookie: String): String =
-        client.get(url) { xiaomiHeaders(xiaomiClient, cookie) }.requireSuccessBody()
+    suspend fun get(url: String, cookie: String): String {
+        val profile = currentCoroutineContext()[AppDetailRequestScope]
+            ?.takeIf { it.source == AppSource.XIAOMI }?.profile
+        val userAgent = profile?.let(xiaomiClient::userAgentFor) ?: xiaomiClient.userAgent
+        return client.get(url) { xiaomiHeaders(cookie, userAgent) }.requireSuccessBody()
+    }
 
     suspend fun postForm(
         url: String,

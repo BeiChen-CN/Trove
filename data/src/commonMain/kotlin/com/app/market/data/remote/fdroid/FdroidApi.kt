@@ -52,6 +52,14 @@ internal val TunaApiConfig = FdroidApiConfig(
     indexedSearch = true,
 )
 
+internal val FdroidTunaMirrorApiConfig = TunaApiConfig.copy(source = AppSource.FDROID)
+
+internal val FdroidNjuMirrorApiConfig = FdroidApiConfig(
+    repoBase = "https://mirrors.nju.edu.cn/fdroid/repo",
+    archiveBase = "https://mirrors.nju.edu.cn/fdroid/archive",
+    indexedSearch = true,
+)
+
 internal const val FdroidApiUserAgent = "AppMarket (F-Droid source; +https://github.com/YXBwbWFya2V0/AppMarket)"
 
 /** 搜索接口仅返回名称/简介/图标/页面链接；包名从页面链接末段解析。 */
@@ -83,6 +91,7 @@ internal class FdroidApi(
     private val client: HttpClient,
     private val config: FdroidApiConfig = FdroidApiConfig(),
     private val indexCache: FdroidIndexCache,
+    private val archiveIndexCache: FdroidIndexCache? = null,
 ) {
     /**
      * 官方全文搜索接口无分页参数（实测 page/n/limit 均被忽略），单次最多返回 10 条，
@@ -177,27 +186,34 @@ internal class FdroidApi(
     }
 
     suspend fun historicalDownloadMeta(version: HistoricalVersion): DownloadMeta {
-        val fragment = softFragment(version.packageName)
-        if (fragment != null) {
-            val target = fragment.versions.firstOrNull { it.versionCode == version.versionCode }
-            if (target != null) {
-                return fdroidDownloadMeta(
-                    source = config.source,
-                    appId = version.appId,
-                    packageName = version.packageName,
-                    displayName = version.displayName.ifBlank { version.packageName },
-                    versionName = version.versionName,
-                    versionCode = version.versionCode,
-                    icon = version.icon,
-                    url = assetUrl(target.apkName),
-                    size = target.apkSize,
-                    hash = target.apkSha256,
-                )
-            }
-        }
+        val target = softFragment(version.packageName)?.versions?.firstOrNull { it.versionCode == version.versionCode }
+        if (target != null) return historicalDownloadMetaFromIndex(version, target, config.repoBase)
+
+        // 选中的镜像可能已将列表中的旧版本移到归档，仍使用该镜像索引中的路径和哈希。
+        val archived = archiveIndexCache?.let { softFragment(version.packageName, it) }
+            ?.versions?.firstOrNull { it.versionCode == version.versionCode }
+        if (archived != null) return historicalDownloadMetaFromIndex(version, archived, config.archiveBase)
+
         if (config.indexedSearch) throw MarketException("${config.source.token} 未收录该历史版本")
         return historicalDownloadMetaViaApi(version)
     }
+
+    private fun historicalDownloadMetaFromIndex(
+        version: HistoricalVersion,
+        target: FdroidFragmentVersion,
+        base: String,
+    ): DownloadMeta = fdroidDownloadMeta(
+        source = config.source,
+        appId = version.appId,
+        packageName = version.packageName,
+        displayName = version.displayName.ifBlank { version.packageName },
+        versionName = version.versionName,
+        versionCode = version.versionCode,
+        icon = version.icon,
+        url = assetUrl(target.apkName, base),
+        size = target.apkSize,
+        hash = target.apkSha256,
+    )
 
     /**
      * 批量更新检查（P2）：以仓库索引摘要与本地安装列表比对。
@@ -319,9 +335,9 @@ internal class FdroidApi(
             .filter { it.name.isNotBlank() }
     }
 
-    /** 索引读取失败不阻断详情/下载：静默降级到轻量 API 路径。 */
-    private suspend fun softFragment(packageName: String): FdroidAppFragment? = try {
-        indexCache.fragment(packageName)
+    /** 索引读取失败时由调用方决定是否降级。 */
+    private suspend fun softFragment(packageName: String, cache: FdroidIndexCache = indexCache): FdroidAppFragment? = try {
+        cache.fragment(packageName)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -330,8 +346,8 @@ internal class FdroidApi(
     }
 
     /** 仓库相对路径（/pkg/xxx）拼接为直链；空路径返回空串。 */
-    private fun assetUrl(path: String): String =
-        path.takeIf { it.isNotBlank() }?.let { "${config.repoBase.trimEnd('/')}$it" }.orEmpty()
+    private fun assetUrl(path: String, base: String = config.repoBase): String =
+        path.takeIf { it.isNotBlank() }?.let { "${base.trimEnd('/')}$it" }.orEmpty()
 
     private fun List<String>.normalizedSigners(): List<String> =
         map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()

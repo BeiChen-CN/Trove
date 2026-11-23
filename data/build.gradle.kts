@@ -53,6 +53,7 @@ kotlin {
                 implementation(libs.google.play.api)
                 implementation(libs.androidx.datastore.preferences)
                 implementation(libs.hiddenapibypass)
+                implementation(libs.dhizuku.api)
                 implementation(libs.rikka.shizuku.api)
                 implementation(libs.rikka.shizuku.provider)
                 implementation(libs.ktor.client.okhttp)

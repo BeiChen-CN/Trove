@@ -17,9 +17,11 @@ import androidx.compose.runtime.getValue
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketLink
 import com.app.market.domain.model.market.MarketLinkParser
+import com.app.market.domain.repository.AppLanguageRepository
 import com.app.market.domain.repository.ThemePreferencesRepository
 import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.platform.AndroidPermissionCoordinator
+import com.app.market.platform.AppLanguageProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
     private val permissions: AndroidPermissionCoordinator by inject()
     private val updatePreferences: UpdatePreferencesRepository by inject()
     private val themePreferences: ThemePreferencesRepository by inject()
+    private val appLanguagePreferences: AppLanguageRepository by inject()
 
     private val installedAppsPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -65,24 +68,28 @@ class MainActivity : ComponentActivity(), KoinComponent {
             val downloadsRequest by externalDownloadsRequest.collectAsState()
             val preferencesReady by updatePreferences.initialized.collectAsState()
             val themePreferencesReady by themePreferences.initialized.collectAsState()
-            if (preferencesReady && themePreferencesReady) {
-                App(
-                    externalDetailLink = detailRequest?.link,
-                    externalDetailQuery = detailRequest?.encodedQuery,
-                    onExternalDetailConsumed = { consumed ->
-                        if (externalDetailRequest.value?.link == consumed) {
-                            externalDetailRequest.value = null
-                        }
-                    },
-                    externalSearchKeyword = searchKeyword,
-                    onExternalSearchConsumed = { consumed ->
-                        if (externalSearchKeyword.value == consumed) {
-                            externalSearchKeyword.value = null
-                        }
-                    },
-                    externalOpenDownloads = downloadsRequest,
-                    onExternalDownloadsConsumed = { externalDownloadsRequest.value = false },
-                )
+            val language by appLanguagePreferences.language.collectAsState()
+            val selectedLanguage = language
+            if (preferencesReady && themePreferencesReady && selectedLanguage != null) {
+                AppLanguageProvider(selectedLanguage) {
+                    App(
+                        externalDetailLink = detailRequest?.link,
+                        externalDetailQuery = detailRequest?.encodedQuery,
+                        onExternalDetailConsumed = { consumed ->
+                            if (externalDetailRequest.value?.link == consumed) {
+                                externalDetailRequest.value = null
+                            }
+                        },
+                        externalSearchKeyword = searchKeyword,
+                        onExternalSearchConsumed = { consumed ->
+                            if (externalSearchKeyword.value == consumed) {
+                                externalSearchKeyword.value = null
+                            }
+                        },
+                        externalOpenDownloads = downloadsRequest,
+                        onExternalDownloadsConsumed = { externalDownloadsRequest.value = false },
+                    )
+                }
             }
         }
     }

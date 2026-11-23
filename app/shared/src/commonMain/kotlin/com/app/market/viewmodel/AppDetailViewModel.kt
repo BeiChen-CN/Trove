@@ -2,13 +2,14 @@ package com.app.market.viewmodel
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.app.market.domain.repository.AppLanguageRepository
+import com.app.market.platform.AppStrings
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.exception.CommentSourceResolutionException
 import com.app.market.domain.exception.ReleaseAssetFilterException
 import com.app.market.resources.release_filter_no_match
 import com.app.market.resources.Res
 import com.app.market.resources.comments_unresolved
-import org.jetbrains.compose.resources.getString
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.AppComments
 import com.app.market.domain.model.market.AppDetail
@@ -46,6 +47,7 @@ data class AppDetailUiState(
     val loading: Boolean = true,
     val errorMessage: String = "",
     val detail: AppDetail? = null,
+    val showingCachedDetail: Boolean = false,
     /** Primary action for [detail]; derived from the app's resolved installed version (no I/O). */
     val actionKind: AppActionKind? = null,
     val commentsLoading: Boolean = false,
@@ -60,7 +62,9 @@ class AppDetailViewModel(
     private val prefs: UpdatePreferencesRepository,
     private val uiPlatform: UiPlatform,
     private val features: FeaturePreferencesRepository,
+    appLanguagePreferences: AppLanguageRepository? = null,
 ) : ViewModel() {
+    private val strings = AppStrings(appLanguagePreferences)
 
     private val _uiState = MutableStateFlow(AppDetailUiState())
     val uiState: StateFlow<AppDetailUiState> = _uiState.asStateFlow()
@@ -100,19 +104,28 @@ class AppDetailViewModel(
         source: AppSource = AppSource.XIAOMI,
     ) {
         if (loadJob?.isActive == true) return
-        if (_uiState.value.detail != null) return
+        if (_uiState.value.detail != null && !_uiState.value.showingCachedDetail) return
         _uiState.update { it.copy(loading = true, errorMessage = "") }
         loadJob = viewModelScope.launch {
             try {
+                if (_uiState.value.detail == null) {
+                    runCatchingCancellable {
+                        sources.cachedAppDetail(source, appId, packageName, externalQuery)?.withInstalledState()
+                    }.getOrNull()?.let { cached ->
+                        _uiState.update {
+                            it.copy(detail = cached, showingCachedDetail = true, actionKind = cached.app.actionKind())
+                        }
+                    }
+                }
                 val detail = sources.appDetail(source, appId, packageName, externalQuery).withInstalledState()
                 _uiState.update {
-                    it.copy(loading = false, detail = detail, actionKind = detail.app.actionKind())
+                    it.copy(loading = false, detail = detail, showingCachedDetail = false, actionKind = detail.app.actionKind())
                 }
                 loadOptionalSections(source, detail)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                val message = if (error is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match)
+                val message = if (error is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match)
                     else error.message ?: APP_NOT_LISTED_MESSAGE
                 _uiState.update {
                     it.copy(loading = false, errorMessage = message)
@@ -127,7 +140,7 @@ class AppDetailViewModel(
         sources.setReleaseAssetFilter(app, filter)
         loadJob?.cancel()
         loadJob = null
-        _uiState.update { it.copy(detail = null, actionKind = null) }
+        _uiState.update { it.copy(detail = null, showingCachedDetail = false, actionKind = null) }
         load(app.appId, app.packageName, externalQuery, app.source)
     }
 
@@ -154,8 +167,9 @@ class AppDetailViewModel(
     fun reloadComments() = loadComments(force = true)
 
     private fun loadComments(force: Boolean) {
-        val detail = _uiState.value.detail ?: return
-        if (!prefs.initialized.value) return
+        val state = _uiState.value
+        val detail = state.detail ?: return
+        if (state.showingCachedDetail || !prefs.initialized.value) return
         val source = effectiveCommentSource(features.settings.value.commentSource, detail.app.source)
         val key = "${detail.app.source}:${detail.app.appId}:${detail.app.packageName}:$source:${prefs.showAppComments.value}"
         if (!force && key == commentsRequestKey) return
@@ -168,7 +182,7 @@ class AppDetailViewModel(
         commentsJob = viewModelScope.launch {
             _uiState.update { it.copy(commentsLoading = true) }
             val result = runCatchingCancellable { sources.appComments(source, detail.app) }
-            val errorMessage = if (result.exceptionOrNull() is CommentSourceResolutionException) getString(Res.string.comments_unresolved)
+            val errorMessage = if (result.exceptionOrNull() is CommentSourceResolutionException) strings.getString(Res.string.comments_unresolved)
                 else result.exceptionOrNull()?.message.orEmpty()
             if (generation != commentsGeneration) return@launch
             _uiState.update { current -> current.copy(commentsLoading = false,
@@ -226,13 +240,14 @@ class AppDetailViewModel(
     }
 
     fun install(app: MarketAppInfo) {
+        if (_uiState.value.showingCachedDetail) return
         if (app.isReservation() || app.isDownloadBlocked()) return
         if (!pendingDownloads.add(app.packageName)) return
         viewModelScope.launch {
             try {
                 runCatchingCancellable { downloadMeta(app, app.actionKind() == AppActionKind.UPDATE) }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }
@@ -240,13 +255,14 @@ class AppDetailViewModel(
     }
 
     fun redownload(app: MarketAppInfo) {
+        if (_uiState.value.showingCachedDetail) return
         if (app.isDownloadBlocked()) return
         if (!pendingDownloads.add(app.packageName)) return
         viewModelScope.launch {
             try {
                 runCatchingCancellable { downloadMeta(app, update = false) }
                     .onSuccess { downloads.start(it, installAfterDownload = false) }
-                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

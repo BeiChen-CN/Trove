@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.install.InstallUserAction
+import com.app.market.domain.repository.AppLanguageRepository
 import com.app.market.domain.repository.DownloadRepository
 import com.app.market.domain.repository.MeteredDownloadConfirmation
 import com.app.market.domain.repository.InstallerPreferencesRepository
@@ -62,7 +63,7 @@ import com.app.market.ui.theme.LocalEnableNavigationBadge
 import com.app.market.ui.theme.parseColorSchemeMode
 import com.app.market.ui.util.LocalStripAppNameSubtitle
 import com.app.market.ui.util.formatSize
-import org.jetbrains.compose.resources.getString
+import com.app.market.platform.AppStrings
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -118,11 +119,13 @@ fun App(
     }
     val settingsUnavailableMessage = stringResource(Res.string.install_permission_settings_unavailable)
     val installerPrefs = koinInject<InstallerPreferencesRepository>()
+    val appLanguagePreferences = koinInject<AppLanguageRepository>()
+    val strings = remember(appLanguagePreferences) { AppStrings(appLanguagePreferences) }
     LaunchedEffect(Unit) {
         downloads.deltaFallbacks.collect { fallback ->
             if (!installerPrefs.deltaFallbackNoticeEnabled()) return@collect
             uiPlatform.showToast(
-                getString(Res.string.installer_delta_fallback_toast, fallback.artifactName, fallback.reason)
+                strings.getString(Res.string.installer_delta_fallback_toast, fallback.artifactName, fallback.reason)
             )
         }
     }

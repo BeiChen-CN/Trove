@@ -9,6 +9,7 @@ data class MarketLink(
     val packageName: String,
     val source: AppSource?,
     val storeAppId: Long = 0L,
+    val listingUrl: String? = null,
 ) {
     /** AppMarket 统一格式，可被本应用的链接解析与剪贴板识别还原。 */
     fun toUnifiedUri(): String = buildString {
@@ -60,7 +61,12 @@ object MarketLinkParser {
 
     /** 解析单个 URI。 */
     fun parse(uri: String): MarketLink? {
-        val parsed = ParsedUri.of(uri.trim()) ?: return null
+        val input = uri.trim()
+        ApkPureListingUrl.matchEntire(input.substringBefore('#').substringBefore('?'))?.let { match ->
+            val packageName = match.groupValues[1].asPackageName() ?: return null
+            return MarketLink(packageName, AppSource.APKPURE, listingUrl = match.value)
+        }
+        val parsed = ParsedUri.of(input) ?: return null
         val source = parsed.source() ?: if (parsed.isKnownStoreWithoutSource()) null else return null
         val packageName = parsed.packageName()
         if (packageName != null) {
@@ -141,6 +147,7 @@ object MarketLinkParser {
     private fun String.matches(vararg domains: String): Boolean =
         domains.any { this == it || endsWith(".$it") }
 
+    private val ApkPureListingUrl = Regex("https://apkpure\\.com/[A-Za-z0-9][A-Za-z0-9_-]{0,199}/([A-Za-z0-9_.]{3,255})")
     private val ShortLinkHosts = arrayOf("url.cloud.huawei.com")
 
     private val PackageKeys = listOf(

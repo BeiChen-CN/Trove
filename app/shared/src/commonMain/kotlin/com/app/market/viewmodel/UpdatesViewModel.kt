@@ -2,16 +2,18 @@ package com.app.market.viewmodel
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.app.market.domain.repository.AppLanguageRepository
+import com.app.market.platform.AppStrings
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.exception.InstalledPackagesUnavailableException
 import com.app.market.domain.exception.ReleaseAssetFilterException
 import com.app.market.resources.Res
 import com.app.market.resources.release_filter_no_match
-import org.jetbrains.compose.resources.getString
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.installed.PackageChange
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
+import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.domain.model.preference.HomePage
 import com.app.market.domain.model.update.IgnoredUpdate
 import com.app.market.domain.model.update.aggregateUpdatesFlow
@@ -19,6 +21,7 @@ import com.app.market.domain.model.update.SourceCheckFailure
 import com.app.market.domain.model.update.eligibleUpdates
 import com.app.market.domain.model.update.selectLatestUpdates
 import com.app.market.domain.repository.updateSelectionPolicy
+import com.app.market.domain.repository.FeaturePreferences
 import com.app.market.domain.repository.FeaturePreferencesRepository
 import com.app.market.domain.repository.MainTabId
 import com.app.market.domain.repository.DownloadRepository
@@ -76,6 +79,13 @@ private data class RawUpdates(
     val activeSources: Set<AppSource> = emptySet(),
 )
 
+private data class UpdateSourceSelection(
+    val source: AppSource,
+    val aggregate: Boolean,
+    val order: List<AppSource>,
+    val fdroidMirror: FdroidMirror?,
+)
+
 class UpdatesViewModel(
     private val sources: MarketSourceRepository,
     private val prefs: UpdatePreferencesRepository,
@@ -83,7 +93,9 @@ class UpdatesViewModel(
     private val packages: PackageRepository,
     private val uiPlatform: UiPlatform,
     private val features: FeaturePreferencesRepository,
+    appLanguagePreferences: AppLanguageRepository? = null,
 ) : ViewModel() {
+    private val strings = AppStrings(appLanguagePreferences)
 
     // Seeded loading=true so Compose can request notification permission before the first live check
     // without flashing "no updates".
@@ -157,10 +169,16 @@ class UpdatesViewModel(
         }
 
         viewModelScope.launch {
-            var activeSource = Triple(prefs.updateSource.value, features.settings.value.aggregateUpdates, features.settings.value.aggregateSourceOrder)
-            combine(prefs.updateSource, features.settings.map { it.aggregateUpdates to it.aggregateSourceOrder }.distinctUntilChanged()) { source, aggregate ->
-                Triple(source, aggregate.first, aggregate.second)
-            }.collect { nextSource ->
+            fun selection(source: AppSource, settings: FeaturePreferences): UpdateSourceSelection = UpdateSourceSelection(
+                source = source,
+                aggregate = settings.aggregateUpdates,
+                order = settings.aggregateSourceOrder,
+                fdroidMirror = settings.fdroidMirror.takeIf {
+                    if (settings.aggregateUpdates) AppSource.FDROID in settings.aggregateSourceOrder else source == AppSource.FDROID
+                },
+            )
+            var activeSource = selection(prefs.updateSource.value, features.settings.value)
+            combine(prefs.updateSource, features.settings, ::selection).distinctUntilChanged().collect { nextSource ->
                 if (nextSource == activeSource) return@collect
                 activeSource = nextSource
                 // Source-owned IDs, refs and delta metadata cannot survive a source switch.
@@ -184,6 +202,7 @@ class UpdatesViewModel(
     fun setSearchSource(value: AppSource) = persist { prefs.setSearchSources(setOf(value)) }
     fun setUpdateSource(value: AppSource) = persist { prefs.setUpdateSource(value) }
     fun setIncludePrereleaseUpdates(value: Boolean) = persist { features.setIncludePrereleaseUpdates(value) }
+    fun setFdroidMirror(value: FdroidMirror) = persist { features.setFdroidMirror(value) }
     fun setGithubReleaseMirror(value: String) = persist { features.setGithubReleaseMirror(value) }
     fun setOnlyUnmeteredDownloads(value: Boolean) = persist { features.setOnlyUnmeteredDownloads(value) }
     fun setShowRecommendationUpdates(value: Boolean) = persist { features.setShowRecommendationUpdates(value) }
@@ -293,7 +312,7 @@ class UpdatesViewModel(
                     sources.downloadUpdateMeta(app.source, app)
                 }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

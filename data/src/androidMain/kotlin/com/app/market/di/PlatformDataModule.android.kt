@@ -9,6 +9,7 @@ import com.app.market.data.install.DeltaFallbackBus
 import com.app.market.data.install.PackageStagingDownloader
 import com.app.market.data.install.RemotePackageDownloader
 import com.app.market.data.install.ThirdPartyInstallEngine
+import com.app.market.data.install.backend.DhizukuInstallerBackend
 import com.app.market.data.install.backend.InstallerBackendSelector
 import com.app.market.data.install.backend.PrivilegedPackageInstallerFactory
 import com.app.market.data.install.backend.RootInstallerBackend
@@ -27,6 +28,8 @@ import com.app.market.data.install.storage.SavedPackageIndex
 import com.app.market.data.install.task.InstallTaskStore
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.PreferencesDataSourceImpl
+import com.app.market.data.local.cache.JvmPageContentStore
+import com.app.market.data.local.cache.PageContentStore
 import com.app.market.data.platform.AndroidThemePlatformPreferences
 import com.app.market.data.platform.ThemePlatformPreferences
 import com.app.market.data.platform.createAndroidHttpClient
@@ -53,6 +56,7 @@ import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import org.koin.core.qualifier.named
+import com.app.market.data.remote.fdroid.FdroidNjuMirrorApiConfig
 import com.app.market.data.remote.fdroid.IzzyApiConfig
 import com.app.market.data.remote.fdroid.TunaApiConfig
 import com.app.market.data.download.AndroidNetworkMetering
@@ -65,11 +69,19 @@ internal actual val platformDataModule: Module = module {
     single { com.app.market.data.remote.google.googlePlaySnapshot(com.aurora.gplayapi.android.NativeDeviceProperties.read(get<Context>())) }
     singleOf(::AndroidNetworkMetering) { bind<NetworkMetering>() }
     single<FdroidIndexCache>(named("tuna")) { JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid-tuna"), get(), TunaApiConfig) }
+    single<FdroidIndexCache>(named("nju")) { JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid-nju"), get(), FdroidNjuMirrorApiConfig) }
+    single<FdroidIndexCache>(named("tuna-archive")) {
+        JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid-tuna-archive"), get(), TunaApiConfig, archive = true)
+    }
+    single<FdroidIndexCache>(named("nju-archive")) {
+        JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid-nju-archive"), get(), FdroidNjuMirrorApiConfig, archive = true)
+    }
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }
     single<FdroidIndexCache>(named("izzy")) { JvmFdroidIndexCache(File(get<Context>().cacheDir, "izzyondroid"), get(), IzzyApiConfig) }
     single { createAndroidHttpClient() }
     single<FdroidIndexCache> { JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid"), get(), get()) }
     singleOf(::PreferencesDataSourceImpl) { bind<PreferencesDataSource>() }
+    single<PageContentStore> { JvmPageContentStore(File(get<Context>().cacheDir, "page-content")) }
     singleOf(::AndroidThemePlatformPreferences) { bind<ThemePlatformPreferences>() }
     singleOf(::AndroidDeviceDefaultsDataSource) { bind<DeviceDefaultsDataSource>() }
     singleOf(::AndroidXiaomiDeviceIdentityDataSource) { bind<XiaomiDeviceIdentityDataSource>() }
@@ -95,6 +107,7 @@ internal actual val platformDataModule: Module = module {
     singleOf(::StandardInstallerBackend)
     singleOf(::RootInstallerBackend)
     singleOf(::ShizukuInstallerBackend)
+    singleOf(::DhizukuInstallerBackend)
     singleOf(::InstallerBackendSelector)
     singleOf(::ThirdPartyInstallEngine)
     singleOf(::AndroidInstallRepositoryImpl) { bind<InstallRepository>() }

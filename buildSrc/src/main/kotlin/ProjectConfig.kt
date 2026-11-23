@@ -1,8 +1,8 @@
 object ProjectConfig {
     const val APP_NAME = "Trove"
     const val PACKAGE_NAME = "com.app.market"
-    const val VERSION_NAME = "2.18.0"
-    const val VERSION_CODE = 246
+    const val VERSION_NAME = "2.19.0"
+    const val VERSION_CODE = 247
     const val JVM_VERSION = 21
 
     object Android {

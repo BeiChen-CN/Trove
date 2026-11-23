@@ -2,11 +2,12 @@ package com.app.market.viewmodel
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.app.market.domain.repository.AppLanguageRepository
+import com.app.market.platform.AppStrings
 import androidx.lifecycle.viewModelScope
 import com.app.market.domain.exception.ReleaseAssetFilterException
 import com.app.market.resources.Res
 import com.app.market.resources.release_filter_no_match
-import org.jetbrains.compose.resources.getString
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
@@ -14,6 +15,7 @@ import com.app.market.domain.model.market.SearchPage
 import com.app.market.domain.model.market.isDownloadBlocked
 import com.app.market.domain.model.market.isReservation
 import com.app.market.domain.repository.DownloadRepository
+import com.app.market.domain.repository.FeaturePreferencesRepository
 import com.app.market.domain.repository.MarketSourceRepository
 import com.app.market.domain.repository.PackageRepository
 import com.app.market.domain.repository.SearchHistoryRepository
@@ -77,7 +79,10 @@ class SearchViewModel(
     private val packages: PackageRepository,
     private val downloads: DownloadRepository,
     private val uiPlatform: UiPlatform,
+    private val features: FeaturePreferencesRepository,
+    appLanguagePreferences: AppLanguageRepository? = null,
 ) : ViewModel() {
+    private val strings = AppStrings(appLanguagePreferences)
 
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
@@ -96,6 +101,16 @@ class SearchViewModel(
                 _uiState.update { it.copy(sources = sources) }
                 // 源变了旧结果就不作数，按当前关键词重搜
                 if (changed) rerunActiveSearch()
+            }
+        }
+        viewModelScope.launch {
+            var activeMirror = features.settings.value.fdroidMirror
+            features.settings.collect { settings ->
+                if (settings.fdroidMirror == activeMirror) return@collect
+                activeMirror = settings.fdroidMirror
+                if (AppSource.FDROID in _uiState.value.sources && submittedKeyword.isNotBlank()) {
+                    executeSearch(submittedKeyword, recordHistory = false, keepResults = false)
+                }
             }
         }
         viewModelScope.launch {
@@ -240,7 +255,7 @@ class SearchViewModel(
             // 单源故障不该挡住另一源的结果
             if (fetched.values.none { it.isSuccess }) {
                 val failure = firstError(fetched)
-                val message = if (failure is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else failure?.message ?: "Search failed"
+                val message = if (failure is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else failure?.message ?: "Search failed"
                 _uiState.update { it.copy(loading = false, errorMessage = message) }
                 return@launch
             }
@@ -434,7 +449,7 @@ class SearchViewModel(
                     }
                 }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

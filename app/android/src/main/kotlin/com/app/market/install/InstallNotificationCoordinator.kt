@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
@@ -12,6 +13,7 @@ import com.app.market.R
 import com.app.market.data.install.HyperOsFocusCapability
 import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.download.DownloadState
+import com.app.market.domain.repository.AppLanguageRepository
 import com.app.market.domain.repository.DownloadRepository
 import com.app.market.domain.repository.InstallerPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 // 安装通知的唯一出口。进程级单例、生命周期长于 InstallForegroundService，
@@ -31,6 +34,7 @@ internal class InstallNotificationCoordinator(
     private val preferences: InstallerPreferencesRepository,
     private val firewall: XmsfFirewallGate,
     private val icons: NotificationIconLoader,
+    private val language: AppLanguageRepository,
 ) {
     private data class TrackedTask(val displayName: String, val phase: DownloadPhase, val icon: String)
 
@@ -62,7 +66,8 @@ internal class InstallNotificationCoordinator(
     private var lastOngoingTime = 0L
 
     init {
-        InstallNotifications.createChannels(context)
+        InstallNotifications.createChannels(notificationContext())
+        scope.launch { language.language.collect { InstallNotifications.createChannels(notificationContext()) } }
         scope.launch { firewall.sweepLeakedRule() }
         scope.launch {
             merge(
@@ -77,7 +82,14 @@ internal class InstallNotificationCoordinator(
         }
     }
 
+    private fun notificationContext(): Context {
+        val tag = language.language.value?.languageTag ?: return context
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }
+        return context.createConfigurationContext(configuration)
+    }
+
     fun foregroundNotification(): Notification {
+        val context = notificationContext()
         val active = downloads.states.value.values.filter { it.phase in ActivePhases }
         if (active.isEmpty()) return InstallNotifications.preparing(context)
         return InstallNotifications.ongoing(context, InstallNotifications.ongoingContent(context, active)).build()
@@ -110,7 +122,7 @@ internal class InstallNotificationCoordinator(
         val icon = downloads.states.value[packageName]?.icon?.let { icons.remoteIcon(it) }
         notificationManager.notify(
             InstallNotifications.alertId(packageName),
-            InstallNotifications.awaitingConfirm(context, displayName, confirmIntent, icon),
+            InstallNotifications.awaitingConfirm(notificationContext(), displayName, confirmIntent, icon),
         )
         return false
     }
@@ -148,6 +160,7 @@ internal class InstallNotificationCoordinator(
             DownloadPhase.DOWNLOADED -> when {
                 state.errorMessage.isNotBlank() -> postFailure(state)
                 previous == DownloadPhase.QUEUED || previous == DownloadPhase.DOWNLOADING -> {
+                    val context = notificationContext()
                     val icon = icons.remoteIcon(state.icon)
                     postAlert(
                         packageName = packageName,
@@ -174,6 +187,7 @@ internal class InstallNotificationCoordinator(
         userAborted.remove(packageName)
         cancelAlert(packageName)
         if (appInForeground()) return
+        val context = notificationContext()
         val icon = icons.installedIcon(packageName) ?: icons.remoteIcon(task.icon)
         postAlert(
             packageName = packageName,
@@ -195,6 +209,7 @@ internal class InstallNotificationCoordinator(
             cancelAlert(state.packageName)
             return
         }
+        val context = notificationContext()
         val icon = icons.remoteIcon(state.icon)
         postAlert(
             packageName = state.packageName,
@@ -216,6 +231,7 @@ internal class InstallNotificationCoordinator(
         lastPhaseSignature = phaseSignature
         lastOngoingTime = now
 
+        val context = notificationContext()
         val content = InstallNotifications.ongoingContent(context, active)
         val appIcon = content.iconUrl.takeIf { it.isNotBlank() }?.let { icons.remoteIcon(it) }
         val focus = resolveFocus()
