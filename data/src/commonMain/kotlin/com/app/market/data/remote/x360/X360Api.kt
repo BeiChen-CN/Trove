@@ -25,14 +25,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 internal data class X360ApiConfig(
     val baseUrl: String = "https://m.app.so.com",
@@ -384,25 +382,3 @@ internal fun String.cleanHtmlText(): String = replace("&nbsp;", " ")
 
 /** 复用 Ktor 的百分号编码，避免自写实现对中文和空格处理不一致。 */
 private fun encodeQuery(raw: String): String = raw.encodeURLParameter(spaceToPlus = false)
-
-internal fun x360DownloadMeta(
-    appId: Long,
-    packageName: String,
-    displayName: String,
-    versionName: String,
-    versionCode: Long,
-    icon: String,
-    downloadUrl: String,
-    size: Long,
-): DownloadMeta = DownloadMeta(
-    appId = appId,
-    packageName = packageName,
-    displayName = displayName,
-    versionName = versionName,
-    versionCode = versionCode,
-    url = downloadUrl,
-    size = size,
-    parts = listOf(DownloadPart(name = "", type = "base", url = downloadUrl, size = size, hash = "")),
-    icon = icon,
-    source = AppSource.X360,
-)

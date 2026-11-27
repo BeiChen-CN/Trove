@@ -121,8 +121,8 @@ class GithubRepositoryViewModel(
         }
     }
 
-    fun download(app: MarketAppInfo, release: GithubRelease) {
-        if (!release.hasApk || release.id in state.value.pendingDownloads) return
+    fun download(app: MarketAppInfo, release: GithubRelease, assetName: String? = null) {
+        if ((assetName == null && !release.hasApk) || release.id in state.value.pendingDownloads) return
         state.update {
             it.copy(
                 pendingDownloads = it.pendingDownloads + release.id,
@@ -132,7 +132,7 @@ class GithubRepositoryViewModel(
         viewModelScope.launch {
             try {
                 runCatchingCancellable {
-                    val meta = repository.downloadMeta(app, release)
+                    val meta = repository.downloadMeta(app, release, assetName)
                     downloads.start(meta, installAfterDownload = false)
                 }.onFailure { state.update { it.copy(failedDownloads = it.failedDownloads + release.id) } }
             } finally {

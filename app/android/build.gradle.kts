@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.ktor.client.core)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.jetbrains.components.resources)
     implementation(libs.coil.singleton)
     implementation(libs.hiddenapibypass)
     implementation(libs.rikka.shizuku.provider)

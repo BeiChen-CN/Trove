@@ -16,6 +16,8 @@ import com.app.market.install.InstallNotificationCoordinator
 import com.app.market.install.InstallPackageChangedReceiver
 import com.app.market.install.androidInstallPlatformModule
 import com.app.market.platform.setupImageLoader
+import com.app.market.platform.BackgroundUpdateSettings
+import com.app.market.update.AndroidBackgroundUpdateSettings
 import io.ktor.client.HttpClient
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -57,6 +59,8 @@ class MarketApplication : Application(), KoinComponent {
         }
         val applicationModule = module {
             single<Context> { this@MarketApplication.applicationContext }
+            single { AndroidBackgroundUpdateSettings(get()) }
+            single<BackgroundUpdateSettings> { get<AndroidBackgroundUpdateSettings>() }
         }
         startKoin {
             modules(

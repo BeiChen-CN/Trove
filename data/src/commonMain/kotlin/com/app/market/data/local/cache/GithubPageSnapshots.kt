@@ -1,6 +1,7 @@
 package com.app.market.data.local.cache
 
 import com.app.market.domain.model.market.GithubReadme
+import com.app.market.domain.model.market.GithubApkAsset
 import com.app.market.domain.model.market.GithubRelease
 import com.app.market.domain.model.market.GithubReleasePage
 import kotlinx.serialization.Serializable
@@ -31,11 +32,17 @@ private data class GithubReleaseSnapshot(
     val htmlUrl: String,
     val prerelease: Boolean,
     val hasApk: Boolean,
+    val apkAssets: List<GithubApkAssetSnapshot> = emptyList(),
 ) {
     constructor(release: GithubRelease) : this(
         release.id, release.tagName, release.name, release.notes, release.publishedAt,
         release.htmlUrl, release.prerelease, release.hasApk,
+        release.apkAssets.map { GithubApkAssetSnapshot(it.name, it.size) },
     )
 
-    fun restore() = GithubRelease(id, tagName, name, notes, publishedAt, htmlUrl, prerelease, hasApk)
+    fun restore() = GithubRelease(id, tagName, name, notes, publishedAt, htmlUrl, prerelease, hasApk,
+        apkAssets.map { GithubApkAsset(it.name, it.size) })
 }
+
+@Serializable
+private data class GithubApkAssetSnapshot(val name: String, val size: Long)

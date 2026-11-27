@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -438,6 +439,8 @@ fun MarketScaffold(
         content(innerPadding, backdropModifier, scrollBehavior)
     }
 }
+internal val LocalMainTabNavigation = staticCompositionLocalOf<@Composable () -> Unit> { {} }
+
 
 /**
  * Blurred, collapsible-app-bar scaffold used by each bottom-navigation tab.
@@ -464,6 +467,7 @@ fun MainTabScaffold(
                     title = title,
                     color = barColor,
                     scrollBehavior = scrollBehavior,
+                    navigationIcon = LocalMainTabNavigation.current,
                     actions = actions,
                 )
             }
@@ -503,6 +507,7 @@ fun HidingMainTabScaffold(
                     largeTitle = title,
                     color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
+                    navigationIcon = LocalMainTabNavigation.current,
                     actions = actions,
                 )
                 if (useProgressiveBlur) {

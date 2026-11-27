@@ -200,16 +200,15 @@ fun HistoricalVersionsScreen(
     SourcePickerDialog(
         show = sourcePicker,
         title = stringResource(Res.string.historical_version_source),
-        options = HistoricalVersionSources,
+        options = historySourceOptions(source),
         selected = source,
         onSelect = { picked -> if (picked != null && picked != source) onSwitchSource(picked) },
         onDismiss = { sourcePicker = false },
     )
 }
 
-/** 声明了历史版本能力且确实实现了取版本接口的来源；下拉里不再出现空结果来源。 */
-internal val HistoricalVersionSources: List<AppSource?> =
-    AppSource.entries.filter { it.capabilities.supportsHistoricalVersions }
+internal fun historySourceOptions(current: AppSource): List<AppSource> =
+    AppSource.entries.filter { it.capabilities.supportsHistoricalVersions && (it != AppSource.FDROID_CUSTOM || it == current) }
 
 @Composable
 private fun HistoricalVersionRow(

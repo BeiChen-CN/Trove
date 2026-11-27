@@ -39,7 +39,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
-import kotlin.math.pow
 import kotlin.random.Random
 
 internal data class KuaibaoApiConfig(

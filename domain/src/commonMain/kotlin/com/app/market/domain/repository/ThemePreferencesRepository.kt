@@ -41,7 +41,6 @@ interface ThemePreferencesRepository {
     val enablePredictiveBack: StateFlow<Boolean>
     val pageScale: StateFlow<Float>
 
-    suspend fun setColorSchemeMode(value: String)
     suspend fun setColorMode(value: ThemeColorMode)
     suspend fun setColorSource(value: ThemeColorSource)
     suspend fun setSeedColor(value: Long?)

@@ -20,7 +20,7 @@ data class FeaturePreferences(
     /** 计费网络下载前弹窗确认；关闭后不再提示。 */
     val meteredDownloadPrompt: Boolean = true,
     /** 底栏中隐藏的类别页签；首页偏好独立保存，首页被隐藏时由界面选择可见的回退页。 */
-    val hiddenMainTabs: Set<MainTabId> = emptySet(),
+    val hiddenMainTabs: Set<MainTabId> = MainTabId.DefaultHidden,
     val appCategorySource: AppSource = AppSource.XIAOMI,
     val gameCategorySource: AppSource = AppSource.XIAOMI,
     /** 聚合更新时单个来源的超时时间，单位为秒。 */

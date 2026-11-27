@@ -11,7 +11,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.app.market.domain.model.market.AppSource
@@ -22,6 +21,8 @@ import com.app.market.domain.repository.ThemePreferencesRepository
 import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.platform.AndroidPermissionCoordinator
 import com.app.market.platform.AppLanguageProvider
+import com.app.market.update.OpenUpdatesAction
+import com.app.market.platform.AndroidFileExporter
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -31,10 +32,12 @@ class MainActivity : ComponentActivity(), KoinComponent {
     private val externalDetailRequest = MutableStateFlow<ExternalDetailRequest?>(null)
     private val externalSearchKeyword = MutableStateFlow<String?>(null)
     private val externalDownloadsRequest = MutableStateFlow(false)
+    private val externalUpdatesRequest = MutableStateFlow(false)
     private val permissions: AndroidPermissionCoordinator by inject()
     private val updatePreferences: UpdatePreferencesRepository by inject()
     private val themePreferences: ThemePreferencesRepository by inject()
     private val appLanguagePreferences: AppLanguageRepository by inject()
+    private val exporter: AndroidFileExporter by inject()
 
     private val installedAppsPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -43,6 +46,10 @@ class MainActivity : ComponentActivity(), KoinComponent {
     private val postNotificationsPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             permissions.dispatchNotificationsResult()
+        }
+    private val exportFileLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) {
+            exporter.dispatch(it)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +73,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
             val detailRequest by externalDetailRequest.collectAsState()
             val searchKeyword by externalSearchKeyword.collectAsState()
             val downloadsRequest by externalDownloadsRequest.collectAsState()
+            val updatesRequest by externalUpdatesRequest.collectAsState()
             val preferencesReady by updatePreferences.initialized.collectAsState()
             val themePreferencesReady by themePreferences.initialized.collectAsState()
             val language by appLanguagePreferences.language.collectAsState()
@@ -88,6 +96,8 @@ class MainActivity : ComponentActivity(), KoinComponent {
                         },
                         externalOpenDownloads = downloadsRequest,
                         onExternalDownloadsConsumed = { externalDownloadsRequest.value = false },
+                        externalOpenUpdates = updatesRequest,
+                        onExternalUpdatesConsumed = { externalUpdatesRequest.value = false },
                     )
                 }
             }
@@ -101,6 +111,10 @@ class MainActivity : ComponentActivity(), KoinComponent {
     }
 
     private fun consumeExternalIntent(intent: Intent?) {
+        if (intent?.action == OpenUpdatesAction) {
+            externalUpdatesRequest.value = true
+            return
+        }
         if (intent.isDownloadsRequest()) {
             externalDownloadsRequest.value = true
             return
@@ -144,6 +158,7 @@ class MainActivity : ComponentActivity(), KoinComponent {
     override fun onDestroy() {
         permissions.unregisterInstalledApps(installedAppsPermissionLauncher)
         permissions.unregisterNotifications(postNotificationsPermissionLauncher)
+        exporter.unregister(exportFileLauncher)
         super.onDestroy()
     }
 

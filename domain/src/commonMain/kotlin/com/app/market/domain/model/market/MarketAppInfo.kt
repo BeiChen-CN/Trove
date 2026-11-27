@@ -28,7 +28,19 @@ data class MarketAppInfo(
     val source: AppSource = AppSource.XIAOMI,
     val category: String = "",
     val downloadCount: Long = 0L,
+    val updateSignature: UpdateSignature = UpdateSignature.UNKNOWN,
 )
+
+enum class UpdateSignature { UNKNOWN, MATCH, DIFFERENT }
+
+private val certificateSha256 = Regex("[A-Fa-f0-9]{64}")
+
+fun compareUpdateSignatures(installed: List<String>, candidate: List<String>): UpdateSignature {
+    val local = installed.map(String::trim).filter(certificateSha256::matches).map(String::lowercase)
+    val remote = candidate.map(String::trim).filter(certificateSha256::matches)
+    if (local.isEmpty() || remote.isEmpty()) return UpdateSignature.UNKNOWN
+    return if (remote.any { it.lowercase() in local }) UpdateSignature.MATCH else UpdateSignature.DIFFERENT
+}
 
 fun MarketAppInfo.hasInstalledSplits(): Boolean =
     installedSplits.isNotBlank() && installedSplits != "0"

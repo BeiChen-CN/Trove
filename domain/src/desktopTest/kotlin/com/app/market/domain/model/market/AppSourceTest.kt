@@ -45,9 +45,12 @@ class AppSourceTest {
     }
 
     @Test
-    fun legacyMultiSelectionMigratesToSingleSource() {
-        assertEquals(setOf(AppSource.XIAOMI), AppSource.parse("xiaomi,vivo"))
+    fun searchSourcePreferencesPreserveAllValidSources() {
+        val selected = setOf(AppSource.XIAOMI, AppSource.VIVO)
+        assertEquals(selected, AppSource.parse(AppSource.serialize(selected)))
+        assertEquals(selected, AppSource.parse("vivo, invalid, xiaomi, vivo"))
         assertEquals(setOf(AppSource.WANDOUJIA), AppSource.parse("wandoujia"))
+        assertEquals(AppSource.Default, AppSource.parse("invalid"))
     }
 
     @Test

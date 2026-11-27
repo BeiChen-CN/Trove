@@ -153,6 +153,51 @@ internal class ReleaseApi(
         return githubReleaseEntry(ref, json.parseToJsonElement(response.bodyAsText()))
     }
 
+    suspend fun latestGithubRelease(ref: ReleaseRepositoryRef): GithubReleaseEntry? {
+        val response = getResponse("$GITHUB_API/repos/${ref.path}/releases/latest", GITHUB_JSON) ?: return null
+        return githubReleaseEntry(ref, json.parseToJsonElement(response.bodyAsText()))
+    }
+
+    internal data class RepositoryState(val archived: Boolean, val currentPath: String)
+
+    /** 仓库是否归档，以及改名或迁移后的实际路径；404 返回 null。 */
+    suspend fun repositoryState(ref: ReleaseRepositoryRef): RepositoryState? {
+        val project = if (ref.source == AppSource.GITHUB) "https://api.github.com/repos/${ref.path}"
+            else "https://gitlab.com/api/v4/projects/${ref.path.encodeURLParameter()}"
+        val token = if (ref.source == AppSource.GITHUB) tokens.token.trim() else ""
+        var response = client.get(project) {
+            header(HttpHeaders.UserAgent, "Trove")
+            header(HttpHeaders.Accept, GITHUB_JSON)
+            if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${token.trim()}")
+        }
+        when (response.status.value) {
+            404 -> return null
+            401 -> throw MarketException(if (token.isNotBlank()) "GitHub 令牌已失效，请在设置中重新登录" else "GitHub 拒绝了匿名请求，请在设置中登录 GitHub")
+            429, 403 -> throw MarketException("来源 API 请求次数已达上限，请在设置中登录 GitHub 以提升额度")
+        }
+        if (response.status.value in setOf(301, 302, 307, 308)) {
+            // GitHub 把改名后的仓库重定向到按 id 查询的地址；只跟随同一 API 主机，避免把令牌发往别处。
+            val location = response.headers[HttpHeaders.Location] ?: return null
+            val host = runCatching { Url(location).host }.getOrNull()
+            if (host != "api.github.com" && host != "gitlab.com") return null
+            response = client.get(location) {
+                header(HttpHeaders.UserAgent, "Trove")
+                header(HttpHeaders.Accept, GITHUB_JSON)
+                if (token.isNotBlank() && host == "api.github.com") header(HttpHeaders.Authorization, "Bearer ${token.trim()}")
+            }
+            when (response.status.value) {
+                404 -> return null
+                401, 429, 403 -> throw MarketException("来源 API 请求次数已达上限或登录已失效，请稍后重试或在设置中重新登录 GitHub")
+            }
+        }
+        if (response.status.value !in 200..299) throw MarketException("来源请求失败：HTTP ${response.status.value}")
+        val metadata = json.parseToJsonElement(response.bodyAsText())
+        // 重定向或改名后，元数据里的 full_name 才是仓库当前的路径。
+        val currentPath = parseReleaseRepository(ref.source, "https://github.com/${metadata.fdjString("full_name")}")?.path
+            ?: ref.path
+        return RepositoryState(metadata.fdjString("archived") == "true", currentPath)
+    }
+
     suspend fun latest(ref: ReleaseRepositoryRef, includePrereleases: Boolean = false): RepositoryRelease? {
         val project = if (ref.source == AppSource.GITHUB) "https://api.github.com/repos/${ref.path}"
             else "https://gitlab.com/api/v4/projects/${ref.path.encodeURLParameter()}"

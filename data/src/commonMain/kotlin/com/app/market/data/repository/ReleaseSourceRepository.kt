@@ -26,6 +26,9 @@ import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.GithubApkAsset
+import com.app.market.domain.model.market.GithubApkAvailability
+import com.app.market.domain.model.market.GithubApkStatus
 import com.app.market.domain.model.market.GithubReadme
 import com.app.market.domain.model.market.GithubRelease
 import com.app.market.domain.model.market.GithubReleasePage
@@ -39,9 +42,13 @@ import com.app.market.domain.repository.GithubRepository
 import com.app.market.domain.repository.InstalledPackagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import com.app.market.domain.repository.ReleaseChannel
+import com.app.market.domain.repository.ReleaseRules
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 /** Public release sources; package/repository associations survive process death. */
 internal class ReleaseSourceRepository(
@@ -62,9 +69,40 @@ internal class ReleaseSourceRepository(
     )
     private val mutex = Mutex()
     private val filterMutex = Mutex()
-    private data class CacheKey(val ref: ReleaseRepositoryRef, val prereleases: Boolean, val packageName: String?, val filter: String)
+    private data class CacheKey(val ref: ReleaseRepositoryRef, val prereleases: Boolean, val packageName: String?, val filter: String, val exclude: String = "")
     private val cache = mutableMapOf<CacheKey, Resolved>()
     private val refsById = mutableMapOf<Pair<AppSource, Long>, ReleaseRepositoryRef>()
+    private val rankingChecks = Semaphore(2)
+    private val rankingAvailability = LinkedHashMap<String, Pair<Long, GithubApkStatus>>()
+
+    suspend fun githubApkStatus(url: String): GithubApkStatus {
+        val ref = parseReleaseRepository(AppSource.GITHUB, url) ?: return GithubApkStatus(GithubApkAvailability.UNKNOWN)
+        val key = ref.path.lowercase()
+        return rankingChecks.withPermit {
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            mutex.withLock { rankingAvailability[key] }?.takeIf { now - it.first < 15 * 60_000 }?.let { return@withPermit it.second }
+            val release = try {
+                api.latestGithubRelease(ref)
+            } catch (error: MarketException) {
+                // 额度耗尽不是仓库本身的状态：短期缓存，避免每行重复撞限流。
+                if (!error.message.orEmpty().contains("上限")) throw error
+                GithubApkStatus(GithubApkAvailability.UNKNOWN, rateLimited = true).also { status ->
+                    mutex.withLock { rankingAvailability[key] = now to status }
+                }.let { return@withPermit it }
+            }
+            val available = release != null && preferredReleaseAssets(release.assets, cpuArchitecture).isNotEmpty()
+            val status = GithubApkStatus(
+                if (available) GithubApkAvailability.AVAILABLE else GithubApkAvailability.UNAVAILABLE,
+                release?.release?.publishedAt?.substringBefore('T').orEmpty(),
+            )
+            mutex.withLock {
+                rankingAvailability.remove(key)
+                if (rankingAvailability.size >= 256) rankingAvailability.remove(rankingAvailability.keys.first())
+                rankingAvailability[key] = now to status
+            }
+            status
+        }
+    }
 
     suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage {
         if (keyword.isBlank()) return SearchPage(emptyList(), false)
@@ -142,29 +180,53 @@ internal class ReleaseSourceRepository(
         "github-detail", key.ref.path.lowercase(), key.packageName, key.prereleases.toString(), key.filter, cpuArchitecture,
     )
 
-    suspend fun assetFilter(app: MarketAppInfo): String {
-        val ref = parseReleaseRepository(app.source, app.openLink) ?: storedRef(app.source, app.packageName) ?: return ""
-        return preferences.read(filterKey(ref, app.packageName)).orEmpty()
+    suspend fun assetFilter(app: MarketAppInfo): String = rules(app).include
+
+    /** 仅调整「文件名包含」，保留已有的排除规则与渠道。 */
+    suspend fun setAssetFilter(app: MarketAppInfo, filter: String) {
+        val current = rules(app)
+        setRules(app, current.copy(include = filter))
     }
 
-    suspend fun setAssetFilter(app: MarketAppInfo, filter: String) {
+    override suspend fun releaseRules(app: MarketAppInfo): ReleaseRules = rules(app)
+
+    override suspend fun setReleaseRules(app: MarketAppInfo, rules: ReleaseRules) = setRules(app, rules)
+
+    suspend fun rules(app: MarketAppInfo): ReleaseRules {
+        val ref = parseReleaseRepository(app.source, app.openLink) ?: storedRef(app.source, app.packageName)
+            ?: return ReleaseRules()
+        return ReleaseRules(
+            include = preferences.read(filterKey(ref, app.packageName)).orEmpty(),
+            exclude = preferences.read(excludeKey(ref, app.packageName)).orEmpty(),
+            channel = ReleaseChannel.fromToken(preferences.read(channelKey(app.source, app.packageName))),
+        )
+    }
+
+    suspend fun setRules(app: MarketAppInfo, rules: ReleaseRules) {
         val ref = parseReleaseRepository(app.source, app.openLink) ?: storedRef(app.source, app.packageName)
             ?: throw MarketException("应用仓库关联已失效，请重新搜索")
-        val value = filter.trim().ifEmpty { null }
+        val include = rules.include.trim().ifEmpty { null }
+        val exclude = rules.exclude.trim().ifBlank { null }
+        // 只要有任一规则（包含、排除或渠道），就把包名登记为该仓库的规则归属，供仓库检索和更新检查找到它。
+        val tracked = include != null || exclude != null || rules.channel != ReleaseChannel.SYSTEM
         filterMutex.withLock {
             val ownerKey = filterOwnerKey(ref)
             val ownersKey = filterOwnersKey(ref)
             val owners = preferences.read(ownersKey)?.lines()?.filter { it.isNotBlank() }
                 ?: listOfNotNull(preferences.read(ownerKey))
-            val updated = owners.filterNot { it == app.packageName } + listOfNotNull(app.packageName.takeIf { value != null })
+            val updated = owners.filterNot { it == app.packageName } + listOfNotNull(app.packageName.takeIf { tracked })
             preferences.update("release_asset_filters", PreferenceChanges(strings = mapOf(
-                filterKey(ref, app.packageName) to value,
+                filterKey(ref, app.packageName) to include,
+                excludeKey(ref, app.packageName) to exclude,
                 ownerKey to updated.lastOrNull(),
                 ownersKey to updated.joinToString("\n").ifEmpty { null },
             )))
         }
+        preferences.update("release_channels", PreferenceChanges(strings = mapOf(
+            channelKey(app.source, app.packageName) to rules.channel.token.takeIf { it != ReleaseChannel.SYSTEM.token },
+        )))
         preferences.put(associationKey(app.source, app.packageName), ref.link)
-        mutex.withLock { cache.keys.removeAll { it.ref == ref } }
+        mutex.withLock { cache.keys.removeAll { it.ref == ref && it.packageName == app.packageName } }
     }
 
     override suspend fun cachedReadme(app: MarketAppInfo): GithubReadme? {
@@ -194,9 +256,16 @@ internal class ReleaseSourceRepository(
         val ref = githubRef(app)
         val response = api.githubReleases(ref, page)
         val filter = preferences.read(filterKey(ref, app.packageName)).orEmpty()
+        val exclude = preferences.read(excludeKey(ref, app.packageName)).orEmpty()
         val result = response.content
         return GithubReleasePage(
-            result.entries.map { it.release.copy(hasApk = historyCandidates(it, filter).isNotEmpty()) },
+            result.entries.map { entry ->
+                val available = preferredReleaseAssets(entry.assets, cpuArchitecture)
+                entry.release.copy(
+                    hasApk = historyCandidates(entry, filter, exclude).isNotEmpty(),
+                    apkAssets = available.distinctBy { it.name }.map { GithubApkAsset(it.name, it.size) },
+                )
+            },
             result.nextPage,
         ).also { releasePage ->
             if (response.anonymous) {
@@ -212,14 +281,16 @@ internal class ReleaseSourceRepository(
     private fun releasesKey(ref: ReleaseRepositoryRef, packageName: String, page: Int, filter: String): String =
         pageContentKey("github-releases", ref.path.lowercase(), packageName, page.toString(), filter, cpuArchitecture)
 
-    override suspend fun downloadMeta(app: MarketAppInfo, release: GithubRelease): DownloadMeta {
+    override suspend fun downloadMeta(app: MarketAppInfo, release: GithubRelease, assetName: String?): DownloadMeta {
         val ref = githubRef(app)
         val entry = api.githubRelease(ref, release.id)
             ?.takeIf { it.release.id == release.id && it.release.tagName == release.tagName }
             ?: throw MarketException("所选 GitHub 发布已变化，请刷新发布列表")
         val filter = preferences.read(filterKey(ref, app.packageName)).orEmpty()
-        val candidates = historyCandidates(entry, filter)
-        if (candidates.isEmpty() && filter.isNotEmpty()) throw ReleaseAssetFilterException()
+        val exclude = preferences.read(excludeKey(ref, app.packageName)).orEmpty()
+        val candidates = if (assetName == null) historyCandidates(entry, filter, exclude)
+            else preferredReleaseAssets(entry.assets, cpuArchitecture).filter { it.name == assetName }
+        if (assetName == null && candidates.isEmpty() && filter.isNotEmpty()) throw ReleaseAssetFilterException()
         var inspectionFailure: Exception? = null
         var inspected = false
         val supportedAbis = cpuArchitecture.split(',').map { normalizeNativeAbi(it.trim()) }.toSet()
@@ -257,9 +328,13 @@ internal class ReleaseSourceRepository(
             ?: throw MarketException("应用仓库关联已失效，请重新搜索")
     }
 
-    private fun historyCandidates(entry: GithubReleaseEntry, filter: String): List<ReleaseAsset> =
-        preferredReleaseAssets(entry.assets, cpuArchitecture)
-            .filter { filter.isEmpty() || it.name.contains(filter, ignoreCase = true) }
+    private fun historyCandidates(entry: GithubReleaseEntry, include: String, exclude: String): List<ReleaseAsset> =
+        preferredReleaseAssets(entry.assets, cpuArchitecture).filter { matchesRules(it.name, include, exclude) }
+
+    /** 文件名须包含 include 且不含 exclude；两者都按子串匹配并忽略大小写。 */
+    private fun matchesRules(name: String, include: String, exclude: String): Boolean =
+        (include.isEmpty() || name.contains(include, ignoreCase = true)) &&
+            (exclude.isEmpty() || !name.contains(exclude, ignoreCase = true))
 
     suspend fun downloadMeta(source: AppSource, app: MarketAppInfo): DownloadMeta {
         val ref = parseReleaseRepository(source, app.openLink) ?: storedRef(source, app.packageName)
@@ -309,19 +384,27 @@ internal class ReleaseSourceRepository(
         refresh: Boolean = false,
         installedVersion: String = "",
     ): Resolved? {
-        val includePrereleases = preferences.read(IncludePrereleaseUpdatesKey) || isPrereleaseVersion(installedVersion)
         val packageName = expectedPackage ?: preferences.read(filterOwnerKey(ref))
+        val channel = packageName?.let { ReleaseChannel.fromToken(preferences.read(channelKey(ref.source, it))) }
+            ?: ReleaseChannel.SYSTEM
+        val includePrereleases = when (channel) {
+            ReleaseChannel.SYSTEM -> preferences.read(IncludePrereleaseUpdatesKey) || isPrereleaseVersion(installedVersion)
+            ReleaseChannel.STABLE -> false
+            ReleaseChannel.PRERELEASE -> true
+        }
         val filter = packageName?.let { preferences.read(filterKey(ref, it)) }.orEmpty()
-        val cacheKey = CacheKey(ref, includePrereleases, packageName, filter)
+        val exclude = packageName?.let { preferences.read(excludeKey(ref, it)) }.orEmpty()
+        val filtered = filter.isNotEmpty() || exclude.isNotEmpty()
+        val cacheKey = CacheKey(ref, includePrereleases, packageName, filter, exclude)
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         val cached = mutex.withLock { cache[cacheKey] }
         if (!refresh && cached != null && now - cached.fetchedAt < 5 * 60_000) return cached
         val release = api.latest(ref, includePrereleases) ?: run {
-            if (filter.isNotEmpty()) throw ReleaseAssetFilterException()
+            if (filtered) throw ReleaseAssetFilterException()
             return null
         }
         var firstFailure: Exception? = null
-        for (asset in preferredReleaseAssets(release.assets, cpuArchitecture).filter { filter.isEmpty() || it.name.contains(filter, ignoreCase = true) }) {
+        for (asset in preferredReleaseAssets(release.assets, cpuArchitecture).filter { matchesRules(it.name, filter, exclude) }) {
             val identity = try { inspector.inspect(mirror?.map(asset.url) ?: asset.url, asset.size) }
                 catch (error: CancellationException) { throw error }
                 catch (error: Exception) { if (firstFailure == null) firstFailure = error; continue }
@@ -329,7 +412,8 @@ internal class ReleaseSourceRepository(
             // 尚未绑定的搜索也要检查识别出的包名，防止绕过该应用已有规则。
             if (packageName == null) {
                 val identifiedFilter = preferences.read(filterKey(ref, identity.packageName)).orEmpty()
-                if (identifiedFilter.isNotEmpty() && !asset.name.contains(identifiedFilter, ignoreCase = true)) continue
+                val identifiedExclude = preferences.read(excludeKey(ref, identity.packageName)).orEmpty()
+                if (!matchesRules(asset.name, identifiedFilter, identifiedExclude)) continue
             }
             val app = MarketAppInfo(
                 appId = fdroidStableId(ref.link + "#" + identity.packageName), packageName = identity.packageName,
@@ -351,10 +435,10 @@ internal class ReleaseSourceRepository(
             return resolved
         }
         firstFailure?.let {
-            if (filter.isNotEmpty()) throw MarketException("无法读取符合筛选条件的 Release APK 信息")
+            if (filtered) throw MarketException("无法读取符合筛选条件的 Release APK 信息")
             throw MarketException("无法读取 Release APK 信息：${it.message}")
         }
-        if (filter.isNotEmpty()) throw ReleaseAssetFilterException()
+        if (filtered) throw ReleaseAssetFilterException()
         return null
     }
 
@@ -366,6 +450,12 @@ internal class ReleaseSourceRepository(
 
     private fun filterKey(ref: ReleaseRepositoryRef, packageName: String) =
         StringPreferenceKey("release_asset_filters", "${ref.source.token}.${ref.path}#$packageName")
+
+    private fun excludeKey(ref: ReleaseRepositoryRef, packageName: String) =
+        StringPreferenceKey("release_asset_filters", "${ref.source.token}.${ref.path}#$packageName!exclude")
+
+    private fun channelKey(source: AppSource, packageName: String) =
+        StringPreferenceKey("release_channels", "${source.token}.$packageName")
 
     private fun filterOwnerKey(ref: ReleaseRepositoryRef) =
         StringPreferenceKey("release_asset_filters", "${ref.source.token}.${ref.path}#owner")

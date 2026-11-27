@@ -127,9 +127,6 @@ internal class ThemePreferencesRepositoryImpl(
         return firstValue
     }
 
-    override suspend fun setColorSchemeMode(value: String) =
-        preferences.put(ThemePreferenceKeys.ColorSchemeMode, ColorSchemeModeTokens.fromToken(value))
-
     override suspend fun setColorMode(value: ThemeColorMode) =
         preferences.put(ThemePreferenceKeys.ColorMode, value.key)
 

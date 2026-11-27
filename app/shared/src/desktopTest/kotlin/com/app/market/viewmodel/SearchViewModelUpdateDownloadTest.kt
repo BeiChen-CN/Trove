@@ -59,13 +59,13 @@ class SearchViewModelUpdateDownloadTest {
             viewModel.searchWith("first")
             advanceUntilIdle()
             viewModel.setKeyword("current")
-            viewModel.setSearchSource(AppSource.FDROID_TUNA)
+            viewModel.setSearchSource(AppSource.FDROID)
             advanceUntilIdle()
-            assertEquals(setOf(AppSource.FDROID_TUNA), preferences.searchSources.value)
-            assertEquals(listOf(AppSource.HONOR to "first", AppSource.FDROID_TUNA to "current"), sources.searchRequests)
+            assertEquals(setOf(AppSource.FDROID), preferences.searchSources.value)
+            assertEquals(listOf(AppSource.HONOR to "first", AppSource.FDROID to "current"), sources.searchRequests)
             assertEquals("current", viewModel.uiState.value.activeKeyword)
-            assertEquals(setOf(AppSource.FDROID_TUNA), viewModel.uiState.value.sources)
-            viewModel.setSearchSource(AppSource.FDROID_TUNA)
+            assertEquals(setOf(AppSource.FDROID), viewModel.uiState.value.sources)
+            viewModel.setSearchSource(AppSource.FDROID)
             advanceUntilIdle()
             assertEquals(2, sources.searchRequests.size)
         } finally { Dispatchers.resetMain() }
@@ -89,6 +89,73 @@ class SearchViewModelUpdateDownloadTest {
             assertEquals("pending", viewModel.uiState.value.activeKeyword)
             assertEquals(false, viewModel.uiState.value.loading)
             assertEquals(setOf(AppSource.FDROID_TUNA), viewModel.uiState.value.sources)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun multiSourceSearchKeepsAlternateVersionsFromLaterPages() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val app = honorApp()
+            val sources = RecordingSearchSources().apply {
+                sourcePages[AppSource.HONOR to 0] = SearchPage(listOf(app), false)
+                sourcePages[AppSource.VIVO to 0] = SearchPage(emptyList(), true)
+                sourcePages[AppSource.VIVO to 1] = SearchPage(listOf(app.copy(
+                    source = AppSource.VIVO, versionCode = app.versionCode + 10, downloadBlockReason = "Unavailable",
+                )), true)
+                sourcePages[AppSource.VIVO to 2] = SearchPage(listOf(app.copy(
+                    source = AppSource.VIVO, versionCode = app.versionCode + 5,
+                )), false)
+            }
+            val prefs = SearchPreferences()
+            val vm = searchViewModel(sources, RecordingDownloads(), prefs)
+            advanceUntilIdle()
+            val selected = setOf(AppSource.HONOR, AppSource.VIVO)
+            vm.setSearchSources(selected)
+            advanceUntilIdle()
+            vm.searchWith("contacts")
+            advanceUntilIdle()
+
+            assertEquals(selected, prefs.searchSources.value)
+            assertEquals(selected, sources.searchRequests.map { it.first }.toSet())
+            vm.loadMore()
+            advanceUntilIdle()
+            val withBlockedVersion = vm.uiState.value.results.single()
+            assertEquals(AppSource.HONOR, withBlockedVersion.app.source)
+            assertEquals(listOf(app.versionCode, app.versionCode + 10), withBlockedVersion.candidates.map { it.app.versionCode })
+
+            vm.loadMore()
+            advanceUntilIdle()
+            val withDownloadableVersion = vm.uiState.value.results.single()
+            assertEquals(AppSource.VIVO, withDownloadableVersion.app.source)
+            assertEquals(listOf(app.versionCode + 5, app.versionCode), withDownloadableVersion.candidates.map { it.app.versionCode })
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
+    fun firstPageFailureCanBeRetriedWithoutDiscardingOtherSources() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val app = honorApp()
+            val sources = RecordingSearchSources().apply {
+                sourcePages[AppSource.HONOR to 0] = SearchPage(listOf(app), false)
+                sourcePages[AppSource.VIVO to 0] = SearchPage(listOf(app.copy(source = AppSource.VIVO)), false)
+                failingSourcePages += AppSource.VIVO to 0
+            }
+            val prefs = SearchPreferences().apply { searchSources.value = setOf(AppSource.HONOR, AppSource.VIVO) }
+            val vm = searchViewModel(sources, RecordingDownloads(), prefs)
+            advanceUntilIdle()
+            vm.searchWith("contacts")
+            advanceUntilIdle()
+            assertEquals(AppSource.HONOR, vm.uiState.value.results.single().app.source)
+            assertEquals(true, vm.uiState.value.paginationFailed)
+
+            sources.failingSourcePages.clear()
+            vm.loadMore(retry = true)
+            advanceUntilIdle()
+            assertEquals(setOf(AppSource.HONOR, AppSource.VIVO), vm.uiState.value.results.single().candidates.map { it.app.source }.toSet())
+            assertEquals(1, sources.searchRequests.count { it.first == AppSource.HONOR })
+            assertEquals(false, vm.uiState.value.paginationFailed)
         } finally { Dispatchers.resetMain() }
     }
 
@@ -334,6 +401,8 @@ private class RecordingSearchSources : MarketSourceRepository {
     val searchRequests = mutableListOf<Pair<AppSource, String>>()
     val pageRequests = mutableListOf<Int>()
     val pages = mutableMapOf<Int, SearchPage>()
+    val sourcePages = mutableMapOf<Pair<AppSource, Int>, SearchPage>()
+    val failingSourcePages = mutableSetOf<Pair<AppSource, Int>>()
     var holdHonorSearch: CompletableDeferred<Unit>? = null
     var holdPage: Int? = null
     var pageGate: CompletableDeferred<Unit>? = null
@@ -364,8 +433,8 @@ private class RecordingSearchSources : MarketSourceRepository {
                 throw error
             }
         }
-        if (page in failingPages) error("page unavailable")
-        return pages[page] ?: SearchPage(emptyList(), false)
+        if (page in failingPages || (source to page) in failingSourcePages) error("page unavailable")
+        return sourcePages[source to page] ?: pages[page] ?: SearchPage(emptyList(), false)
     }
     override suspend fun appDetail(
         source: AppSource,

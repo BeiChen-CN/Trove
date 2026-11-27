@@ -5,9 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.installer.SavedPackage
 import com.app.market.domain.repository.DownloadRepository
+import com.app.market.domain.repository.AppLanguageRepository
 import com.app.market.domain.repository.SavedPackageRepository
+import com.app.market.platform.AppStrings
 import com.app.market.platform.UiPlatform
-import kotlinx.coroutines.Job
+import com.app.market.resources.Res
+import com.app.market.resources.saved_package_export_failed
+import com.app.market.resources.saved_package_exported
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,10 +29,11 @@ class SavedPackagesViewModel(
     private val service: SavedPackageRepository,
     private val downloads: DownloadRepository,
     private val uiPlatform: UiPlatform,
+    appLanguagePreferences: AppLanguageRepository? = null,
 ) : ViewModel() {
+    private val strings = AppStrings(appLanguagePreferences)
     private val _uiState = MutableStateFlow(SavedPackagesUiState(loading = true))
     val uiState: StateFlow<SavedPackagesUiState> = _uiState.asStateFlow()
-    private var installRequestJob: Job? = null
 
     init {
         refresh()
@@ -53,22 +58,23 @@ class SavedPackagesViewModel(
                 installedPackage = null,
             )
         }
-        installRequestJob = viewModelScope.launch {
+        viewModelScope.launch {
             runCatchingCancellable { service.install(pkg.id) }
                 .onFailure { clearInstallingPackage(pkg.id) }
         }
     }
 
-    fun cancelInstall() {
-        val pkg = _uiState.value.installingPackage ?: return
-        clearInstallingPackage(pkg.id)
-        installRequestJob?.cancel()
-        installRequestJob = null
-        downloads.cancel(pkg.packageName)
-    }
-
     fun dismissInstallSuccess() {
         _uiState.update { it.copy(installedPackage = null) }
+    }
+
+    fun export(pkg: SavedPackage) {
+        val artifact = pkg.artifacts.singleOrNull() ?: return
+        viewModelScope.launch {
+            val exported = runCatchingCancellable { uiPlatform.exportFile(artifact.uri, artifact.fileName.ifBlank { pkg.fileName }) }
+                .getOrDefault(false)
+            uiPlatform.showToast(strings.getString(if (exported) Res.string.saved_package_exported else Res.string.saved_package_export_failed))
+        }
     }
 
     fun delete(pkg: SavedPackage) {

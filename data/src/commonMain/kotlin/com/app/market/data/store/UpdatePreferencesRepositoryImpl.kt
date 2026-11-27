@@ -99,7 +99,7 @@ internal class UpdatePreferencesRepositoryImpl(
             },
             observe("homePage", preferences.observe(UpdatePreferenceKeys.HomePage)) { _homePage.value = HomePage.fromToken(it) },
             observe("searchSources", preferences.observe(UpdatePreferenceKeys.SearchSources)) {
-                _searchSources.value = AppSource.parse(it)
+                _searchSources.value = AppSource.parse(it).forSearch()
             },
             observe("todaySource", preferences.observe(UpdatePreferenceKeys.TodaySource)) {
                 _todaySource.value = AppSource.fromToken(it).todayOrDefault()
@@ -180,7 +180,13 @@ internal class UpdatePreferencesRepositoryImpl(
         preferences.put(UpdatePreferenceKeys.HomePage, value.token)
 
     override suspend fun setSearchSources(value: Set<AppSource>) =
-        preferences.put(UpdatePreferenceKeys.SearchSources, AppSource.serialize(value.ifEmpty { AppSource.Default }))
+        preferences.put(UpdatePreferenceKeys.SearchSources, AppSource.serialize(value.forSearch()))
+
+    private fun Set<AppSource>.forSearch(): Set<AppSource> = when {
+        isEmpty() -> AppSource.Default
+        AppSource.FDROID_TUNA in this -> this - AppSource.FDROID_TUNA + AppSource.FDROID
+        else -> this
+    }
 
     override suspend fun setTodaySource(value: AppSource) =
         preferences.put(UpdatePreferenceKeys.TodaySource, value.todayOrDefault().token)

@@ -25,6 +25,10 @@ internal interface PreferencesDataSource {
     }
 }
 
+internal interface BackupPreferencesDataSource : PreferencesDataSource {
+    suspend fun snapshot(namespace: String): Map<String, String>
+}
+
 /** One atomic update within a single preference namespace. Null removes the key. */
 data class PreferenceChanges(
     val strings: Map<StringPreferenceKey, String?> = emptyMap(),

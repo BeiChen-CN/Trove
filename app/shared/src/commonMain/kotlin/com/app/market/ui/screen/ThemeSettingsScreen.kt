@@ -3,13 +3,6 @@ package com.app.market.ui.screen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.app.market.domain.model.theme.ThemeColorMode
@@ -61,17 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.platform.isBlurSettingSupported
 import com.app.market.platform.isPredictiveBackSupported
-import com.app.market.domain.repository.ColorSchemeModeTokens
 import com.app.market.resources.Res
 import com.app.market.resources.theme
-import com.app.market.resources.theme_color_scheme
-import com.app.market.resources.theme_color_scheme_summary
-import com.app.market.resources.theme_color_scheme_dark
-import com.app.market.resources.theme_color_scheme_light
-import com.app.market.resources.theme_color_scheme_monet_dark
-import com.app.market.resources.theme_color_scheme_monet_light
-import com.app.market.resources.theme_color_scheme_monet_system
-import com.app.market.resources.theme_color_scheme_system
 import com.app.market.resources.theme_enable_blur
 import com.app.market.resources.theme_enable_blur_summary
 import com.app.market.resources.theme_enable_glass
@@ -115,17 +99,6 @@ internal fun paletteStyleRes(style: ThemePaletteStyle): StringResource = when (s
     ThemePaletteStyle.CONTENT -> Res.string.theme_palette_content
 }
 
-/** 配色模式 token → 设置项文案。 */
-@Composable
-private fun colorSchemeModeLabel(token: String): String = when (token) {
-    ColorSchemeModeTokens.Light -> stringResource(Res.string.theme_color_scheme_light)
-    ColorSchemeModeTokens.Dark -> stringResource(Res.string.theme_color_scheme_dark)
-    ColorSchemeModeTokens.MonetSystem -> stringResource(Res.string.theme_color_scheme_monet_system)
-    ColorSchemeModeTokens.MonetLight -> stringResource(Res.string.theme_color_scheme_monet_light)
-    ColorSchemeModeTokens.MonetDark -> stringResource(Res.string.theme_color_scheme_monet_dark)
-    else -> stringResource(Res.string.theme_color_scheme_system)
-}
-
 @Composable
 fun ThemeSettingsScreen(
     viewModel: ThemeSettingsViewModel,
@@ -136,7 +109,6 @@ fun ThemeSettingsScreen(
     ThemeSettingsContent(
         state = state,
         onBack = onBack,
-        onColorSchemeMode = viewModel::setColorSchemeMode,
         onColorMode = viewModel::setColorMode,
         onColorSource = viewModel::setColorSource,
         onSeedColor = viewModel::setSeedColor,
@@ -159,7 +131,6 @@ fun ThemeSettingsScreen(
 private fun ThemeSettingsContent(
     state: ThemeSettingsUiState,
     onBack: () -> Unit,
-    onColorSchemeMode: (String) -> Unit,
     onColorMode: (ThemeColorMode) -> Unit,
     onColorSource: (ThemeColorSource) -> Unit,
     onSeedColor: (Long?) -> Unit,

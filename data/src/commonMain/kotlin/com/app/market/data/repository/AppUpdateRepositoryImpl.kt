@@ -61,7 +61,13 @@ internal class AppUpdateRepositoryImpl(
         )
     }
 
-    override suspend fun resolveDownloadUrl(url: String): String = mirror?.map(url) ?: url
+    override suspend fun resolveDownloadUrl(url: String, useMirror: Boolean): String =
+        if (useMirror) mirror?.map(url) ?: url else url
+
+    override suspend fun isMirrorConfigured(): Boolean {
+        val mirror = mirror ?: return false
+        return mirror.map(PROBE_URL) != PROBE_URL
+    }
 
     private suspend fun inspect(url: String, size: Long): com.app.market.data.remote.releases.ReleaseApkIdentity? =
         try {
@@ -93,5 +99,6 @@ internal class AppUpdateRepositoryImpl(
     private companion object {
         const val LATEST_RELEASE_URL = "https://api.github.com/repos/BeiChen-CN/Trove/releases/latest"
         val VERSION_CODE_IN_ASSET = Regex("""-(\d+)\.apk$""", RegexOption.IGNORE_CASE)
+        const val PROBE_URL = "https://github.com/Trove/Trove/releases/download/x/y.apk"
     }
 }

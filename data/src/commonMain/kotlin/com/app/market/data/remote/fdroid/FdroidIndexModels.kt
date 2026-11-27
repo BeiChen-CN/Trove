@@ -66,7 +66,12 @@ internal data class FdroidIndexManifest(
     val versionCode: Long = 0L,
     val usesSdk: FdroidIndexSdk? = null,
     val signer: FdroidIndexSigner? = null,
+    val usesPermission: List<FdroidIndexPermission> = emptyList(),
+    val usesPermissionSdk23: List<FdroidIndexPermission> = emptyList(),
 )
+
+@Serializable
+internal data class FdroidIndexPermission(val name: String = "")
 
 @Serializable
 internal data class FdroidIndexSdk(
@@ -163,6 +168,7 @@ internal data class FdroidFragmentVersion(
     val signers: List<String> = emptyList(),
     val whatsNew: Map<String, String> = emptyMap(),
     val antiFeatures: List<String> = emptyList(),
+    val declaredPermissions: List<String> = emptyList(),
 )
 
 /** 缓存元数据（meta.json）：以 entry.json 的索引哈希判断缓存是否仍然新鲜。 */
@@ -172,6 +178,7 @@ internal data class FdroidIndexMeta(
     val indexTimestamp: Long = 0L,
     val numPackages: Int = 0,
     val fetchedAtMs: Long = 0L,
+    val schemaVersion: Int = 0,
 )
 
 /**

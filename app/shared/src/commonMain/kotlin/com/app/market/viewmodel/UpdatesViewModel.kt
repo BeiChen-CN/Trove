@@ -31,6 +31,7 @@ import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.platform.UiPlatform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +111,26 @@ class UpdatesViewModel(
     val exactSearch: StateFlow<Boolean> = prefs.exactSearch
     val searchDiagnostics: StateFlow<Boolean> = prefs.searchDiagnostics
     internal val searchDiagnosticEvents = SearchDiagnostics.buffer.events
+
+    /** 更新页多选的包名；只影响批量操作，不写入持久化。 */
+    private val _selected = MutableStateFlow<Set<String>>(emptySet())
+    val selected: StateFlow<Set<String>> = _selected.asStateFlow()
+
+    fun toggleSelection(app: MarketAppInfo) = _selected.update { current ->
+        if (app.packageName in current) current - app.packageName else current + app.packageName
+    }
+
+    fun clearSelection() {
+        _selected.value = emptySet()
+    }
+
+    /** 忽略 [apps] 中当前被选中的应用的当前版本；执行后退出多选。 */
+    fun ignoreOnceSelected(apps: List<MarketAppInfo>) = persist {
+        val chosen = _selected.value
+        apps.filter { it.packageName in chosen }.forEach { prefs.ignoreOnce(it) }
+        _selected.value = emptySet()
+    }
+
     fun setSearchDiagnostics(value: Boolean) = persist { prefs.setSearchDiagnostics(value) }
     fun clearSearchDiagnostics() = SearchDiagnostics.buffer.clear()
     val updateSource: StateFlow<AppSource> = prefs.updateSource
@@ -199,7 +220,7 @@ class UpdatesViewModel(
     fun setDetectClipboardLinks(value: Boolean) = persist { prefs.setDetectClipboardLinks(value) }
     fun setStripAppNameSubtitle(value: Boolean) = persist { prefs.setStripAppNameSubtitle(value) }
     fun setHomePage(value: HomePage) = persist { prefs.setHomePage(value) }
-    fun setSearchSource(value: AppSource) = persist { prefs.setSearchSources(setOf(value)) }
+    fun setSearchSources(value: Set<AppSource>) = persist { prefs.setSearchSources(value) }
     fun setUpdateSource(value: AppSource) = persist { prefs.setUpdateSource(value) }
     fun setIncludePrereleaseUpdates(value: Boolean) = persist { features.setIncludePrereleaseUpdates(value) }
     fun setFdroidMirror(value: FdroidMirror) = persist { features.setFdroidMirror(value) }
@@ -242,6 +263,8 @@ class UpdatesViewModel(
     }
 
     private fun runCheck(retryOnly: Boolean = false) {
+        // 重新检查会替换列表，旧的选择不再对应可见条目。
+        _selected.value = emptySet()
         checkJob?.cancel()
         _raw.update { it.copy(loading = true, checkFailed = false, cancelled = false, appListPermissionRequired = false) }
         checkJob = viewModelScope.launch {

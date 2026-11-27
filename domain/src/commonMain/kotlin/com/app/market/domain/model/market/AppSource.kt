@@ -291,6 +291,11 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
     APKPURE("apkpure", SourceCapabilities(
         supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
         reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
+    )),
+    FDROID_CUSTOM("fdroid_custom", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = true,
+        supportsHistoricalVersions = true,
     ));
 
     companion object {
@@ -304,11 +309,8 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
 
         fun parse(raw: String?): Set<AppSource> {
             if (raw.isNullOrBlank()) return Default
-            // 旧版本允许多选；设置页改为单选后按枚举顺序保留第一个有效来源。
-            val selected = entries.firstOrNull { source ->
-                raw.split(',').any { it.trim() == source.token }
-            }
-            return selected?.let(::setOf) ?: Default
+            val tokens = raw.split(',').mapTo(hashSetOf()) { it.trim() }
+            return entries.filterTo(linkedSetOf()) { it.token in tokens }.ifEmpty { Default }
         }
 
         fun serialize(sources: Set<AppSource>): String =

@@ -2,6 +2,7 @@ package com.app.market.ui.screen
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -18,6 +20,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.app.market.domain.model.market.GithubRelease
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.resources.*
 import com.app.market.ui.component.AppTextButton
@@ -26,10 +29,13 @@ import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.component.SectionTitle
+import com.app.market.ui.util.formatSize
 import com.app.market.viewmodel.GithubRepositoryViewModel
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -44,6 +50,7 @@ fun GithubRepositoryScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var showReadme by rememberSaveable { mutableStateOf(true) }
+    var chooseAssetFor by remember(app) { mutableStateOf<GithubRelease?>(null) }
 
     MarketScaffold(title = stringResource(Res.string.github_repository), onBack = onBack) { padding, backdrop, scroll ->
         LazyColumn(
@@ -104,8 +111,15 @@ fun GithubRepositoryScreen(
                             enabled = release.id !in state.pendingDownloads,
                             onClick = { viewModel.download(app, release) },
                         )
-                        if (release.id in state.failedDownloads) Text(stringResource(Res.string.github_release_download_failed))
                     }
+                    if (release.apkAssets.isNotEmpty()) {
+                        AppTextButton(
+                            text = stringResource(Res.string.github_choose_apk),
+                            enabled = release.id !in state.pendingDownloads,
+                            onClick = { chooseAssetFor = release },
+                        )
+                    }
+                    if (release.id in state.failedDownloads) Text(stringResource(Res.string.github_release_download_failed))
                     if (release.htmlUrl.startsWith("https://github.com/")) {
                         AppTextButton(text = stringResource(Res.string.github_open_page), onClick = { uriHandler.openUri(release.htmlUrl) })
                     }
@@ -128,6 +142,21 @@ fun GithubRepositoryScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+    chooseAssetFor?.let { release ->
+        WindowDialog(show = true, title = stringResource(Res.string.github_choose_apk), onDismissRequest = { chooseAssetFor = null }) {
+            Column {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).scrollEndHaptic().overScrollVertical()) {
+                    items(release.apkAssets, key = { it.name }) { asset ->
+                        ArrowPreference(title = asset.name, summary = formatSize(asset.size).takeIf(String::isNotBlank), onClick = {
+                            chooseAssetFor = null
+                            viewModel.download(app, release, asset.name)
+                        })
+                    }
+                }
+                AppTextButton(stringResource(Res.string.cancel), { chooseAssetFor = null }, Modifier.fillMaxWidth())
             }
         }
     }

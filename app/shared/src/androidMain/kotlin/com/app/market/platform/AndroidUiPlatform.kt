@@ -24,6 +24,7 @@ import java.net.URL
 class AndroidUiPlatform(
     private val context: Context,
     private val permissions: AndroidPermissionCoordinator,
+    private val exporter: AndroidFileExporter,
 ) : UiPlatform {
     override val packageInstallationSupported: Boolean = true
 
@@ -110,6 +111,9 @@ class AndroidUiPlatform(
 
     override fun requestPostNotificationsPermission(onResult: () -> Unit): Boolean =
         permissions.requestNotifications(onResult)
+
+    override suspend fun exportFile(sourceUri: String, suggestedName: String): Boolean =
+        exporter.export(context, sourceUri, suggestedName)
 
     override suspend fun saveImageToPictures(url: String, fileName: String): ImageSaveResult =
         withContext(Dispatchers.IO) {

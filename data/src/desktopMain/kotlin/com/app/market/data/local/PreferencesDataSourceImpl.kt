@@ -13,7 +13,7 @@ import java.nio.file.StandardCopyOption
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 
-internal class PreferencesDataSourceImpl : PreferencesDataSource {
+internal class PreferencesDataSourceImpl : BackupPreferencesDataSource {
     private val file = File(System.getProperty("user.home"), ".app-market/config.properties")
 
     @Volatile
@@ -35,6 +35,13 @@ internal class PreferencesDataSourceImpl : PreferencesDataSource {
     override fun observe(key: BooleanPreferenceKey): Flow<Boolean> = synchronized(stateLock) {
         booleanStates.getOrPut(key) {
             MutableStateFlow(values.getProperty(key(key.namespace, key.name))?.toBooleanStrictOrNull() ?: key.default)
+        }
+    }
+
+    override suspend fun snapshot(namespace: String): Map<String, String> = synchronized(stateLock) {
+        val prefix = "$namespace."
+        values.stringPropertyNames().filter { it.startsWith(prefix) }.associate {
+            it.removePrefix(prefix) to values.getProperty(it)
         }
     }
 

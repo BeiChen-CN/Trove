@@ -185,8 +185,9 @@ fun AboutScreen(
             upToDate = updateState.upToDate,
             error = updateState.error,
             installSupported = uiPlatform.packageInstallationSupported,
+            mirrorConfigured = updateState.mirrorConfigured,
             onDismiss = updateViewModel::dismiss,
-            onInstall = updateViewModel::startUpdate,
+            onInstall = { updateViewModel.startUpdate(it) },
             onOpenRelease = onOpenUrl,
         )
     }

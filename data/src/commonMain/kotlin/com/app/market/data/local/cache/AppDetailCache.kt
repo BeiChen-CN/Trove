@@ -41,7 +41,7 @@ internal class AppDetailCache(
 
     private suspend fun scope(source: AppSource): AppDetailRequestScope? = when (source) {
         // Release 详情可能来自认证仓库。Google 版本查询和三星 ODC 的路由独立于该详情上下文。
-        AppSource.GITHUB, AppSource.GITLAB, AppSource.GOOGLE, AppSource.SAMSUNG -> null
+        AppSource.GITHUB, AppSource.GITLAB, AppSource.GOOGLE, AppSource.SAMSUNG, AppSource.FDROID_CUSTOM -> null
         AppSource.XIAOMI -> if (isXiaomiAnonymous) AppDetailRequestScope(source, profile = profiles.load(source)) else null
         AppSource.VIVO, AppSource.HONOR, AppSource.HUAWEI -> AppDetailRequestScope(source, profile = profiles.load(source))
         AppSource.OPPO -> {

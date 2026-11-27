@@ -8,6 +8,7 @@ import com.app.market.resources.source_aptoide
 import com.app.market.resources.source_google
 import com.app.market.resources.source_fdroid
 import com.app.market.resources.source_fdroid_tuna
+import com.app.market.resources.source_fdroid_custom
 import com.app.market.resources.source_izzyondroid
 import com.app.market.resources.source_github
 import com.app.market.resources.source_gitlab
@@ -43,6 +44,7 @@ fun appSourceLabel(source: AppSource): String = when (source) {
     AppSource.KUAIBAO -> stringResource(Res.string.source_kuaibao)
     AppSource.FDROID -> stringResource(Res.string.source_fdroid)
     AppSource.FDROID_TUNA -> stringResource(Res.string.source_fdroid_tuna)
+    AppSource.FDROID_CUSTOM -> stringResource(Res.string.source_fdroid_custom)
     AppSource.TENCENT -> stringResource(Res.string.source_tencent)
     AppSource.BOX7723 -> stringResource(Res.string.source_box7723)
     AppSource.APPCHINA -> stringResource(Res.string.source_appchina)

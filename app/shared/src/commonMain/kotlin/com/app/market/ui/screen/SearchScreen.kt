@@ -60,6 +60,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.isDownloadBlocked
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
 import com.app.market.resources.apkpure_open_website
@@ -79,22 +80,32 @@ import com.app.market.resources.search_more
 import com.app.market.resources.search_more_retry
 import com.app.market.resources.search_repository_hint
 import com.app.market.resources.search_history
-import com.app.market.resources.search_sources
+import com.app.market.resources.search_candidate_download_unavailable
+import com.app.market.ui.component.updateSignatureLabel
+import com.app.market.resources.search_candidate_size_unknown
+import com.app.market.resources.search_candidate_version_unknown
+import com.app.market.resources.search_compare_sources
+import com.app.market.resources.search_collapse_sources
+import com.app.market.resources.source_version_build
 import com.app.market.resources.switch_search_source
 import com.app.market.resources.update
 import com.app.market.ui.component.AdaptiveTopAppBar
 import com.app.market.ui.component.AppRow
+import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.ui.component.LocalMainTabNavigation
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.PageVerticalPadding
-import com.app.market.ui.component.SourcePickerDialog
+import com.app.market.ui.component.SearchSourcesDialog
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.appSourceLabel
+import com.app.market.ui.util.formatSize
 import com.app.market.ui.util.installActionText
 import com.app.market.ui.util.rememberIsWideScreen
 import com.app.market.viewmodel.SearchUiState
 import com.app.market.viewmodel.SearchViewModel
+import com.app.market.viewmodel.searchCandidateId
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
@@ -109,6 +120,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Replace
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -206,6 +218,7 @@ fun SearchTab(
                     title = stringResource(Res.string.nav_search),
                     color = barColor,
                     scrollBehavior = scrollBehavior,
+                    navigationIcon = LocalMainTabNavigation.current,
                     actions = {
                         // 与推荐页保持一致：顶栏用图标按钮打开换源，而不是文字按钮。
                         IconButton(onClick = {
@@ -219,50 +232,57 @@ fun SearchTab(
                         }
                     },
                     bottomContent = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            InputField(
-                                query = state.keyword,
-                                onQueryChange = viewModel::setKeyword,
-                                onSearch = {
-                                    viewModel.runSearch()
-                                    dismissSearchInput()
-                                },
-                                expanded = searchExpanded,
-                                onExpandedChange = { searchExpanded = it },
-                                label = stringResource(
-                                    when {
-                                        state.sources.any { it == AppSource.GITHUB || it == AppSource.GITLAB } ->
-                                            Res.string.search_repository_hint
-                                        state.sources.any { it == AppSource.LSPOSED } ->
-                                            Res.string.search_lsposed_hint
-                                        else -> Res.string.search_hint
-                                    },
-                                ),
-                                interactionSource = interactionSource,
-                                modifier = Modifier
-                                    .focusRequester(focusRequester)
-                                    .weight(1f)
-                                    .padding(horizontal = 12.dp)
-                                    .padding(bottom = 6.dp).then(collapsingTopPadding),
-                            )
-                            AnimatedVisibility(
-                                visible = searchActive,
-                                enter = expandHorizontally() + fadeIn(),
-                                exit = shrinkHorizontally() + fadeOut(),
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = stringResource(Res.string.cancel),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MiuixTheme.colorScheme.primary,
+                                InputField(
+                                    query = state.keyword,
+                                    onQueryChange = viewModel::setKeyword,
+                                    onSearch = {
+                                        viewModel.runSearch()
+                                        dismissSearchInput()
+                                    },
+                                    expanded = searchExpanded,
+                                    onExpandedChange = { searchExpanded = it },
+                                    label = stringResource(
+                                        when {
+                                            state.sources.all { it == AppSource.GITHUB || it == AppSource.GITLAB } ->
+                                                Res.string.search_repository_hint
+                                            state.sources.singleOrNull() == AppSource.LSPOSED ->
+                                                Res.string.search_lsposed_hint
+                                            else -> Res.string.search_hint
+                                        },
+                                    ),
+                                    interactionSource = interactionSource,
                                     modifier = Modifier
-                                        .padding(start = 4.dp, end = 16.dp)
-                                        .padding(bottom = 6.dp).then(collapsingTopPadding)
-                                        .clickable(interactionSource = null, indication = null, onClick = cancelSearch),
+                                        .focusRequester(focusRequester)
+                                        .weight(1f)
+                                        .padding(horizontal = 12.dp)
+                                        .padding(bottom = 6.dp).then(collapsingTopPadding),
                                 )
+                                AnimatedVisibility(
+                                    visible = searchActive,
+                                    enter = expandHorizontally() + fadeIn(),
+                                    exit = shrinkHorizontally() + fadeOut(),
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.cancel),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MiuixTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .padding(start = 4.dp, end = 16.dp)
+                                            .padding(bottom = 6.dp).then(collapsingTopPadding)
+                                            .clickable(interactionSource = null, indication = null, onClick = cancelSearch),
+                                    )
+                                }
                             }
+                            SourceShortcutRow(
+                                selected = state.sources,
+                                onSelect = viewModel::setSearchSource,
+                                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp),
+                            )
                         }
                     },
                 )
@@ -304,15 +324,9 @@ fun SearchTab(
             }
         }
     }
-    // 与推荐页共用同一个来源选择器：单选项、选中即关闭。
-    SourcePickerDialog(
-        show = showSourcePicker,
-        title = stringResource(Res.string.search_sources),
-        options = AppSource.entries,
-        selected = state.sources.firstOrNull(),
-        onSelect = { source -> source?.let(viewModel::setSearchSource) },
-        onDismiss = { showSourcePicker = false },
-    )
+    if (showSourcePicker) {
+        SearchSourcesDialog(state.sources, viewModel::setSearchSources, { showSourcePicker = false })
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -341,6 +355,7 @@ private fun SearchResultsList(
     val openText = stringResource(Res.string.open)
     val reserveText = stringResource(Res.string.reserve)
     val noResults = stringResource(Res.string.no_results)
+    var comparedPackage by remember(state.searchEpoch, state.sources) { mutableStateOf<String?>(null) }
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -359,7 +374,7 @@ private fun SearchResultsList(
                 Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                     Text(state.errorMessage, color = MiuixTheme.colorScheme.onErrorContainer)
                     val keyword = state.activeKeyword.ifBlank { state.keyword }.trim()
-                    if (state.sources.firstOrNull() == AppSource.APKPURE && keyword.isNotEmpty()) {
+                    if (state.sources.singleOrNull() == AppSource.APKPURE && keyword.isNotEmpty()) {
                         val uriHandler = LocalUriHandler.current
                         val uiPlatform = koinInject<UiPlatform>()
                         val errorText = stringResource(Res.string.open_link_failed)
@@ -455,42 +470,64 @@ private fun SearchResultsList(
             }
         }
 
-        // 搜索出结果后，在结果上方铺一排来源快捷入口：点一下直接换源并重搜，
-        // 不必先开顶栏的换源对话框。仅在有关键词时出现，避免干扰历史记录界面。
-        if (state.keyword.isNotBlank() || state.activeKeyword.isNotBlank()) {
-            item(key = "source-shortcuts") {
-                SourceShortcutRow(
-                    selected = state.sources.firstOrNull(),
-                    onSelect = viewModel::setSearchSource,
-                )
+        for (group in state.results) {
+            val packageName = group.app.packageName
+            val expanded = comparedPackage == packageName && group.candidates.size > 1
+            item(key = packageName) {
+                val activity by remember(packageName) {
+                    derivedStateOf { downloadStates.value[packageName] }
+                }
+                val task = activity
+                val currentTaskCandidate = task?.let { download ->
+                    group.candidates.firstOrNull { candidate ->
+                        (download.source == null || download.source == candidate.app.source) &&
+                            (candidate.app.source != AppSource.FDROID_CUSTOM || download.appId == candidate.app.appId) &&
+                            (download.versionCode == 0L || download.versionCode == candidate.app.versionCode)
+                    }
+                }
+                val item = currentTaskCandidate ?: group.primary
+                val app = item.app
+                val row: @Composable (Boolean) -> Unit = { grouped ->
+                    AppRow(
+                        app = app,
+                        modifier = if (grouped) Modifier else Modifier.animateItem(placementSpec = null),
+                        actionText = when (item.actionKind) {
+                            AppActionKind.INSTALL -> installText
+                            AppActionKind.UPDATE -> updateText
+                            AppActionKind.OPEN -> openText
+                            AppActionKind.RESERVE -> reserveText
+                        },
+                        actionKind = item.actionKind,
+                        downloadState = task.takeIf { currentTaskCandidate != null },
+                        onOpenDetail = { onOpenDetail(app) },
+                        onAction = { viewModel.onAction(item) },
+                        onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
+                        onInstallDownloaded = viewModel::installDownloaded,
+                        onCancel = viewModel::cancelDownload,
+                        showSearchTags = true,
+                        showSourceTag = state.sources.size > 1,
+                        grouped = grouped,
+                    )
+                }
+                if (group.candidates.size > 1) {
+                    CardSegmentContainer(true, true, Modifier.animateItem(placementSpec = null), horizontalPadding = 0.dp) {
+                        row(true)
+                        AppTextButton(
+                            text = if (expanded) stringResource(Res.string.search_collapse_sources)
+                            else stringResource(Res.string.search_compare_sources, group.candidates.size),
+                            onClick = { comparedPackage = if (expanded) null else packageName },
+                            modifier = Modifier.padding(start = 13.dp, bottom = 8.dp),
+                        )
+                    }
+                } else {
+                    row(false)
+                }
             }
-        }
-
-        items(state.results, key = { it.app.packageName }) { item ->
-            val app = item.app
-            val packageName = app.packageName
-            val downloadState by remember(packageName) {
-                derivedStateOf { downloadStates.value[packageName] }
+            if (expanded) {
+                items(group.candidates, key = { "search-candidate:$packageName:${it.app.searchCandidateId()}" }) { candidate ->
+                    SearchSourceComparisonRow(candidate.app, candidate.actionKind) { onOpenDetail(candidate.app) }
+                }
             }
-            AppRow(
-                app = app,
-                modifier = Modifier.animateItem(placementSpec = null),
-                actionText = when (item.actionKind) {
-                    AppActionKind.INSTALL -> installText
-                    AppActionKind.UPDATE -> updateText
-                    AppActionKind.OPEN -> openText
-                    AppActionKind.RESERVE -> reserveText
-                },
-                actionKind = item.actionKind,
-                downloadState = downloadState,
-                onOpenDetail = { onOpenDetail(app) },
-                onAction = { viewModel.onAction(item) },
-                onResumeDownload = { viewModel.download(app, item.actionKind == AppActionKind.UPDATE) },
-                onInstallDownloaded = viewModel::installDownloaded,
-                onCancel = viewModel::cancelDownload,
-                showSearchTags = true,
-                showSourceTag = state.sources.size > 1,
-            )
         }
 
         if (state.loadingMore) {
@@ -507,24 +544,49 @@ private fun SearchResultsList(
     }
 }
 
-/**
- * 搜索结果上方的来源快捷入口。
- *
- * 横向滚动的一排胶囊，选中的高亮；点未选中的项直接换源并触发重搜。
- * 候选项与顶栏换源对话框保持同一组（全部来源），避免两处口径不一致。
- */
+@Composable
+private fun SearchSourceComparisonRow(app: MarketAppInfo, actionKind: AppActionKind, onOpen: () -> Unit) {
+    val version = when {
+        app.versionCode > 0L -> stringResource(Res.string.source_version_build, app.versionName.ifBlank { "—" }, app.versionCode)
+        app.versionName.isNotBlank() -> app.versionName
+        else -> stringResource(Res.string.search_candidate_version_unknown)
+    }
+    val size = formatSize(app.apkSize).ifBlank { stringResource(Res.string.search_candidate_size_unknown) }
+    val status = when {
+        app.isDownloadBlocked() -> stringResource(Res.string.search_candidate_download_unavailable)
+        actionKind == AppActionKind.RESERVE -> stringResource(Res.string.reserve)
+        actionKind == AppActionKind.UPDATE -> updateSignatureLabel(app.updateSignature)
+        else -> null
+    }
+    CardSegmentContainer(isFirst = true, isLast = true, modifier = Modifier.padding(start = 16.dp), horizontalPadding = 0.dp) {
+        ArrowPreference(
+            title = if (app.source == AppSource.FDROID_CUSTOM) app.openLink else appSourceLabel(app.source),
+            summary = if (status == null) "$version · $size" else "$version · $size\n$status",
+            onClick = onOpen,
+        )
+    }
+}
+
+/** 优先显示当前搜索来源，点击胶囊可以快速切到单源。 */
 @Composable
 private fun SourceShortcutRow(
-    selected: AppSource?,
+    selected: Set<AppSource>,
     onSelect: (AppSource) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val ordered = remember(selected) {
+        AppSource.entries.filterNot { it == AppSource.FDROID_TUNA }.sortedBy { it !in selected }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(selected) { listState.scrollToItem(0) }
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
-        items(SearchShortcutSources, key = { it.token }) { source ->
-            val isSelected = source == selected
+        items(ordered, key = { it.token }) { source ->
+            val isSelected = source in selected
             Box(
                 modifier = Modifier
                     .squircleSurface(
@@ -536,7 +598,7 @@ private fun SourceShortcutRow(
                         cornerRadius = 14.dp,
                     )
                     .clickable(interactionSource = null, indication = null) {
-                        if (!isSelected) onSelect(source)
+                        if (!isSelected || selected.size > 1) onSelect(source)
                     },
             ) {
                 Text(
@@ -554,5 +616,3 @@ private fun SourceShortcutRow(
     }
 }
 
-/** 搜索结果页快捷换源可选的来源；与顶栏换源对话框保持同一组（全部来源）。 */
-private val SearchShortcutSources: List<AppSource> = AppSource.entries

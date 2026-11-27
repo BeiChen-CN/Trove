@@ -398,6 +398,7 @@ internal class ProfileRepositoryImpl(
         AppSource.HONOR -> honorPresetProfile(defaults, instanceId)
         AppSource.HUAWEI -> huaweiPresetProfile(defaults, instanceId)
         AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.TAPTAP, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE -> xiaomiPresetProfile(defaults, instanceId)
+        AppSource.FDROID_CUSTOM -> xiaomiPresetProfile(defaults, instanceId)
     }
 
     private fun xiaomiPresetProfile(defaults: DeviceDefaults, instanceId: String): MarketProfile = MarketProfile(
@@ -798,4 +799,5 @@ internal fun canUseCurrentDevice(appSource: AppSource, defaults: DeviceDefaults)
 
     AppSource.HUAWEI -> defaults.isHuaweiFamily && defaults.isHuaweiComplete
     AppSource.WANDOUJIA, AppSource.TAPTAP, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE -> false
+    AppSource.FDROID_CUSTOM -> false
 }

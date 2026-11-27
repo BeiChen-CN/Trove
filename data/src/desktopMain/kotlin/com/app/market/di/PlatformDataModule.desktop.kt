@@ -1,6 +1,9 @@
 package com.app.market.di
 
 import com.app.market.data.download.PlatformDownloadDataSource
+import com.app.market.data.local.BackupPreferencesDataSource
+import com.app.market.data.remote.fdroid.CustomFdroidApiFactory
+import com.app.market.data.remote.fdroid.JvmCustomFdroidApiFactory
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.PreferencesDataSourceImpl
 import com.app.market.data.local.cache.JvmPageContentStore
@@ -57,9 +60,13 @@ internal actual val platformDataModule: Module = module {
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }
     single<FdroidIndexCache>(named("izzy")) { JvmFdroidIndexCache(File(File(System.getProperty("user.home"), ".app-market"), "cache/izzyondroid"), get(), IzzyApiConfig) }
     single { createHttpClient() }
+    single<CustomFdroidApiFactory> { JvmCustomFdroidApiFactory(get(), fdroidCacheDir("fdroid-custom")) }
     // 与桌面端偏好设置同一根目录（~/.app-market），缓存目录由系统/用户清理策略管理
     single<FdroidIndexCache> { JvmFdroidIndexCache(fdroidCacheDir("fdroid"), get(), get()) }
-    singleOf(::PreferencesDataSourceImpl) { bind<PreferencesDataSource>() }
+    singleOf(::PreferencesDataSourceImpl) {
+        bind<PreferencesDataSource>()
+        bind<BackupPreferencesDataSource>()
+    }
     single<PageContentStore> { JvmPageContentStore(File(System.getProperty("user.home"), ".app-market/cache/page-content")) }
     singleOf(::DesktopThemePlatformPreferences) { bind<ThemePlatformPreferences>() }
     singleOf(::DesktopDeviceDefaultsDataSource) { bind<DeviceDefaultsDataSource>() }

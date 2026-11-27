@@ -130,19 +130,19 @@ class FeaturePreferencesRepositoryTest {
     }
 
     @Test
-    fun downloadsVisibilityPersistsAndAllTabsCannotBeHidden() = runBlocking {
+    fun downloadsVisibilityPersistsAndSettingsCannotBeHidden() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val storage = FeatureMemoryPreferences()
             val key = StringPreferenceKey("features", "hidden_main_tabs")
             val repository = FeaturePreferencesRepositoryImpl(storage, scope)
-            assertEquals(emptySet(), repository.settings.value.hiddenMainTabs)
+            assertEquals(MainTabId.DefaultHidden, repository.settings.value.hiddenMainTabs)
             repository.setHiddenMainTabs(setOf(MainTabId.DOWNLOADS, MainTabId.SEARCH))
             assertEquals("search,downloads", storage.observe(key).value)
             val restored = FeaturePreferencesRepositoryImpl(storage, scope)
             assertEquals(setOf(MainTabId.SEARCH, MainTabId.DOWNLOADS), restored.settings.value.hiddenMainTabs)
-            assertFailsWith<IllegalArgumentException> { repository.setHiddenMainTabs(MainTabId.Configurable.toSet()) }
-            assertEquals(setOf(MainTabId.SEARCH, MainTabId.DOWNLOADS), restored.settings.value.hiddenMainTabs)
+            repository.setHiddenMainTabs(MainTabId.entries.toSet())
+            assertEquals(MainTabId.Configurable.toSet(), restored.settings.value.hiddenMainTabs)
             repository.setHiddenMainTabs(emptySet())
             assertEquals(emptySet(), restored.settings.value.hiddenMainTabs)
         } finally { scope.cancel() }

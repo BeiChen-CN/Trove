@@ -118,6 +118,7 @@ import com.app.market.data.repository.ReleaseSourceRepository
 import com.app.market.data.remote.lsposed.LsposedApi
 import com.app.market.data.remote.releases.ReleaseApi
 import com.app.market.data.remote.releases.GithubRankingCatalog
+import com.app.market.data.remote.releases.GithubDeviceFlow
 import com.app.market.data.remote.releases.GithubTokenHolder
 import com.app.market.data.store.ReleaseTokenRepositoryImpl
 import com.app.market.domain.repository.GithubRepository
@@ -136,6 +137,16 @@ import com.app.market.data.store.FeaturePreferencesRepositoryImpl
 import com.app.market.domain.repository.FeaturePreferencesRepository
 import com.app.market.domain.repository.DiscoveryRepository
 import com.app.market.data.repository.DiscoveryRepositoryImpl
+import com.app.market.data.store.SettingsBackupRepositoryImpl
+import com.app.market.data.store.SelfUpdatePreferencesRepositoryImpl
+import com.app.market.domain.repository.SelfUpdatePreferences
+import com.app.market.domain.repository.SettingsBackupRepository
+import com.app.market.data.remote.fdroid.CustomFdroidSource
+import com.app.market.data.store.FavoritesRepositoryImpl
+import com.app.market.data.repository.ReleaseAssociationsRepository
+import com.app.market.domain.repository.FavoritesRepository
+import com.app.market.domain.repository.ReleaseAssociations
+import com.app.market.domain.repository.CustomFdroidRepositories
 
 private val commonDataModule = module {
     singleOf(::FeaturePreferencesRepositoryImpl) { bind<FeaturePreferencesRepository>() }
@@ -150,6 +161,7 @@ private val commonDataModule = module {
     single { Json { ignoreUnknownKeys = true; isLenient = true } }
 
     singleOf(::UpdatePreferencesRepositoryImpl) { bind<UpdatePreferencesRepository>() }
+    singleOf(::SettingsBackupRepositoryImpl) { bind<SettingsBackupRepository>() }
     singleOf(::ThemePreferencesRepositoryImpl) { bind<ThemePreferencesRepository>() }
     singleOf(::AppLanguageRepositoryImpl) { bind<AppLanguageRepository>() }
     singleOf(::SearchHistoryRepositoryImpl) { bind<SearchHistoryRepository>() }
@@ -198,6 +210,10 @@ private val commonDataModule = module {
     singleOf(::Box7723RepositoryImpl) { bind<Box7723Repository>() }
     single { FdroidApiConfig() }
     single { FdroidApi(get(), get(), get()) }
+    singleOf(::CustomFdroidSource) { bind<CustomFdroidRepositories>() }
+    singleOf(::FavoritesRepositoryImpl) { bind<FavoritesRepository>() }
+    singleOf(::SelfUpdatePreferencesRepositoryImpl) { bind<SelfUpdatePreferences>() }
+    single<ReleaseAssociations> { ReleaseAssociationsRepository(get(), get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture, get()) }
     single<FdroidRepository> {
         val preferences = get<PreferencesDataSource>()
         val official = get<FdroidApi>()
@@ -226,6 +242,7 @@ private val commonDataModule = module {
     single { com.app.market.data.remote.translation.GoogleTextTranslation(get()) } onClose { it?.close() }
     single<com.app.market.domain.repository.TranslationRepository> { get<com.app.market.data.remote.translation.GoogleTextTranslation>() }
     singleOf(::ReleaseTokenRepositoryImpl) { bind<ReleaseTokenRepository>() }
+    singleOf(::GithubDeviceFlow)
     single {
         ReleaseSourceRepository(
             get(), get(), get(), get(),
@@ -273,6 +290,7 @@ private val commonDataModule = module {
             lsposed = get(), tuna = get(named("tuna")),
             x360 = get(), shoudji = get(), hais = get(), google = get(), googleDelivery = get(), detailCache = get(),
             githubCatalog = get(), googleHistory = get(), aptoide = get(), apkPure = get(),
+            customFdroid = get(),
         )
     }
 

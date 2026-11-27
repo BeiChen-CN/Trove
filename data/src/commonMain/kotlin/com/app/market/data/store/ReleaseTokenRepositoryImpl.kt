@@ -2,8 +2,10 @@ package com.app.market.data.store
 
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.StringPreferenceKey
+import com.app.market.data.remote.releases.GithubDeviceFlow
 import com.app.market.data.remote.releases.GithubTokenHolder
 import com.app.market.data.remote.releases.ReleaseApi
+import com.app.market.domain.repository.DeviceLoginStart
 import com.app.market.domain.repository.ReleaseTokenRepository
 import com.app.market.domain.repository.ReleaseTokenState
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +25,7 @@ internal class ReleaseTokenRepositoryImpl(
     private val preferences: PreferencesDataSource,
     private val api: ReleaseApi,
     private val holder: GithubTokenHolder,
+    private val deviceFlow: GithubDeviceFlow,
     scope: CoroutineScope,
 ) : ReleaseTokenRepository {
     private val mutableState = MutableStateFlow(ReleaseTokenState())
@@ -54,6 +57,39 @@ internal class ReleaseTokenRepositoryImpl(
         preferences.remove(Login)
         holder.token = ""
         mutableState.value = ReleaseTokenState(initialized = true)
+    }
+
+    override suspend fun startDeviceLogin(): DeviceLoginStart {
+        val start = deviceFlow.start()
+        return DeviceLoginStart(
+            userCode = start.userCode,
+            deviceCode = start.deviceCode,
+            verifyUrl = start.verifyUrl,
+            intervalSeconds = start.intervalSeconds,
+            expiresIn = start.expiresIn,
+        )
+    }
+
+    override suspend fun awaitDeviceApproval(
+        start: DeviceLoginStart,
+        onWaiting: (secondsWaited: Int) -> Unit,
+    ): String {
+        val (token, login) = deviceFlow.awaitToken(
+            GithubDeviceFlow.DeviceCodeStart(
+                userCode = start.userCode,
+                deviceCode = start.deviceCode,
+                verifyUrl = start.verifyUrl,
+                intervalSeconds = start.intervalSeconds,
+                expiresIn = start.expiresIn,
+            ),
+            onPoll = { attempt -> onWaiting(attempt * start.intervalSeconds) },
+        )
+        // 复用手动登录的校验 + 落盘路径；awaitToken 已用 /user 校验过令牌，这里直接保存。
+        preferences.put(Token, token)
+        preferences.put(Login, login)
+        holder.token = token
+        mutableState.value = ReleaseTokenState(token = token, login = login, initialized = true)
+        return login
     }
 
     override suspend fun quota(): Pair<Int, Int>? = api.rateLimit(mutableState.value.token)

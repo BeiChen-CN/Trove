@@ -28,11 +28,6 @@ import kotlinx.coroutines.launch
 fun clearableTasks(tasks: Map<DownloadTaskKey, DownloadState>): Set<DownloadTaskKey> =
     tasks.filterValues { it.isClearableTask }.keys
 
-fun clearablePackages(tasks: Map<DownloadTaskKey, DownloadState>): Set<String> =
-    tasks.values.groupBy { it.packageName }
-        .filterValues { states -> states.isNotEmpty() && states.all { it.isClearableTask } }
-        .keys
-
 fun canInstallTask(state: DownloadState, current: DownloadState?): Boolean =
     state.isComplete && current?.isComplete == true && current.taskKey == state.taskKey &&
         state.savedPackageId == current.savedPackageId

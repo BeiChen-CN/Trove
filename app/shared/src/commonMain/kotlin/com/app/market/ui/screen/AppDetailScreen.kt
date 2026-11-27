@@ -42,6 +42,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import com.app.market.domain.repository.FavoritesRepository
+import com.app.market.resources.favorite_add
+import com.app.market.domain.repository.ReleaseChannel
+import com.app.market.domain.repository.ReleaseRules
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import com.app.market.resources.release_exclude_label
+import com.app.market.resources.release_channel_label
+import com.app.market.resources.release_channel_system
+import com.app.market.resources.release_channel_stable
+import com.app.market.resources.release_channel_prerelease
+import com.app.market.resources.favorite_remove
+import com.app.market.ui.screen.toFavorite
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -137,7 +153,6 @@ import com.app.market.resources.app_size
 import com.app.market.resources.app_update_time
 import com.app.market.resources.app_version
 import com.app.market.resources.cancel_download
-import com.app.market.resources.comments_and_scores
 import com.app.market.resources.date_full
 import com.app.market.resources.download_count
 import com.app.market.resources.featured_offers
@@ -154,6 +169,11 @@ import com.app.market.resources.num_comments
 import com.app.market.resources.open
 import com.app.market.resources.open_in_other_app_store
 import com.app.market.resources.apkpure_open_website
+import com.app.market.resources.app_package_source
+import com.app.market.resources.app_package_signature
+import com.app.market.resources.app_package_antifeatures
+import com.app.market.resources.app_package_permissions
+import com.app.market.ui.component.updateSignatureLabel
 import com.app.market.resources.open_link_failed
 import com.app.market.resources.package_name
 import com.app.market.resources.preview
@@ -446,6 +466,7 @@ fun AppDetailScreen(
                     }
                     if (current != null) {
                         DetailMoreMenu(
+                            app = current.app,
                             canOpenOtherAppStore = canOpenOtherAppStore,
                             canRedownload = canRedownload,
                             canCancelDownload = canCancelDownload,
@@ -592,20 +613,37 @@ fun AppDetailScreen(
     SourcePickerDialog(commentPicker, stringResource(Res.string.comment_source), listOf(null) + CommentSources,
         featureSettings.commentSource, viewModel::setCommentSource, { commentPicker = false })
     if (filterDialog) {
-        var filter by remember { mutableStateOf("") }
+        var rules by remember { mutableStateOf(ReleaseRules()) }
         var busy by remember { mutableStateOf(true) }
         var error by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
+        val channels = listOf(
+            stringResource(Res.string.release_channel_system),
+            stringResource(Res.string.release_channel_stable),
+            stringResource(Res.string.release_channel_prerelease),
+        )
         LaunchedEffect(filterApp.appId, filterApp.packageName) {
-            try { filter = viewModel.releaseAssetFilter(filterApp) }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message.orEmpty() }
+            try {
+                rules = viewModel.releaseRules(filterApp)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message.orEmpty()
+            }
             busy = false
         }
         OverlayDialog(show = true, title = stringResource(Res.string.release_filter_title),
             summary = stringResource(Res.string.release_filter_hint), onDismissRequest = { filterDialog = false }) {
-            TextField(value = filter, onValueChange = { filter = it }, singleLine = true,
-                label = stringResource(Res.string.release_filter_label), modifier = Modifier.fillMaxWidth())
+            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                TextField(value = rules.include, onValueChange = { rules = rules.copy(include = it) }, singleLine = true,
+                    label = stringResource(Res.string.release_filter_label), modifier = Modifier.fillMaxWidth())
+                TextField(value = rules.exclude, onValueChange = { rules = rules.copy(exclude = it) }, singleLine = true,
+                    label = stringResource(Res.string.release_exclude_label), modifier = Modifier.fillMaxWidth())
+                WindowDropdownPreference(title = stringResource(Res.string.release_channel_label), items = channels,
+                    selectedIndex = rules.channel.ordinal, onSelectedIndexChange = { index ->
+                        rules = rules.copy(channel = ReleaseChannel.entries[index])
+                    })
+            }
             if (error.isNotBlank()) Text(error, color = MiuixTheme.colorScheme.error)
             Row {
                 AppTextButton(text = stringResource(Res.string.cancel), onClick = { filterDialog = false }, modifier = Modifier.weight(1f))
@@ -613,7 +651,7 @@ fun AppDetailScreen(
                     busy = true
                     scope.launch {
                         try {
-                            viewModel.saveReleaseAssetFilter(filterApp, filter, externalQuery)
+                            viewModel.saveReleaseRules(filterApp, rules, externalQuery)
                             filterDialog = false
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { error = e.message.orEmpty() }
@@ -792,6 +830,17 @@ private fun AppDetailContent(
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         InfoLine(packageNameLabel, current.app.packageName)
                         InfoLine(versionLabel, current.app.versionName)
+                        InfoLine(stringResource(Res.string.app_package_source),
+                            if (current.app.source == AppSource.FDROID_CUSTOM) current.app.openLink else appSourceLabel(current.app.source))
+                        if (current.app.installedVersionCode > 0L && current.app.versionCode > current.app.installedVersionCode) {
+                            InfoLine(stringResource(Res.string.app_package_signature), updateSignatureLabel(current.app.updateSignature))
+                        }
+                        if (current.antiFeatures.isNotEmpty()) {
+                            DetailMetadataList(stringResource(Res.string.app_package_antifeatures), current.antiFeatures)
+                        }
+                        if (current.declaredPermissions.isNotEmpty()) {
+                            DetailMetadataList(stringResource(Res.string.app_package_permissions), current.declaredPermissions)
+                        }
                         if (current.app.installedVersionCode > 0L) {
                             val installedVersion = if (current.app.installedVersionName.isBlank()) {
                                 current.app.installedVersionCode.toString()
@@ -1622,6 +1671,7 @@ private fun AppDetailHeading(
                     minHeight = 32.dp,
                 )
                 DetailMoreMenu(
+                app = detail.app,
                     canOpenOtherAppStore = canOpenOtherAppStore,
                     canRedownload = canRedownload,
                     canCancelDownload = canCancelDownload,
@@ -1638,6 +1688,7 @@ private fun AppDetailHeading(
 /** 顶栏与展开头部共用的 ⋮ 菜单按钮，弹窗锚定在按钮处。 */
 @Composable
 private fun DetailMoreMenu(
+    app: MarketAppInfo,
     canOpenOtherAppStore: Boolean,
     canRedownload: Boolean,
     canCancelDownload: Boolean,
@@ -1648,6 +1699,12 @@ private fun DetailMoreMenu(
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val favorites = koinInject<FavoritesRepository>()
+    val scope = rememberCoroutineScope()
+    val favoriteApps by favorites.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
+    val isFavorite = favoriteApps.any {
+        it.source == app.source && it.appId == app.appId && it.packageName == app.packageName
+    }
     Box(modifier) {
         IconButton(
             onClick = { showMenu = true },
@@ -1671,7 +1728,7 @@ private fun DetailMoreMenu(
         ) {
             ListPopupColumn {
                 val optionSize =
-                    1 +
+                    2 +
                             (if (canOpenOtherAppStore) 1 else 0) +
                             (if (canRedownload) 1 else 0) +
                             (if (canCancelDownload) 1 else 0)
@@ -1684,6 +1741,16 @@ private fun DetailMoreMenu(
                     onSelectedIndexChange = {
                         showMenu = false
                         onShare()
+                    },
+                )
+                DropdownImpl(
+                    text = stringResource(if (isFavorite) Res.string.favorite_remove else Res.string.favorite_add),
+                    optionSize = optionSize,
+                    isSelected = false,
+                    index = optionIndex++,
+                    onSelectedIndexChange = {
+                        showMenu = false
+                        scope.launch { favorites.toggle(app.toFavorite(kotlin.time.Clock.System.now().toEpochMilliseconds())) }
                     },
                 )
                 if (canOpenOtherAppStore) {
@@ -2086,6 +2153,16 @@ private fun InfoLine(
                 textAlign = TextAlign.End,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+@Composable
+private fun DetailMetadataList(label: String, values: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.headline1)
+        SelectionContainer {
+            Text(values.joinToString("\n"), style = MiuixTheme.textStyles.body2)
         }
     }
 }

@@ -11,16 +11,21 @@ import com.app.market.resources.release_filter_no_match
 import com.app.market.resources.Res
 import com.app.market.resources.comments_unresolved
 import com.app.market.domain.model.download.DownloadState
+import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppComments
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
+import com.app.market.domain.model.market.UpdateSignature
+import com.app.market.domain.model.market.compareUpdateSignatures
 import com.app.market.domain.model.market.isDownloadBlocked
 import com.app.market.domain.model.market.isReservation
 import com.app.market.domain.repository.DownloadRepository
+import com.app.market.domain.repository.InstalledPackagesRepository
 import com.app.market.domain.repository.MarketRepository
 import com.app.market.domain.repository.MarketSourceRepository
 import com.app.market.domain.repository.PackageRepository
+import com.app.market.domain.repository.ReleaseRules
 import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.domain.repository.FeaturePreferencesRepository
 import com.app.market.domain.repository.effectiveCommentSource
@@ -63,6 +68,7 @@ class AppDetailViewModel(
     private val uiPlatform: UiPlatform,
     private val features: FeaturePreferencesRepository,
     appLanguagePreferences: AppLanguageRepository? = null,
+    private val installedPackages: InstalledPackagesRepository? = null,
 ) : ViewModel() {
     private val strings = AppStrings(appLanguagePreferences)
 
@@ -134,10 +140,10 @@ class AppDetailViewModel(
         }
     }
 
-    suspend fun releaseAssetFilter(app: MarketAppInfo): String = sources.releaseAssetFilter(app)
+    suspend fun releaseRules(app: MarketAppInfo): ReleaseRules = sources.releaseRules(app)
 
-    suspend fun saveReleaseAssetFilter(app: MarketAppInfo, filter: String, externalQuery: String?) {
-        sources.setReleaseAssetFilter(app, filter)
+    suspend fun saveReleaseRules(app: MarketAppInfo, rules: ReleaseRules, externalQuery: String?) {
+        sources.setReleaseRules(app, rules)
         loadJob?.cancel()
         loadJob = null
         _uiState.update { it.copy(detail = null, showingCachedDetail = false, actionKind = null) }
@@ -150,8 +156,24 @@ class AppDetailViewModel(
             prefs.initialized.first { it }
             supervisorScope {
                 if (prefs.showSameDeveloper.value) launch {
-                    runCatchingCancellable { sources.sameDeveloperApps(source, detail.app) }
-                        .onSuccess { apps -> updateCurrentDetail(detail) { it.copy(sameDeveloperApps = apps) } }
+                    if (source == AppSource.GITHUB) {
+                        // GitHub 无集中开发者概念，用仓库 owner 的同主题公开仓库充当「同开发者」。
+                        val owner = detail.app.publisherName.ifBlank {
+                            detail.app.openLink.substringAfter("github.com/").substringBefore('/')
+                        }
+                        if (owner.isNotBlank() && owner != detail.app.packageName) {
+                            val category = if (detail.category == "games") AppCategory.GAMES else AppCategory.APPS
+                            runCatchingCancellable { sources.githubDeveloperApps(category, owner) }
+                                .onSuccess { page -> updateCurrentDetail(detail) {
+                                    it.copy(sameDeveloperApps = page.items
+                                        .filter { entry -> !entry.repository.equals(detail.app.openLink.substringAfter("github.com/"), ignoreCase = true) }
+                                        .map { entry -> entry.toMarketAppInfo() })
+                                } }
+                        }
+                    } else {
+                        runCatchingCancellable { sources.sameDeveloperApps(source, detail.app) }
+                            .onSuccess { apps -> updateCurrentDetail(detail) { it.copy(sameDeveloperApps = apps) } }
+                    }
                 }
             }
         }
@@ -200,8 +222,16 @@ class AppDetailViewModel(
             app = app.copy(
                 installedVersionCode = installedVersionCode,
                 installedVersionName = packages.installedVersionName(name).orEmpty(),
+                updateSignature = signatureFor(this),
             )
         )
+    }
+
+    private suspend fun signatureFor(detail: AppDetail): UpdateSignature {
+        if (detail.signerFingerprints.isEmpty()) return UpdateSignature.UNKNOWN
+        val local = runCatchingCancellable { installedPackages?.installedPackage(detail.app.packageName) }.getOrNull()
+            ?: return UpdateSignature.UNKNOWN
+        return compareUpdateSignatures(local.signerSha256List + local.signerSha256, detail.signerFingerprints)
     }
 
     private fun updateCurrentDetail(expected: AppDetail, transform: (AppDetail) -> AppDetail) {
@@ -218,18 +248,21 @@ class AppDetailViewModel(
         }
     }
 
-    private fun refreshInstalledState(change: com.app.market.domain.model.installed.PackageChange) {
+    private suspend fun refreshInstalledState(change: com.app.market.domain.model.installed.PackageChange) {
         val packageName = change.packageName
         val current = _uiState.value.detail ?: return
         if (current.app.packageName != packageName) return
+        val signature = if (change.installedVersionCode != null) signatureFor(current) else UpdateSignature.UNKNOWN
         _uiState.update { state ->
             val detail = state.detail
-            if (detail?.app?.packageName != packageName) {
+            if (detail?.signerFingerprints != current.signerFingerprints) return@update state
+            if (detail.app.packageName != packageName) {
                 state
             } else {
                 val app = detail.app.copy(
                     installedVersionCode = change.installedVersionCode ?: 0L,
                     installedVersionName = change.installedVersionName,
+                    updateSignature = signature,
                 )
                 state.copy(
                     detail = detail.copy(app = app),

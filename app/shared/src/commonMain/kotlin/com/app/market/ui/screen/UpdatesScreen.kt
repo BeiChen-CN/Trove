@@ -3,12 +3,15 @@ package com.app.market.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +63,7 @@ import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MainTabScaffold
+import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.appDisplayName
@@ -72,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -80,28 +85,57 @@ fun UpdatesTab(
     bottomPadding: Dp,
     onOpenDetail: (MarketAppInfo) -> Unit,
 ) {
+    UpdatesContent(viewModel, onOpenDetail) { title, actions, body ->
+        MainTabScaffold(title, actions) { top, backdrop, scroll -> body(top, bottomPadding, backdrop, scroll) }
+    }
+}
+
+@Composable
+internal fun AvailableUpdatesScreen(
+    viewModel: UpdatesViewModel,
+    onOpenDetail: (MarketAppInfo) -> Unit,
+    onBack: () -> Unit,
+) {
+    UpdatesContent(viewModel, onOpenDetail) { title, actions, body ->
+        MarketScaffold(title, onBack, actions = actions) { padding, backdrop, scroll ->
+            body(padding.calculateTopPadding(), padding.calculateBottomPadding(), backdrop, scroll)
+        }
+    }
+}
+
+@Composable
+private fun UpdatesContent(
+    viewModel: UpdatesViewModel,
+    onOpenDetail: (MarketAppInfo) -> Unit,
+    scaffold: @Composable (String, @Composable RowScope.() -> Unit, @Composable (Dp, Dp, Modifier, ScrollBehavior) -> Unit) -> Unit,
+) {
     val uiPlatform = koinInject<UiPlatform>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val featureSettings by viewModel.featureSettings.collectAsStateWithLifecycle()
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val selected by viewModel.selected.collectAsStateWithLifecycle()
+    val selectable = remember(state.updates) { state.updates.mapTo(HashSet()) { it.packageName } }
+    val selection = selected.intersect(selectable)
+    val selecting = selection.isNotEmpty()
     var sourceApp by remember { mutableStateOf<MarketAppInfo?>(null) }
 
-    MainTabScaffold(
-        title = stringResource(Res.string.nav_updates),
-        actions = {
+    scaffold(
+        stringResource(Res.string.nav_updates),
+        {
             AppTextButton(stringResource(if (state.loading) Res.string.cancel_check else Res.string.check_again),
                 if (state.loading) viewModel::cancelCheck else viewModel::refresh, Modifier.padding(end = 12.dp))
         },
-    ) { topPadding, backdropModifier, scrollBehavior ->
+    ) { topPadding, bottomPadding, backdropModifier, scrollBehavior ->
         val listPadding = PaddingValues(
             start = 12.dp,
             end = 12.dp,
             top = topPadding + PageVerticalPadding,
-            bottom = bottomPadding + PageVerticalPadding,
+            bottom = bottomPadding + PageVerticalPadding + if (selecting) SelectionBarSpace else 0.dp,
         )
         val contentModifier = Modifier.fillMaxSize().then(backdropModifier).scrollEndHaptic()
             .overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection)
+        Box(Modifier.fillMaxSize()) {
         if (state.updates.isNotEmpty()) {
             UpdatesCardList(
                 updates = state.updates,
@@ -114,6 +148,8 @@ fun UpdatesTab(
                 onOpenDetail = onOpenDetail,
                 onChooseSource = if (featureSettings.aggregateUpdates) ({ sourceApp = it }) else null,
                 modifier = contentModifier,
+                selected = selection,
+                onToggleSelect = { viewModel.toggleSelection(it) },
             )
         } else {
             LazyColumn(modifier = contentModifier, contentPadding = listPadding,
@@ -131,6 +167,20 @@ fun UpdatesTab(
                         }), modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
                     }
                 }
+            }
+        }
+            if (selecting) {
+                SelectionBar(
+                    count = selection.size,
+                    bottomPadding = bottomPadding,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onUpdate = {
+                        viewModel.downloadAll(state.updates.filter { it.packageName in selection })
+                        viewModel.clearSelection()
+                    },
+                    onIgnore = { viewModel.ignoreOnceSelected(state.updates.filter { it.packageName in selection }) },
+                    onCancel = viewModel::clearSelection,
+                )
             }
         }
     }
@@ -203,7 +253,9 @@ private fun UpdatesCardList(
     viewModel: UpdatesViewModel,
     onOpenDetail: (MarketAppInfo) -> Unit,
     onChooseSource: ((MarketAppInfo) -> Unit)?,
-    modifier: Modifier
+    modifier: Modifier,
+    selected: Set<String>,
+    onToggleSelect: (MarketAppInfo) -> Unit,
 ) {
     val updateActionText = stringResource(Res.string.update)
     val totalUpdateSize = remember(updates) {
@@ -276,15 +328,51 @@ private fun UpdatesCardList(
                     onIgnorePermanent = { viewModel.ignorePermanently(app) },
                     actionText = updateActionText,
                     onChooseSource = onChooseSource?.let { { it(app) } },
+                    selected = app.packageName in selected,
+                    onToggleSelect = { onToggleSelect(app) },
                 )
             }
         }
     }
 }
 
+/** 多选时固定在列表底部的批量操作条。 */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    bottomPadding: Dp,
+    onUpdate: () -> Unit,
+    onIgnore: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = bottomPadding + PageVerticalPadding),
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppTextButton(stringResource(Res.string.cancel), onCancel)
+            AppTextButton(stringResource(Res.string.ignore_once), onIgnore, Modifier.weight(1f))
+            AppButton(
+                text = stringResource(Res.string.update_selected, count),
+                onClick = onUpdate,
+                modifier = Modifier.weight(1f),
+                cornerRadius = 100.dp,
+                minHeight = 34.dp,
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            )
+        }
+    }
+}
+
+/** 批量操作条占用的列表底部空间。 */
+private val SelectionBarSpace = 88.dp
+
 // 也被更新历史页复用：折叠态把日志空白压平成单行
 internal val WhitespaceRegex = Regex("\\s+")
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UpdateItemRow(
     app: MarketAppInfo,
@@ -297,6 +385,8 @@ private fun UpdateItemRow(
     onIgnoreOnce: () -> Unit,
     onIgnorePermanent: () -> Unit,
     onChooseSource: (() -> Unit)? = null,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
 ) {
     var expanded by remember(app.packageName, app.versionCode) { mutableStateOf(false) }
     val changeLog = app.changeLog.ifBlank { stringResource(Res.string.no_change_log) }
@@ -310,7 +400,8 @@ private fun UpdateItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenDetail)
+            .then(if (selected) Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier)
+            .combinedClickable(onClick = onOpenDetail, onLongClick = onToggleSelect)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +25,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -49,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.app.market.domain.model.download.DownloadPhase
+import com.app.market.domain.repository.DownloadRepository
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.preference.HomePage
@@ -74,6 +76,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import com.app.market.ui.component.FloatingBottomBar
 import com.app.market.ui.component.RecommendationTabIcon
 import com.app.market.ui.component.FloatingBottomBarItem
+import com.app.market.ui.component.LocalMainTabNavigation
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
 import com.app.market.ui.screen.SearchTab
@@ -95,6 +98,7 @@ import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
@@ -106,7 +110,6 @@ import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Create
 import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Search
@@ -150,7 +153,7 @@ fun MainPage(
     val updatesState by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val featureSettings by updatesViewModel.featureSettings.collectAsStateWithLifecycle()
     val appManagementSupported = uiPlatform.packageInstallationSupported
-    // 先按平台能力裁剪（桌面端无「更新」），再叠加用户自定义隐藏，并保证至少留下一个页签。
+    // 桌面端按平台能力裁剪「更新」，设置始终保留在主导航。
     val tabs = remember(appManagementSupported, featureSettings.hiddenMainTabs) {
         buildList {
             add(MainTab.Recommendations)
@@ -159,8 +162,7 @@ fun MainPage(
             add(MainTab.Search)
             add(MainTab.Settings)
             add(MainTab.Downloads)
-        }.filterNot { it.id in featureSettings.hiddenMainTabs }
-            .ifEmpty { listOf(MainTab.Recommendations) }
+        }.filterNot { it != MainTab.Settings && it.id in featureSettings.hiddenMainTabs }
     }
     val searchPage = tabs.indexOf(MainTab.Search)
     // 「搜索」可能被隐藏：待处理关键词与焦点请求都改走这个安全的落点。
@@ -176,8 +178,46 @@ fun MainPage(
     )
     val mainPagerState = rememberMainPagerState(pagerState)
     val hapticFeedback = LocalHapticFeedback.current
-    val selectedPage = mainPagerState.selectedPage
+    val selectedPage = mainPagerState.selectedPage.coerceIn(tabs.indices)
     val isWideScreen = rememberIsWideScreen()
+    val tasks = koinInject<DownloadRepository>().taskStates.collectAsStateWithLifecycle()
+    val downloadBadge by remember(tasks) {
+        derivedStateOf {
+            var active = 0
+            var known = 0
+            var total = 0L
+            for (task in tasks.value.values) {
+                if (task.phase != DownloadPhase.DOWNLOADING) continue
+                active++
+                task.progress?.let { progress ->
+                    known++
+                    total += progress.coerceIn(0, 100)
+                }
+            }
+            when {
+                active == 0 -> null
+                known != active -> active.toString()
+                else -> "${total / active}%"
+            }
+        }
+    }
+    val updateBadge = updatesState.updates.size.takeIf { it > 0 }?.toString()
+    val openUpdates = {
+        val index = tabs.indexOf(MainTab.Updates)
+        if (index >= 0) mainPagerState.animateToPage(index) else navigator.push(Route.AvailableUpdates)
+    }
+    val shortcuts: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (appManagementSupported && MainTab.Updates !in tabs) {
+                MainTabShortcut(MainTab.Updates, navigationBadge(MainTab.Updates, updateBadge, downloadBadge), openUpdates)
+            }
+            if (MainTab.Downloads !in tabs) {
+                MainTabShortcut(MainTab.Downloads, navigationBadge(MainTab.Downloads, updateBadge, downloadBadge)) {
+                    navigator.push(Route.DownloadingApps)
+                }
+            }
+        }
+    }
     var notificationPermissionRequested by remember { mutableStateOf(false) }
     var searchFocusRequestId by remember { mutableIntStateOf(0) }
     val onSearchTabClick = {
@@ -231,7 +271,9 @@ fun MainPage(
             appId = app.appId,
             packageName = app.packageName,
             displayName = app.displayName,
-            externalQuery = app.openLink.takeIf { app.source == AppSource.APKPURE && it.isNotBlank() },
+            externalQuery = app.openLink.takeIf {
+                it.isNotBlank() && (app.source == AppSource.APKPURE || app.source == AppSource.GITHUB)
+            },
             source = app.source,
         ))
     }
@@ -241,61 +283,52 @@ fun MainPage(
             modifier = pagerModifier,
             state = mainPagerState.pagerState,
             overscrollEffect = null,
+            // 页数和内容在不同阶段更新，旧内容可能短暂收到新页的索引。
+            key = { tabs.getOrNull(it)?.id ?: it },
             verticalAlignment = Alignment.Top,
         ) { page ->
-            when (tabs[page]) {
-                MainTab.Recommendations -> {
-                    val viewModel = koinViewModel<DiscoveryViewModel>()
-                    DiscoveryTab(viewModel, bottomPadding, openDetail,
-                        updatesViewModel = updatesViewModel.takeIf { appManagementSupported },
-                        onViewUpdates = { tabs.indexOf(MainTab.Updates).takeIf { it >= 0 }?.let(mainPagerState::animateToPage) },
-                        onOpenSearch = onSearchTabClick)
-                }
-
-                MainTab.Category -> {
-                    val viewModel = koinViewModel<CategoryViewModel>()
-                    CategoryTab(viewModel, bottomPadding, openDetail) { entry ->
-                        navigator.push(Route.AppDetail(0L, "", entry.name, entry.repoUrl, AppSource.GITHUB))
+            val tab = tabs.getOrNull(page) ?: return@HorizontalPager
+            CompositionLocalProvider(LocalMainTabNavigation provides shortcuts) {
+                when (tab) {
+                    MainTab.Recommendations -> {
+                        val viewModel = koinViewModel<DiscoveryViewModel>()
+                        DiscoveryTab(viewModel, bottomPadding, openDetail,
+                            updatesViewModel = updatesViewModel.takeIf { appManagementSupported },
+                            onViewUpdates = openUpdates,
+                            onOpenSearch = onSearchTabClick)
                     }
-                }
-
-                MainTab.Updates -> UpdatesTab(
-                    viewModel = updatesViewModel,
-                    bottomPadding = bottomPadding,
-                    onOpenDetail = openDetail,
-                )
-
-                MainTab.Search -> SearchTab(
-                    viewModel = searchViewModel,
-                    bottomPadding = bottomPadding,
-                    onOpenDetail = openDetail,
-                    isCurrentPage = selectedPage == page,
-                    focusRequestId = searchFocusRequestId,
-                )
-
-                MainTab.Downloads -> {
-                    val viewModel = koinViewModel<DownloadingAppsViewModel>()
-                    DownloadingAppsTab(viewModel, bottomPadding) { state ->
-                        val source = state.source ?: updatesViewModel.searchSources.value.firstOrNull() ?: AppSource.Default.first()
-                        navigator.push(Route.AppDetail(state.appId, state.packageName, state.displayName, source = source))
+    
+                    MainTab.Category -> {
+                        val viewModel = koinViewModel<CategoryViewModel>()
+                        CategoryTab(viewModel, bottomPadding, openDetail) { entry ->
+                            navigator.push(Route.AppDetail(0L, "", entry.name, entry.repoUrl, AppSource.GITHUB))
+                        }
                     }
+    
+                    MainTab.Updates -> UpdatesTab(
+                        viewModel = updatesViewModel,
+                        bottomPadding = bottomPadding,
+                        onOpenDetail = openDetail,
+                    )
+    
+                    MainTab.Search -> SearchTab(
+                        viewModel = searchViewModel,
+                        bottomPadding = bottomPadding,
+                        onOpenDetail = openDetail,
+                        isCurrentPage = selectedPage == page,
+                        focusRequestId = searchFocusRequestId,
+                    )
+    
+                    MainTab.Downloads -> {
+                        val viewModel = koinViewModel<DownloadingAppsViewModel>()
+                        DownloadingAppsTab(viewModel, bottomPadding) { state ->
+                            val source = state.source ?: updatesViewModel.searchSources.value.firstOrNull() ?: AppSource.Default.first()
+                            navigator.push(Route.AppDetail(state.appId, state.packageName, state.displayName, source = source))
+                        }
+                    }
+    
+                    MainTab.Settings -> SettingsTab(updatesViewModel, installerSettingsViewModel, bottomPadding)
                 }
-
-                MainTab.Settings -> SettingsTab(
-                    updatesViewModel = updatesViewModel,
-                    installerSettingsViewModel = installerSettingsViewModel,
-                    bottomPadding = bottomPadding,
-                    appManagementSupported = appManagementSupported,
-                    onNavigateDeviceProfile = { navigator.push(Route.DeviceProfile) },
-                    onNavigateInstaller = { navigator.push(Route.InstallerSettings) },
-                    onNavigateIgnored = { navigator.push(Route.IgnoredApps) },
-                    onNavigateManualUpdate = { navigator.push(Route.ManualUpdate) },
-                    onNavigateUpdateHistory = { navigator.push(Route.UpdateHistory) },
-                    onNavigateSavedPackages = { navigator.push(Route.SavedPackages) },
-                    onNavigateDownloadingApps = { navigator.push(Route.DownloadingApps) },
-                    onNavigateAbout = { navigator.push(Route.About) },
-                    onNavigateTheme = { navigator.push(Route.ThemeSettings) },
-                )
             }
         }
     }
@@ -321,6 +354,7 @@ fun MainPage(
                                 onClick = { onTabClick(index, tab) },
                                 icon = tab.icon,
                                 label = stringResource(tab.labelRes),
+                                badge = navigationBadge(tab, updateBadge, downloadBadge),
                             )
                         }
                     }
@@ -367,7 +401,7 @@ fun MainPage(
                                         onClick = { onTabClick(index, tab) },
                                         icon = tab.icon,
                                         label = stringResource(tab.labelRes),
-                                        badge = navigationBadge(tab, updatesState.updates.size),
+                                        badge = navigationBadge(tab, updateBadge, downloadBadge),
                                     )
                                 }
                             }
@@ -379,8 +413,8 @@ fun MainPage(
                                     bottom = 12.dp + WindowInsets.navigationBars.asPaddingValues()
                                         .calculateBottomPadding(),
                                 ),
-                            selectedIndex = mainPagerState.selectedPage,
-                            onSelected = { index -> onTabClick(index, tabs[index]) },
+                            selectedIndex = selectedPage,
+                            onSelected = { index -> tabs.getOrNull(index)?.let { onTabClick(index, it) } },
                             backdrop = glassBackdrop,
                             tabsCount = tabs.size,
                             isBlurEnabled = enableFloatingBottomBarBlur,
@@ -389,10 +423,10 @@ fun MainPage(
                                 val label = stringResource(tab.labelRes)
                                 FloatingBottomBarItem(
                                     modifier = Modifier.width(tabWidth),
-                                    selected = mainPagerState.selectedPage == index,
+                                    selected = selectedPage == index,
                                     onClick = { onTabClick(index, tab) },
                                 ) {
-                                    val badge = navigationBadge(tab, updatesState.updates.size)
+                                    val badge = navigationBadge(tab, updateBadge, downloadBadge)
                                     val icon: @Composable () -> Unit = {
                                         Icon(
                                             modifier = Modifier.size(22.dp),
@@ -473,13 +507,27 @@ private val MainTab.labelRes
 @Composable
 private fun navigationBadge(
     tab: MainTab,
-    updateCount: Int,
+    updateBadge: String?,
+    downloadBadge: String?,
 ): (@Composable () -> Unit)? {
-    if (!LocalEnableNavigationBadge.current || tab != MainTab.Updates || updateCount <= 0) return null
+    val label = when (tab) {
+        MainTab.Downloads -> downloadBadge
+        MainTab.Updates -> updateBadge.takeIf { LocalEnableNavigationBadge.current }
+        else -> null
+    } ?: return null
     return {
         Badge {
-            Text(updateCount.toString())
+            Text(label)
         }
+    }
+}
+
+@Composable
+private fun MainTabShortcut(tab: MainTab, badge: (@Composable () -> Unit)?, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        val label = stringResource(tab.labelRes)
+        if (badge == null) Icon(tab.icon, contentDescription = label)
+        else BadgedBox(badge = { badge() }) { Icon(tab.icon, contentDescription = label) }
     }
 }
 

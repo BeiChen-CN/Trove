@@ -36,6 +36,8 @@ import com.app.market.domain.repository.AppCategorySources
 import com.app.market.domain.repository.GameCategorySources
 import com.app.market.domain.model.market.AppSubCategory
 import com.app.market.domain.model.market.GameSubCategory
+import com.app.market.domain.model.market.GithubApkAvailability
+import com.app.market.domain.model.market.GithubApkStatus
 import com.app.market.domain.model.market.GithubRankingEntry
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.resources.Res
@@ -68,7 +70,15 @@ import com.app.market.resources.game_category_runner
 import com.app.market.resources.game_category_strategy
 import com.app.market.resources.github_open_page
 import com.app.market.resources.github_ranking_stars
+import com.app.market.resources.github_ranking_stars_all
+import com.app.market.resources.github_ranking_stars_at_least
 import com.app.market.resources.github_ranking_summary
+import com.app.market.resources.github_ranking_recent
+import com.app.market.resources.github_ranking_popular
+import com.app.market.resources.github_apk_available
+import com.app.market.resources.github_apk_unavailable
+import com.app.market.resources.github_apk_unknown
+import com.app.market.resources.github_apk_rate_limited
 import com.app.market.resources.nav_apps
 import com.app.market.resources.nav_categories
 import com.app.market.resources.nav_games
@@ -81,6 +91,7 @@ import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppRow
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.viewmodel.runCatchingCancellable
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MainTabScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -216,6 +227,25 @@ fun CategoryTab(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
+            if (state.source == AppSource.GITHUB) item(key = "github-ranking-sort") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextButton(stringResource(Res.string.github_ranking_popular),
+                        { viewModel.sortGithubRanking(category, false, state.minStars) }, enabled = state.recentlyUpdated)
+                    AppTextButton(stringResource(Res.string.github_ranking_recent),
+                        { viewModel.sortGithubRanking(category, true, state.minStars) }, enabled = !state.recentlyUpdated)
+                }
+            }
+            if (state.source == AppSource.GITHUB) item(key = "github-ranking-stars") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0L, 1_000L, 10_000L).forEach { threshold ->
+                        val label = if (threshold == 0L) stringResource(Res.string.github_ranking_stars_all)
+                        else stringResource(Res.string.github_ranking_stars_at_least, threshold / 1000)
+                        CategoryToggle(label, state.minStars == threshold) {
+                            viewModel.sortGithubRanking(category, state.recentlyUpdated, threshold)
+                        }
+                    }
+                }
+            }
             if ((state.loading || state.source == null) && state.isEmpty) {
                 item(key = "loading") { LoadingBox(Modifier.fillMaxWidth().padding(vertical = 80.dp)) }
             }
@@ -265,7 +295,7 @@ fun CategoryTab(
             }
             itemsIndexed(state.ranking, key = { _, entry -> entry.repository }) { index, entry ->
                 CardSegmentContainer(isFirst = index == 0, isLast = index == state.ranking.lastIndex) {
-                    GithubRankingRow(entry) { onOpenRankedRepository(entry) }
+                    GithubRankingRow(entry, viewModel::githubApkStatus) { onOpenRankedRepository(entry) }
                 }
             }
             if (state.loadingMore) {
@@ -284,7 +314,9 @@ fun CategoryTab(
 }
 
 @Composable
-private fun GithubRankingRow(entry: GithubRankingEntry, onOpen: () -> Unit) {
+private fun GithubRankingRow(entry: GithubRankingEntry, check: suspend (GithubRankingEntry) -> GithubApkStatus, onOpen: () -> Unit) {
+    var status by remember(entry.repository) { mutableStateOf<GithubApkStatus?>(null) }
+    LaunchedEffect(entry.repository) { status = runCatchingCancellable { check(entry) }.getOrNull() }
     val uriHandler = LocalUriHandler.current
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(12.dp),
@@ -296,6 +328,14 @@ private fun GithubRankingRow(entry: GithubRankingEntry, onOpen: () -> Unit) {
             Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(entry.repository, style = MiuixTheme.textStyles.body2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(stringResource(Res.string.github_ranking_stars, entry.stars.toString()), style = MiuixTheme.textStyles.body2)
+            val availability = when {
+                status?.rateLimited == true -> Res.string.github_apk_rate_limited
+                status?.availability == GithubApkAvailability.AVAILABLE -> Res.string.github_apk_available
+                status?.availability == GithubApkAvailability.UNAVAILABLE -> Res.string.github_apk_unavailable
+                else -> Res.string.github_apk_unknown
+            }
+            Text(listOfNotNull(stringResource(availability), status?.publishedDate?.takeIf(String::isNotBlank)).joinToString(" · "),
+                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
         AppTextButton(
             text = stringResource(Res.string.github_open_page),

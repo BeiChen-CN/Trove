@@ -44,8 +44,19 @@ interface MarketSourceRepository {
     suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int = 0): SearchPage =
         SearchPage(emptyList(), hasMore = false)
 
-    suspend fun githubRanking(category: AppCategory, page: Int = 0): GithubRankingPage =
+    suspend fun githubRanking(category: AppCategory, page: Int = 0, recentlyUpdated: Boolean = false, minStars: Long = 0): GithubRankingPage =
         GithubRankingPage(emptyList(), hasMore = false)
+
+    /**
+     * GitHub 开发者（仓库 owner）名下的同主题开源应用，按星标排序。
+     *
+     * 用于 GitHub 应用详情页的「同开发者」区块；owner 从仓库路径（owner/repo）解析。
+     */
+    suspend fun githubDeveloperApps(category: AppCategory, owner: String, page: Int = 0): GithubRankingPage =
+        GithubRankingPage(emptyList(), hasMore = false)
+
+    suspend fun githubApkStatus(entry: com.app.market.domain.model.market.GithubRankingEntry): com.app.market.domain.model.market.GithubApkStatus =
+        com.app.market.domain.model.market.GithubApkStatus(com.app.market.domain.model.market.GithubApkAvailability.UNKNOWN)
 
     suspend fun appDetail(
         source: AppSource,
@@ -65,10 +76,10 @@ interface MarketSourceRepository {
 
     suspend fun sameDeveloperApps(source: AppSource, app: MarketAppInfo): List<MarketAppInfo>
 
-    /** Release 安装包文件名子串，空字符串表示自动选择。 */
-    suspend fun releaseAssetFilter(app: MarketAppInfo): String = ""
+    /** Release 安装包规则：文件名包含 / 不包含，以及该应用的发布渠道。 */
+    suspend fun releaseRules(app: MarketAppInfo): ReleaseRules = ReleaseRules()
 
-    suspend fun setReleaseAssetFilter(app: MarketAppInfo, filter: String) = Unit
+    suspend fun setReleaseRules(app: MarketAppInfo, rules: ReleaseRules) = Unit
 
     suspend fun downloadMeta(source: AppSource, app: MarketAppInfo, keyword: String = app.displayName): DownloadMeta
 

@@ -41,6 +41,7 @@ import com.app.market.resources.install_waiting_message
 import com.app.market.resources.installing_short
 import com.app.market.resources.no_saved_packages
 import com.app.market.resources.saved_package_delete_confirm
+import com.app.market.resources.saved_package_export
 import com.app.market.resources.saved_packages
 import com.app.market.ui.component.AppCompactButton
 import com.app.market.ui.component.AppIcon
@@ -123,6 +124,7 @@ fun SavedPackagesScreen(
                         pkg = pkg,
                         onInstall = { viewModel.install(pkg) },
                         onDelete = { deletingPackage = pkg },
+                        onExport = if (pkg.artifacts.size == 1) ({ viewModel.export(pkg) }) else null,
                     )
                 }
             }
@@ -242,6 +244,7 @@ private fun SavedPackageRow(
     pkg: SavedPackage,
     onInstall: () -> Unit,
     onDelete: () -> Unit,
+    onExport: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -292,6 +295,13 @@ private fun SavedPackageRow(
                 onClick = onInstall,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
+            if (onExport != null) {
+                AppCompactButton(
+                    text = stringResource(Res.string.saved_package_export),
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
             AppCompactButton(
                 text = stringResource(Res.string.delete),
                 onClick = onDelete,

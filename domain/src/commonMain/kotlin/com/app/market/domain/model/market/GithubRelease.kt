@@ -13,4 +13,7 @@ data class GithubRelease(
     val htmlUrl: String,
     val prerelease: Boolean,
     val hasApk: Boolean,
+    val apkAssets: List<GithubApkAsset> = emptyList(),
 )
+
+data class GithubApkAsset(val name: String, val size: Long)

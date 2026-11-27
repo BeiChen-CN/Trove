@@ -43,7 +43,7 @@ data class SearchUiState(
     val loading: Boolean = false,
     val errorMessage: String = "",
     val showNoResults: Boolean = false,
-    val results: List<SearchResultItem> = emptyList(),
+    val results: List<SearchResultGroup> = emptyList(),
     val history: List<String> = emptyList(),
     val selectedHistory: String? = null,
     /** Keyword the current [results] belong to (may differ from the live input [keyword]). */
@@ -58,6 +58,19 @@ data class SearchUiState(
 ) {
     val hasMore: Boolean get() = paging.values.any { it.hasMore }
 }
+
+@Immutable
+data class SearchResultGroup(val candidates: List<SearchResultItem>) {
+    val primary: SearchResultItem get() = candidates.first()
+    val app: MarketAppInfo get() = primary.app
+}
+
+internal fun MarketAppInfo.searchCandidateId(): String =
+    if (source == AppSource.FDROID_CUSTOM) "${source.token}:$appId" else source.token
+
+private val searchCandidateOrder = compareBy<MarketAppInfo> { it.isDownloadBlocked() || it.isReservation() }
+    .thenByDescending { it.versionCode }
+    .thenBy { it.source.ordinal }
 
 /** Cap pages fetched per load-more trigger so an all-duplicate tail can't spin indefinitely. */
 private const val MAX_PAGES_PER_LOAD = 5
@@ -126,20 +139,17 @@ class SearchViewModel(
             packages.changes.collect { change ->
                 _uiState.update { state ->
                     state.copy(
-                        results = state.results.map { item ->
-                            if (item.app.packageName != change.packageName) item
-                            else {
+                        results = state.results.map { group ->
+                            if (group.app.packageName != change.packageName) group
+                            else group.copy(candidates = group.candidates.map { item ->
                                 val installedVersionCode = change.installedVersionCode ?: 0L
                                 val app = item.app.copy(
                                     installedVersionCode = installedVersionCode,
                                     installedVersionName = change.installedVersionName,
                                 )
-                                item.copy(
-                                    app = app,
-                                    actionKind = searchActionKind(app, installedVersionCode),
-                                )
-                            }
-                        }
+                                SearchResultItem(app, searchActionKind(app, installedVersionCode))
+                            })
+                        },
                     )
                 }
             }
@@ -173,8 +183,10 @@ class SearchViewModel(
         }
     }
 
-    fun setSearchSource(source: AppSource) {
-        viewModelScope.launch { updatePrefs.setSearchSources(setOf(source)) }
+    fun setSearchSource(source: AppSource) = setSearchSources(setOf(source))
+
+    fun setSearchSources(sources: Set<AppSource>) {
+        if (sources.isNotEmpty()) viewModelScope.launch { updatePrefs.setSearchSources(sources) }
     }
 
     fun clearSearch() {
@@ -259,14 +271,18 @@ class SearchViewModel(
                 _uiState.update { it.copy(loading = false, errorMessage = message) }
                 return@launch
             }
-            val items = toItems(mergeApps(emptyList(), matchingApps(orderedApps(fetched), keyword, exact)), emptyList())
+            val items = mergeResults(emptyList(), matchingApps(orderedApps(fetched), keyword, exact))
+            val failedSources = fetched.filterValues { it.isFailure }.keys
+            val paging = pagingOf(fetched, sources.associateWith { 0 }) +
+                failedSources.associateWith { SourcePaging(-1, hasMore = true) }
             _uiState.update {
                 it.copy(
                     loading = false,
                     results = items,
                     activeKeyword = keyword,
-                    paging = pagingOf(fetched, pages = sources.associateWith { 0 }),
-                    showNoResults = items.isEmpty() && pagingOf(fetched, sources.associateWith { 0 }).values.none { it.hasMore },
+                    paging = paging,
+                    paginationFailed = failedSources.isNotEmpty(),
+                    showNoResults = items.isEmpty() && paging.values.none { it.hasMore },
                     searchEpoch = it.searchEpoch + 1,
                 )
             }
@@ -303,9 +319,8 @@ class SearchViewModel(
                 // Dedup + commit under the staleness guard: a superseded search flips it, so its page is dropped.
                 val before = _uiState.value
                 if (before.activeKeyword != baseKeyword || before.searchEpoch != baseEpoch) break
-                val mergedApps = mergeApps(before.results.map { it.app }, incoming)
-                addedAny = mergedApps.size > before.results.size
-                val resolved = toItems(mergedApps, before.results)
+                val resolved = mergeResults(before.results, incoming)
+                addedAny = resolved !== before.results
                 val committedPaging = paging
                 _uiState.update { state ->
                     if (state.activeKeyword != baseKeyword || state.searchEpoch != baseEpoch) state
@@ -354,45 +369,40 @@ class SearchViewModel(
     private fun firstError(fetched: Map<AppSource, Result<SearchPage>>): Throwable? =
         fetched.values.firstNotNullOfOrNull { it.exceptionOrNull() }
 
-    /** 同包名保留高版本；位置由先入者定，避免翻页补进来的条目把列表重排。 */
-    private fun mergeApps(existing: List<MarketAppInfo>, incoming: List<MarketAppInfo>): List<MarketAppInfo> {
-        val byPackage = LinkedHashMap<String, MarketAppInfo>(existing.size + incoming.size)
-        existing.forEach { byPackage[it.packageName] = it }
-        incoming.forEach { app ->
-            val current = byPackage[app.packageName]
-            if (current == null || app.versionCode > current.versionCode) byPackage[app.packageName] = app
-        }
-        return byPackage.values.toList()
-    }
-
-    /** Resolves each app's install/update/open action off-main (cached PackageManager lookup). */
-    private suspend fun toItems(
-        apps: List<MarketAppInfo>,
-        existing: List<SearchResultItem>,
-    ): List<SearchResultItem> {
-        if (apps.isEmpty()) return emptyList()
-        val known = existing.associateBy { it.app.packageName }
-        // 只对新增或被替换的条目重查安装状态，翻页不整表重算
-        val changed = apps.filter { known[it.packageName]?.app != it }
-        if (changed.isEmpty()) return apps.mapNotNull { known[it.packageName] }
-        val installed = packages.installedVersionCodes(changed.map { it.packageName })
-        val resolved = changed.associate { app ->
-            val cachedVersionCode = installed[app.packageName] ?: 0L
-            // A stale package-list cache can make a system app that was just upgraded look older
-            // than the store result. Verify only would-be updates with a direct PackageManager
-            // lookup before exposing the update action.
-            val installedVersionCode = if (cachedVersionCode in 1 until app.versionCode) {
-                packages.freshInstalledVersionCode(app.packageName) ?: cachedVersionCode
-            } else {
-                cachedVersionCode
+    /** 每个来源保留首选版本，同包的新来源与新版本均可从后续页补入。 */
+    private suspend fun mergeResults(
+        existing: List<SearchResultGroup>,
+        incoming: List<MarketAppInfo>,
+    ): List<SearchResultGroup> {
+        if (incoming.isEmpty()) return existing
+        val groups = existing.associateByTo(LinkedHashMap()) { it.app.packageName }
+        val changed = linkedMapOf<String, MutableMap<String, MarketAppInfo>>()
+        for (app in incoming) {
+            val candidateId = app.searchCandidateId()
+            val previous = changed[app.packageName]?.get(candidateId)
+                ?: groups[app.packageName]?.candidates?.firstOrNull { it.app.searchCandidateId() == candidateId }?.app
+            if (previous == null || searchCandidateOrder.compare(app, previous) < 0) {
+                val candidates = changed.getOrPut(app.packageName) {
+                    groups[app.packageName]?.candidates?.associateTo(linkedMapOf()) { it.app.searchCandidateId() to it.app }
+                        ?: linkedMapOf()
+                }
+                candidates[candidateId] = app
             }
-            val resolvedApp = app.copy(installedVersionCode = installedVersionCode)
-            app.packageName to SearchResultItem(
-                resolvedApp,
-                searchActionKind(resolvedApp, installedVersionCode),
-            )
         }
-        return apps.mapNotNull { resolved[it.packageName] ?: known[it.packageName] }
+        if (changed.isEmpty()) return existing
+        val installed = packages.installedVersionCodes(changed.keys)
+        for ((packageName, candidates) in changed) {
+            val cachedCode = installed[packageName] ?: 0L
+            // 缓存可能漏掉系统应用升级。每个包最多直查一次，再用同一个已装版本计算各来源的动作。
+            val installedCode = if (cachedCode > 0 && candidates.values.any { it.versionCode > cachedCode }) {
+                packages.freshInstalledVersionCode(packageName) ?: cachedCode
+            } else cachedCode
+            groups[packageName] = SearchResultGroup(candidates.values.sortedWith(searchCandidateOrder).map { app ->
+                val resolved = app.copy(installedVersionCode = installedCode)
+                SearchResultItem(resolved, searchActionKind(resolved, installedCode))
+            })
+        }
+        return groups.values.toList()
     }
 
     private fun searchActionKind(app: MarketAppInfo, installedVersionCode: Long): AppActionKind =
@@ -439,13 +449,14 @@ class SearchViewModel(
     private fun startDownload(app: MarketAppInfo, update: Boolean) {
         if (app.isDownloadBlocked()) return
         if (!pendingDownloads.add(app.packageName)) return
+        val keyword = _uiState.value.activeKeyword.ifBlank { _uiState.value.keyword }
         viewModelScope.launch {
             try {
                 runCatchingCancellable {
                     if (update) {
                         sources.downloadUpdateMeta(app.source, app)
                     } else {
-                        sources.downloadMeta(app.source, app, _uiState.value.keyword)
+                        sources.downloadMeta(app.source, app, keyword)
                     }
                 }
                     .onSuccess { downloads.start(it) }

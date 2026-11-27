@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.app.market.domain.model.update.AppUpdateInfo
 import com.app.market.resources.Res
 import com.app.market.resources.app_update_available_title
+import com.app.market.resources.app_update_direct
 import com.app.market.resources.app_update_changelog
 import com.app.market.resources.app_update_current
 import com.app.market.resources.app_update_error_fallback
@@ -36,8 +37,9 @@ fun AppUpdateDialog(
     upToDate: Boolean,
     error: String,
     installSupported: Boolean,
+    mirrorConfigured: Boolean = false,
     onDismiss: () -> Unit,
-    onInstall: () -> Unit,
+    onInstall: (Boolean) -> Unit,
     onOpenRelease: (String) -> Unit,
 ) {
     val title = when {
@@ -120,10 +122,17 @@ fun AppUpdateDialog(
                         if (installSupported) Res.string.app_update_install else Res.string.app_update_open_release,
                     ),
                     onClick = {
-                        if (installSupported) onInstall() else onOpenRelease(update.releaseUrl)
+                        if (installSupported) onInstall(true) else onOpenRelease(update.releaseUrl)
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
+                if (installSupported && mirrorConfigured) {
+                    AppTextButton(
+                        text = stringResource(Res.string.app_update_direct),
+                        onClick = { onInstall(false) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

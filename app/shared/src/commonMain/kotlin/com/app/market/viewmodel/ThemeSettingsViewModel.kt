@@ -7,7 +7,6 @@ import com.app.market.domain.model.theme.ThemeColorMode
 import com.app.market.domain.model.theme.ThemeColorSource
 import com.app.market.domain.model.theme.ThemeColorSpec
 import com.app.market.domain.model.theme.ThemePaletteStyle
-import com.app.market.domain.repository.ColorSchemeModeTokens
 import com.app.market.domain.repository.ThemePreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +17,6 @@ import kotlinx.coroutines.launch
 
 @Immutable
 data class ThemeSettingsUiState(
-    val colorSchemeMode: String = ColorSchemeModeTokens.Default,
     val colorMode: ThemeColorMode = ThemeColorMode.SYSTEM,
     val colorSource: ThemeColorSource = ThemeColorSource.DEFAULT,
     val seedColor: Long? = null,
@@ -37,12 +35,10 @@ class ThemeSettingsViewModel(
     private val preferences: ThemePreferencesRepository,
 ) : ViewModel() {
     private val appearance: Flow<ThemeSettingsUiState> = combine(
-        preferences.colorSchemeMode,
         preferences.enableBlur,
         preferences.enableFloatingBottomBar,
-    ) { mode, blur, floating ->
+    ) { blur, floating ->
         ThemeSettingsUiState(
-            colorSchemeMode = mode,
             enableBlur = blur,
             enableFloatingBottomBar = floating,
         )
@@ -89,7 +85,6 @@ class ThemeSettingsViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettingsUiState())
 
-    fun setColorSchemeMode(value: String) = persist { preferences.setColorSchemeMode(value) }
     fun setColorMode(value: ThemeColorMode) = persist { preferences.setColorMode(value) }
     fun setColorSource(value: ThemeColorSource) = persist { preferences.setColorSource(value) }
     fun setSeedColor(value: Long?) = persist { preferences.setSeedColor(value) }

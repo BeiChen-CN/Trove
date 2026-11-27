@@ -15,6 +15,8 @@ import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.MarketLink
 import com.app.market.ui.screen.GithubRepositoryScreen
 import com.app.market.viewmodel.GithubRepositoryViewModel
+import com.app.market.ui.screen.FavoritesScreen
+import com.app.market.viewmodel.FavoritesViewModel
 import com.app.market.domain.model.update.IgnoredUpdate
 import com.app.market.ui.screen.AboutScreen
 import com.app.market.ui.screen.AppDetailScreen
@@ -28,6 +30,7 @@ import com.app.market.ui.screen.SavedPackagesScreen
 import com.app.market.ui.screen.ThemeSettingsScreen
 import com.app.market.ui.screen.TodayArticleScreen
 import com.app.market.ui.screen.UpdateHistoryScreen
+import com.app.market.ui.screen.AvailableUpdatesScreen
 import com.app.market.viewmodel.AppDetailViewModel
 import com.app.market.viewmodel.DeviceProfileViewModel
 import com.app.market.viewmodel.DownloadingAppsViewModel
@@ -57,6 +60,8 @@ fun AppNavigation(
     onExternalSearchConsumed: (String) -> Unit = {},
     externalOpenDownloads: Boolean = false,
     onExternalDownloadsConsumed: () -> Unit = {},
+    externalOpenUpdates: Boolean = false,
+    onExternalUpdatesConsumed: () -> Unit = {},
 ) {
     val backStack = rememberNavBackStack<Route>(Route.Main)
     val navigator = remember { Navigator(backStack) }
@@ -93,6 +98,13 @@ fun AppNavigation(
         onExternalDownloadsConsumed()
     }
 
+    LaunchedEffect(externalOpenUpdates) {
+        if (!externalOpenUpdates) return@LaunchedEffect
+        if (navigator.current() != Route.AvailableUpdates) navigator.push(Route.AvailableUpdates)
+        updatesViewModel.refresh()
+        onExternalUpdatesConsumed()
+    }
+
     CompositionLocalProvider(LocalNavigator provides navigator) {
         ClipboardLinkPrompt(onOpen = { navigator.openMarketLink(it) })
         NavDisplay(
@@ -113,6 +125,9 @@ fun AppNavigation(
                     pendingSearchKeyword = pendingSearchKeyword,
                     onPendingSearchConsumed = { pendingSearchKeyword = null },
                 )
+            }
+            entry<Route.SettingsSection>(swipeDismiss = swipeBackDirection) { route ->
+                com.app.market.ui.screen.SettingsTab(updatesViewModel, installerSettingsViewModel, section = route.section)
             }
             entry<Route.AppDetail>(swipeDismiss = swipeBackDirection) { route ->
                 val vm = koinViewModel<AppDetailViewModel>()
@@ -229,6 +244,24 @@ fun AppNavigation(
                             )
                         )
                     },
+                    onBack = { navigator.pop() },
+                )
+            }
+            entry<Route.Favorites>(swipeDismiss = swipeBackDirection) {
+                FavoritesScreen(
+                    viewModel = koinViewModel<FavoritesViewModel>(),
+                    onOpenDetail = { app -> navigator.push(Route.AppDetail(
+                        app.appId, app.packageName, app.displayName, source = app.source,
+                    )) },
+                    onBack = { navigator.pop() },
+                )
+            }
+            entry<Route.AvailableUpdates>(swipeDismiss = swipeBackDirection) {
+                AvailableUpdatesScreen(
+                    viewModel = updatesViewModel,
+                    onOpenDetail = { app -> navigator.push(Route.AppDetail(
+                        app.appId, app.packageName, app.displayName, source = app.source,
+                    )) },
                     onBack = { navigator.pop() },
                 )
             }

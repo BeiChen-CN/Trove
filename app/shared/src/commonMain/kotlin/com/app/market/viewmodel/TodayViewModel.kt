@@ -48,34 +48,6 @@ class TodayViewModel(
         }
     }
 
-    private fun loadTodayData() {
-        val source = activeSource
-        val generation = sourceGeneration
-        viewModelScope.launch {
-            _uiState.update { it.copy(feedLoading = true, feedError = "") }
-            nextFeedPage = 0
-            loadFeedPage(source, generation, replace = true)
-        }
-    }
-
-    fun loadMore() {
-        val snapshot = _uiState.value
-        if (snapshot.feedLoading || snapshot.feedLoadingMore || !snapshot.feed.hasMore) return
-        _uiState.update { it.copy(feedLoadingMore = true, feedError = "") }
-
-        val source = activeSource
-        val generation = sourceGeneration
-        viewModelScope.launch {
-            loadFeedPage(source, generation, replace = false)
-        }
-    }
-
-    fun retryFeed() {
-        val snapshot = _uiState.value
-        if (snapshot.feedLoading || snapshot.feedLoadingMore) return
-        if (snapshot.feed.items.isEmpty()) loadTodayData() else loadMore()
-    }
-
     private suspend fun switchSource(source: AppSource) {
         activeSource = source
         sourceGeneration++

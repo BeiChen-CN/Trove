@@ -3,6 +3,14 @@ package com.app.market.platform
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.awt.Dialog
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.KeyboardFocusManager
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
 
 class DesktopUiPlatform : UiPlatform {
     override val packageInstallationSupported: Boolean = false
@@ -46,4 +54,27 @@ class DesktopUiPlatform : UiPlatform {
 
     override suspend fun saveImageToPictures(url: String, fileName: String): ImageSaveResult =
         ImageSaveResult.Unsupported
+
+    override suspend fun exportFile(sourceUri: String, suggestedName: String): Boolean {
+        val source = runCatching { File(sourceUri.removePrefix("file://")) }.getOrNull()
+            ?.takeIf { it.isFile } ?: return false
+        val target = withContext(Dispatchers.Swing) {
+            val window = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+            val dialog = when (window) {
+                is Dialog -> FileDialog(window, suggestedName, FileDialog.SAVE)
+                is Frame -> FileDialog(window, suggestedName, FileDialog.SAVE)
+                else -> FileDialog(null as Frame?, suggestedName, FileDialog.SAVE)
+            }
+            try {
+                dialog.file = suggestedName
+                if (dialog.isVisible != true) dialog.isVisible = true
+                dialog.files.firstOrNull()
+            } finally {
+                dialog.dispose()
+            }
+        } ?: return false
+        return withContext(Dispatchers.IO) {
+            runCatching { source.copyTo(target, overwrite = true); true }.getOrDefault(false)
+        }
+    }
 }

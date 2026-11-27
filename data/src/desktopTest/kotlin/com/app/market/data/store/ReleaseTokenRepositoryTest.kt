@@ -4,6 +4,7 @@ import com.app.market.data.local.BooleanPreferenceKey
 import com.app.market.data.local.PreferenceChanges
 import com.app.market.data.local.PreferencesDataSource
 import com.app.market.data.local.StringPreferenceKey
+import com.app.market.data.remote.releases.GithubDeviceFlow
 import com.app.market.data.remote.releases.GithubTokenHolder
 import com.app.market.data.remote.releases.ReleaseApi
 import io.ktor.client.HttpClient
@@ -26,6 +27,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ReleaseTokenRepositoryTest {
+    /** 设备码流程在令牌仓储测试里不出场，给一个永不成功的桩实现。 */
+    private fun stubDeviceFlow(client: HttpClient): GithubDeviceFlow = GithubDeviceFlow(client)
+
     @Test
     fun loginValidatesStoresAndPublishesState() = runBlocking {
         val client = HttpClient(MockEngine {
@@ -35,7 +39,7 @@ class ReleaseTokenRepositoryTest {
         try {
             val storage = TokenMemoryPreferences()
             val holder = GithubTokenHolder()
-            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, scope)
+            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, stubDeviceFlow(client), scope)
             awaitInitialized(repository)
 
             val login = repository.login("  ghp_token  ")
@@ -59,7 +63,7 @@ class ReleaseTokenRepositoryTest {
         try {
             val storage = TokenMemoryPreferences()
             val holder = GithubTokenHolder()
-            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, scope)
+            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, stubDeviceFlow(client), scope)
             awaitInitialized(repository)
 
             assertFailsWith<com.app.market.domain.exception.MarketException> { repository.login("ghp_bad") }
@@ -79,7 +83,7 @@ class ReleaseTokenRepositoryTest {
         try {
             val storage = TokenMemoryPreferences()
             val holder = GithubTokenHolder()
-            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, scope)
+            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, stubDeviceFlow(client), scope)
             awaitInitialized(repository)
 
             assertFailsWith<IllegalArgumentException> { repository.login("   ") }
@@ -99,7 +103,7 @@ class ReleaseTokenRepositoryTest {
             storage.put(StringPreferenceKey("release_sources", "github.token"), "ghp_saved")
             storage.put(StringPreferenceKey("release_sources", "github.login"), "octocat")
             val holder = GithubTokenHolder()
-            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, scope)
+            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, stubDeviceFlow(client), scope)
             awaitInitialized(repository)
 
             assertEquals("ghp_saved", holder.token)
@@ -119,7 +123,7 @@ class ReleaseTokenRepositoryTest {
             val storage = TokenMemoryPreferences()
             storage.put(StringPreferenceKey("release_sources", "github.token"), "ghp_saved")
             val holder = GithubTokenHolder().apply { token = "ghp_saved" }
-            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, scope)
+            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, stubDeviceFlow(client), scope)
             awaitInitialized(repository)
 
             repository.logout()
@@ -147,7 +151,7 @@ class ReleaseTokenRepositoryTest {
             val storage = TokenMemoryPreferences()
             storage.put(StringPreferenceKey("release_sources", "github.token"), "ghp_saved")
             val holder = GithubTokenHolder()
-            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, scope)
+            val repository = ReleaseTokenRepositoryImpl(storage, ReleaseApi(client, holder), holder, stubDeviceFlow(client), scope)
             awaitInitialized(repository)
 
             assertEquals(4999 to 5000, repository.quota())

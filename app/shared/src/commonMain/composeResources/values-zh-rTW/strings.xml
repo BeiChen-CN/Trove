@@ -23,8 +23,10 @@
     <string name="github_release_more">載入更多發行版本</string>
     <string name="github_content_failed">倉庫內容載入失敗</string>
     <string name="github_open_page">在 GitHub 中開啟</string>
-    <string name="github_ranking_summary">依 GitHub Star 數排列公開的 Android 儲存庫。開啟詳細資訊時檢查是否有可用的 APK。</string>
+    <string name="github_ranking_summary">GitHub 公開 Android 存放庫。榜單依最新正式發行版檔名判斷 APK 可用性，下載前再核對套件名稱與架構。</string>
     <string name="github_ranking_stars">%1$s 個 GitHub Star</string>
+    <string name="github_ranking_stars_all">全部星標</string>
+    <string name="github_ranking_stars_at_least">%1$d k+ Star</string>
     <string name="fdroid_mirror">F-Droid 鏡像</string>
     <string name="fdroid_mirror_summary">選擇用來取得 F-Droid 索引和安裝套件的伺服器</string>
     <string name="fdroid_mirror_official">F-Droid 官方來源</string>
@@ -45,10 +47,24 @@
     <string name="github_release_mirror">GitHub Release 下載鏡像</string>
     <string name="github_release_mirror_summary">輸入 HTTPS 鏡像的網址前綴，留空即可關閉。公開的 Release 檔案連結會傳送至該服務。</string>
     <string name="github_release_mirror_invalid">請輸入有效的 HTTPS 鏡像網址前綴。網址不得包含驗證資訊、查詢參數或片段。</string>
-    <string name="release_filter_title">Release 安裝套件檔名篩選</string>
-    <string name="release_filter_hint">依檔名中的部分文字篩選，忽略大小寫。留空時自動選擇。</string>
+    <string name="release_filter_title">Release 安裝套件規則</string>
+    <string name="release_filter_hint">檔名規則依子字串比對並忽略大小寫，留空表示自動選擇；頻道決定更新檢查接受哪些發行版。</string>
     <string name="release_filter_label">檔名包含</string>
     <string name="release_filter_no_match">找不到符合檔名篩選規則的 APK，請在應用程式的詳細資料頁面調整或清除規則。</string>
+    <string name="release_exclude_label">檔名不包含</string>
+    <string name="release_channel_label">發行頻道</string>
+    <string name="release_channel_system">跟隨全域設定</string>
+    <string name="release_channel_stable">僅正式版</string>
+    <string name="release_channel_prerelease">包含測試版</string>
+    <string name="subscriptions_diagnose">診斷訂閱</string>
+    <string name="subscriptions_diagnosing">正在診斷…</string>
+    <string name="subscription_status_ok">有可安裝的發行版</string>
+    <string name="subscription_status_no_matching_apk">最新發行版沒有相符的安裝套件</string>
+    <string name="subscription_status_archived">存放庫已封存</string>
+    <string name="subscription_status_not_found">存放庫不存在或已設為私人</string>
+    <string name="subscription_status_rate_limited">GitHub 請求額度已用完，稍後再試或登入</string>
+    <string name="subscription_status_failed">診斷失敗</string>
+    <string name="subscription_moved">存放庫已遷移到 %1$s，點擊更新關聯</string>
     <string name="category_load_failed">分類載入失敗</string>
     <string name="category_ranking_hot">熱門榜</string>
     <string name="google_play_overview">總覽</string>
@@ -71,7 +87,6 @@
     <string name="nav_search">搜尋</string>
     <string name="nav_settings">設定</string>
     <string name="nav_downloads">下載</string>
-    <string name="nav_today">今日</string>
 
     <!-- Common -->
     <string name="back">返回</string>
@@ -87,10 +102,8 @@
     <string name="view_more">更多</string>
 
     <!-- Today -->
-    <string name="featured">精選</string>
     <string name="recommended">推薦</string>
     <string name="golden_award">金米獎</string>
-    <string name="today_home">首頁</string>
 
     <!-- Actions -->
     <string name="install">安裝</string>
@@ -105,17 +118,11 @@
     <string name="save_image">儲存圖片</string>
     <string name="downloading_short">下載中</string>
     <string name="download_paused">已暫停</string>
-    <string name="download_pause">暫停</string>
-    <string name="download_resume">繼續</string>
-    <string name="open_failed">無法開啟應用程式</string>
     <string name="download_failed">下載失敗</string>
     <string name="download_resume_version_mismatch">目標版本已不可用</string>
     <string name="reserve">預約</string>
 
     <!-- Updates -->
-    <string name="updates_title">應用程式更新</string>
-    <string name="check_updates">檢查更新</string>
-    <string name="available_updates">可更新的應用程式</string>
     <string name="num_updates_pending">%1$d 個應用程式待更新</string>
     <string name="update_all">全部更新</string>
     <string name="show_system_apps">顯示系統應用程式</string>
@@ -133,9 +140,7 @@
 
     <!-- Search -->
     <string name="search_hint">搜尋應用程式</string>
-    <string name="search_button">搜尋</string>
     <string name="no_results">未找到結果</string>
-    <string name="search_failed">搜尋失敗</string>
     <string name="search_history">搜尋記錄</string>
     <string name="clear_history">清除記錄</string>
 
@@ -146,14 +151,6 @@
     <string name="theme_summary">外觀與導覽操作</string>
     <string name="theme_enable_blur">模糊</string>
     <string name="theme_enable_blur_summary">在支援的裝置上使用模糊效果</string>
-    <string name="theme_color_scheme">配色方式</string>
-    <string name="theme_color_scheme_summary">靜態配色或 Monet 動態取色</string>
-    <string name="theme_color_scheme_system">跟隨系統</string>
-    <string name="theme_color_scheme_light">淺色</string>
-    <string name="theme_color_scheme_dark">深色</string>
-    <string name="theme_color_scheme_monet_system">動態取色（跟隨系統）</string>
-    <string name="theme_color_scheme_monet_light">動態取色（淺色）</string>
-    <string name="theme_color_scheme_monet_dark">動態取色（深色）</string>
     <string name="theme_floating_bottom_bar">浮動底部導覽列</string>
     <string name="theme_floating_bottom_bar_summary">將底部導覽列改為浮動樣式</string>
     <string name="theme_enable_glass">液態玻璃</string>
@@ -178,11 +175,70 @@
     <string name="search_ad_tag">推廣</string>
     <string name="search_quickapp_tag">快應用</string>
     <string name="search_sources">搜尋來源</string>
-    <string name="search_sources_summary">用於搜尋及顯示應用程式詳細資料</string>
+    <string name="search_sources_summary">在 %1$s 中搜尋</string>
+    <string name="search_compare_sources">比較 %1$d 個來源</string>
+    <string name="search_collapse_sources">收合來源比較</string>
+    <string name="search_sources_apply">套用</string>
+    <string name="search_sources_reset">重設</string>
+    <string name="search_candidate_version_unknown">版本未知</string>
+    <string name="search_candidate_size_unknown">大小未知</string>
+    <string name="search_candidate_download_unavailable">暫時無法下載</string>
+    <string name="search_candidate_signature_unverified">更新套件簽章尚未驗證</string>
+    <string name="settings_backup">匯入與匯出設定</string>
+    <string name="settings_backup_summary">使用 JSON 檔案移轉存放庫訂閱、APK 篩選、忽略更新與來源偏好。檔案不包含登入憑證。</string>
+    <string name="settings_backup_import">匯入</string>
+    <string name="settings_backup_export">匯出</string>
+    <string name="settings_backup_preview">新增 %1$d 項 · 衝突 %2$d 項</string>
+    <string name="settings_backup_replace">覆寫衝突的本機設定</string>
+    <string name="settings_backup_failed">無法讀取或儲存此設定備份。</string>
+    <string name="settings_backup_saved">已儲存設定備份</string>
+    <string name="settings_backup_restored">已匯入設定</string>
+    <string name="background_updates">背景檢查更新</string>
+    <string name="background_updates_summary">約每天檢查一次，有可用的應用程式更新時傳送通知。</string>
+    <string name="background_updates_unmetered">僅在非計量網路下檢查</string>
+    <string name="background_updates_schedule_failed">無法排定背景更新檢查。</string>
+    <string name="background_updates_notification">有 %1$d 個應用程式可更新</string>
+    <string name="source_fdroid_custom">自訂 F-Droid 存放庫</string>
+    <string name="fdroid_repository_summary">使用 HTTPS 位址和 SHA-256 簽章指紋新增存放庫。選擇此來源即可搜尋或檢查已啟用存放庫的更新。</string>
+    <string name="fdroid_repository_url">存放庫位址</string>
+    <string name="fdroid_repository_fingerprint">SHA-256 簽章指紋</string>
+    <string name="fdroid_repository_add">新增存放庫</string>
+    <string name="fdroid_repository_sync">同步</string>
+    <string name="fdroid_repository_remove">移除</string>
+    <string name="fdroid_repository_synced">存放庫已同步 · %1$d 個應用程式</string>
+    <string name="fdroid_repository_failed">無法儲存或同步此存放庫，請檢查位址、簽章指紋和網路連線。</string>
+    <string name="update_signature_matches">簽章指紋相符</string>
+    <string name="update_signature_differs">簽章指紋與已安裝的應用程式不同</string>
+    <string name="app_package_source">安裝套件來源</string>
+    <string name="app_package_signature">更新簽章</string>
+    <string name="app_package_antifeatures">存放庫標註的特性</string>
+    <string name="app_package_permissions">此版本宣告的權限</string>
+    <string name="github_ranking_recent">最近更新</string>
+    <string name="github_ranking_popular">最多星號</string>
+    <string name="github_apk_available">最新發行版有相符的 APK</string>
+    <string name="github_apk_unavailable">最新發行版無相符的 APK</string>
+    <string name="github_apk_unknown">APK 可用性未知</string>
+    <string name="github_choose_apk">選擇 APK</string>
+    <string name="github_apk_rate_limited">GitHub 請求額度已用完，登入後可提升</string>
+    <string name="favorites_title">收藏與訂閱</string>
+    <string name="app_update_direct">改用 GitHub 官方位址下載</string>
+    <string name="self_update_on_launch">啟動時檢查 Trove 更新</string>
+    <string name="self_update_on_launch_summary">啟動時靜默檢查本應用程式的 GitHub 發行版，發現新版本才提示。</string>
+    <string name="saved_package_export">匯出</string>
+    <string name="saved_package_exported">安裝套件已匯出</string>
+    <string name="saved_package_export_failed">無法匯出此安裝套件。</string>
+    <string name="favorites_summary">管理的收藏應用程式，以及 GitHub / GitLab 存放庫訂閱</string>
+    <string name="favorites_apps">收藏的應用程式</string>
+    <string name="favorites_apps_empty">還沒有收藏的應用程式，可在應用程式詳情的選單中加入。</string>
+    <string name="favorites_subscriptions">存放庫訂閱</string>
+    <string name="favorites_subscriptions_empty">沒有 GitHub / GitLab 存放庫關聯到已安裝的應用程式。</string>
+    <string name="favorites_remove">移除</string>
+    <string name="favorite_add">加入收藏</string>
+    <string name="favorite_remove">取消收藏</string>
+    <string name="update_selected">更新所選（%1$d）</string>
     <string name="update_source">更新來源</string>
     <string name="update_source_summary">用於檢查應用程式更新</string>
     <string name="today_source">今日來源</string>
-    <string name="today_source_summary">用於今日頁的內容</string>
     <string name="source_xiaomi">Xiaomi</string>
     <string name="source_vivo">vivo</string>
     <string name="source_wandoujia">豌豆莢</string>
@@ -211,7 +267,6 @@
     <string name="metered_download_continue">繼續下載</string>
     <string name="source_coolapk">酷安</string>
     <string name="historical_versions">歷來版本</string>
-    <string name="historical_versions_summary">檢視所有版本</string>
     <string name="historical_versions_title">%1$s 的歷來版本</string>
     <string name="no_historical_versions">暫無歷來版本</string>
     <string name="historical_version_source">版本來源</string>
@@ -220,8 +275,11 @@
     <string name="github_login_summary">登入後，GitHub API 的使用上限會從每小時 60 次提高到 5000 次</string>
     <string name="github_login_signed_in">已登入 %1$s</string>
     <string name="github_token_hint">貼上 GitHub 個人存取權杖，無須勾選任何權限範圍（scope）。權杖只會傳送至 api.github.com，不會附加到下載網址。</string>
+    <string name="github_device_login">透過瀏覽器登入</string>
+    <string name="github_device_step_input">開啟 %1$s，輸入下方代碼。</string>
+    <string name="github_device_step_waiting">等待授權中… %1$d 秒</string>
+    <string name="github_open_browser">開啟瀏覽器並確認</string>
     <string name="github_token_placeholder">權杖</string>
-    <string name="github_token_invalid">GitHub 未接受此權杖</string>
     <string name="github_token_remaining">本小時剩餘 %1$d / %2$d 次</string>
     <string name="github_logout">登出</string>
     <string name="retry">重試</string>
@@ -236,7 +294,6 @@
     <string name="manual_update_package">套件名稱（packageName）</string>
     <string name="manual_update_version_code">版本代碼（versionCode）</string>
     <string name="manual_update_check">請求</string>
-    <string name="manual_update_not_found">伺服器未開放該版本 APK</string>
     <string name="manual_update_no_apk">伺服器未開放該版本 APK</string>
     <string name="manual_update_recognized_no_update">伺服器已辨識此套件，但未針對輸入的版本和裝置資訊傳回可下載的更新</string>
     <string name="manual_update_required">套件名稱和目前版本代碼必填</string>
@@ -270,7 +327,6 @@
     <string name="installer_mode_dhizuku_summary">需要 Dhizuku 已啟用裝置或工作設定檔擁有者權限，並授權 Trove</string>
     <string name="installer_mode_third_party_summary">選擇可開啟安裝套件的應用程式</string>
     <string name="installer_pick">選擇套件安裝程式</string>
-    <string name="installer_pick_hint">請選擇應用程式</string>
     <string name="installer_none">沒有可用的套件安裝程式</string>
     <string name="install_permission_title">需要安裝權限</string>
     <string name="install_permission_message">繼續安裝前，請允許 Trove 安裝不明來源的應用程式。</string>
@@ -298,7 +354,6 @@
 
     <!-- App detail -->
     <string name="app_detail">應用程式詳細資料</string>
-    <string name="detail_failed">載入詳細資料失敗</string>
     <string name="preview">預覽</string>
     <string name="video_play">播放影片</string>
     <string name="video_pause">暫停</string>
@@ -310,7 +365,6 @@
     <string name="view_offer">檢視活動</string>
     <string name="open_link_failed">無法開啟連結</string>
     <string name="introduction">應用程式介紹</string>
-    <string name="change_log">更新記錄</string>
     <string name="app_info">應用程式資訊</string>
     <string name="category">分類</string>
     <string name="age_rating">年齡分級</string>
@@ -318,7 +372,6 @@
     <string name="registration_num">備案號</string>
     <string name="privacy_policy">隱私政策</string>
     <string name="tap_to_open">輕觸即可開啟</string>
-    <string name="comments_and_scores">評論與評分</string>
     <string name="num_comments">%1$d 則評價</string>
     <string name="same_developer">同一開發者的應用程式</string>
     <string name="app_version">來源版本</string>
@@ -367,7 +420,6 @@
     <string name="saved_packages">儲存的安裝套件</string>
     <string name="saved_packages_summary">管理已下載的安裝套件</string>
     <string name="no_saved_packages">暫無儲存的安裝套件</string>
-    <string name="settings_section_download_install">下載與安裝</string>
     <string name="downloading_apps">下載中的應用程式</string>
     <string name="downloading_apps_summary">檢視和管理進行中的下載任務</string>
     <string name="downloading_apps_empty">暫無下載任務</string>
@@ -401,11 +453,9 @@
     <string name="aggregate_updates_summary">在所選來源中尋找最新可用版本</string>
     <string name="aggregate_status">已檢查 %1$d / %2$d 個來源</string>
     <string name="aggregate_active_sources">正在檢查 %1$s</string>
-    <string name="aggregate_failed_sources">部分來源檢查失敗：%1$s</string>
     <string name="comment_source">評論來源</string>
     <string name="comment_source_summary">獨立選擇評論來源，不影響應用程式下載</string>
     <string name="follow_app_source">跟隨應用程式來源</string>
-    <string name="all_game_sources">TapTap + 好遊快爆</string>
     <string name="recommendation_source">推薦來源</string>
     <string name="recommendation_source_summary">用於推薦頁的內容</string>
     <string name="recommendation_updates">更新提示</string>
@@ -461,11 +511,11 @@
     <string name="settings_sources_content">來源與內容</string>
     <string name="settings_appearance_interaction">外觀與互動</string>
     <string name="choose_at_least_one_source">請至少選擇一個來源</string>
-    <string name="choose_at_least_one_tab">請至少保留一個分頁</string>
     <string name="comments_section">使用者評論</string>
     <string name="recommendations_refresh_failed">重新整理失敗，仍顯示上次的推薦內容</string>
     <string name="recommendations_load_failed">無法載入推薦內容</string>
-    <string name="settings_updates_install">更新與安裝</string>
+    <string name="settings_downloads_install">下載與安裝</string>
+    <string name="settings_data_about">資料與關於</string>
     <string name="pinned_sources_remove_hint">輕觸應用程式即可恢復自動選擇更新來源</string>
     <string name="pull_refresh">下拉重新整理</string>
     <string name="release_refresh">放開即可重新整理</string>
@@ -479,7 +529,6 @@
     <string name="comments_unresolved">找不到與此應用程式相符的評論，請嘗試切換評論來源</string>
 
 
-    <string name="theme_section_appearance">外觀</string>
 
     <string name="theme_dark_mode">深色模式</string>
 
@@ -499,7 +548,6 @@
 
     <string name="theme_accent_default">預設</string>
 
-    <string name="theme_color_source">取色方式</string>
 
     <string name="theme_dark_mode_system">跟隨系統</string>
 
@@ -507,17 +555,11 @@
 
     <string name="theme_dark_mode_dark">深色</string>
 
-    <string name="theme_color_source_default">預設配色</string>
 
-    <string name="theme_color_source_default_summary">使用內建的 Miuix 配色</string>
 
-    <string name="theme_color_source_monet">動態取色 (Monet)</string>
 
-    <string name="theme_color_source_monet_summary">跟隨系統桌布取色</string>
 
-    <string name="theme_color_source_custom">自訂取色</string>
 
-    <string name="theme_color_source_custom_summary">根據選取的種子色產生整套配色</string>
 
     <string name="theme_custom_color">種子色</string>
 
@@ -541,19 +583,12 @@
 
     <string name="theme_palette_content">內容</string>
 
-    <string name="theme_section_navigation">導覽列項目</string>
 
-    <string name="theme_tab_today_summary">顯示今日推薦與精選內容</string>
 
-    <string name="theme_tab_games_summary">瀏覽遊戲與排行榜</string>
 
-    <string name="theme_tab_apps_summary">瀏覽應用程式與排行榜</string>
 
-    <string name="theme_tab_updates_summary">顯示應用程式更新狀態與記錄</string>
 
-    <string name="theme_tab_search_summary">在不同來源中搜尋應用程式</string>
 
-    <string name="theme_section_interaction">手勢與縮放</string>
 
 
     <string name="category_tools">工具</string>
@@ -594,5 +629,4 @@
 
     <string name="category_source">遊戲與應用程式來源</string>
 
-    <string name="category_source_summary">遊戲和應用程式頁面的內容來源</string>
 </resources>

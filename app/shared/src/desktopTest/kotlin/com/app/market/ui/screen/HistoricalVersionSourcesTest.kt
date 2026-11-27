@@ -9,15 +9,15 @@ class HistoricalVersionSourcesTest {
     @Test
     fun optionsOnlyContainSourcesDeclaringHistoricalVersions() {
         assertEquals(
-            AppSource.entries.filter { it.capabilities.supportsHistoricalVersions },
-            HistoricalVersionSources,
+            AppSource.entries.filter { it.capabilities.supportsHistoricalVersions && it != AppSource.FDROID_CUSTOM },
+            historySourceOptions(AppSource.FDROID),
         )
-        assertTrue(HistoricalVersionSources.isNotEmpty())
+        assertTrue(AppSource.FDROID_CUSTOM in historySourceOptions(AppSource.FDROID_CUSTOM))
     }
 
     @Test
     fun unsupportedSourcesAreNotOffered() {
-        val offered = HistoricalVersionSources.toSet()
+        val offered = historySourceOptions(AppSource.FDROID).toSet()
         for (unsupported in listOf(AppSource.XIAOMI, AppSource.OPPO, AppSource.VIVO, AppSource.COOLAPK)) {
             assertTrue(unsupported !in offered, "$unsupported should not offer historical versions")
         }
@@ -34,7 +34,7 @@ class HistoricalVersionSourcesTest {
             AppSource.GOOGLE,
         )
         val resolvable = packageOnly + setOf(AppSource.WANDOUJIA, AppSource.APPCHINA)
-        for (source in HistoricalVersionSources.filterNotNull()) {
+        for (source in historySourceOptions(AppSource.FDROID)) {
             assertTrue(source in resolvable, "$source cannot load historical versions by package name")
         }
     }

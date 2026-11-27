@@ -17,4 +17,7 @@ data class AppDetail(
     val comments: List<AppComment>,
     val sameDeveloperApps: List<MarketAppInfo>,
     val promotions: List<AppPromotion> = emptyList(),
+    val signerFingerprints: List<String> = emptyList(),
+    val antiFeatures: List<String> = emptyList(),
+    val declaredPermissions: List<String> = emptyList(),
 )

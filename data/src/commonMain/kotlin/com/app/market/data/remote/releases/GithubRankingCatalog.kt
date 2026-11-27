@@ -30,14 +30,57 @@ internal class GithubRankingCatalog(http: HttpClient) {
 
     fun close() = client.close()
 
-    suspend fun ranking(category: AppCategory, page: Int): GithubRankingPage {
+    suspend fun ranking(category: AppCategory, page: Int, recentlyUpdated: Boolean = false, minStars: Long = 0): GithubRankingPage {
+        if (page !in 0 until MAX_RESULTS / PAGE_SIZE) return GithubRankingPage(emptyList(), false)
+        val topic = if (category == AppCategory.GAMES) "android-game" else "android-app"
+        val licenses = LICENSES.joinToString(" ") { "license:$it" }
+        val qualifier = if (minStars > 0) " stars:>=$minStars" else ""
+        return client.prepareGet("https://api.github.com/search/repositories") {
+            header(HttpHeaders.UserAgent, "Trove")
+            header(HttpHeaders.Accept, "application/vnd.github+json")
+            parameter("q", "topic:$topic is:public fork:false archived:false $licenses$qualifier")
+            parameter("sort", if (recentlyUpdated) "updated" else "stars")
+            parameter("order", "desc")
+            parameter("per_page", PAGE_SIZE)
+            parameter("page", page + 1)
+        }.execute { response ->
+            if (!response.status.isSuccess()) {
+                throw MarketException("GitHub ranking request failed: HTTP ${response.status.value}")
+            }
+            if ((response.contentLength() ?: 0) > MAX_BYTES) throw invalidResponse()
+            val channel = response.bodyAsChannel()
+            val bytes = ByteArray(MAX_BYTES + 1)
+            var size = 0
+            while (size < bytes.size) {
+                val count = channel.readAvailable(bytes, size, bytes.size - size)
+                if (count < 0) break
+                size += count
+            }
+            if (size > MAX_BYTES) throw invalidResponse()
+            val root = try {
+                Json.parseToJsonElement(bytes.decodeToString(endIndex = size)) as? JsonObject
+            } catch (error: SerializationException) {
+                throw MarketException("Invalid GitHub ranking JSON", error)
+            } ?: throw invalidResponse()
+            val rows = root["items"] as? JsonArray ?: throw invalidResponse()
+            val total = (root["total_count"] as? JsonPrimitive)?.longOrNull ?: throw invalidResponse()
+            GithubRankingPage(
+                items = rows.mapNotNull { (it as? JsonObject)?.toRankingEntry() }.distinctBy { it.repository.lowercase() },
+                hasMore = rows.isNotEmpty() && (page + 1) * PAGE_SIZE < total.coerceAtMost(MAX_RESULTS.toLong()),
+            )
+        }
+    }
+
+    /** 开发者（owner）名下的同主题仓库，按星标排序；用于 GitHub 应用的「同开发者」区块。 */
+    suspend fun developer(category: AppCategory, owner: String, page: Int): GithubRankingPage {
+        if (owner.isBlank()) return GithubRankingPage(emptyList(), false)
         if (page !in 0 until MAX_RESULTS / PAGE_SIZE) return GithubRankingPage(emptyList(), false)
         val topic = if (category == AppCategory.GAMES) "android-game" else "android-app"
         val licenses = LICENSES.joinToString(" ") { "license:$it" }
         return client.prepareGet("https://api.github.com/search/repositories") {
             header(HttpHeaders.UserAgent, "Trove")
             header(HttpHeaders.Accept, "application/vnd.github+json")
-            parameter("q", "topic:$topic is:public fork:false archived:false $licenses")
+            parameter("q", "user:$owner topic:$topic is:public fork:false archived:false $licenses")
             parameter("sort", "stars")
             parameter("order", "desc")
             parameter("per_page", PAGE_SIZE)

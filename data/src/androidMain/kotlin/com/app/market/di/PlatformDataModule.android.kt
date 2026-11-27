@@ -1,6 +1,9 @@
 package com.app.market.di
 
 import android.content.Context
+import com.app.market.data.local.BackupPreferencesDataSource
+import com.app.market.data.remote.fdroid.CustomFdroidApiFactory
+import com.app.market.data.remote.fdroid.JvmCustomFdroidApiFactory
 import com.app.market.data.download.PlatformDownloadDataSource
 import com.app.market.data.remote.fdroid.FdroidIndexCache
 import com.app.market.data.remote.fdroid.JvmFdroidIndexCache
@@ -79,8 +82,12 @@ internal actual val platformDataModule: Module = module {
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }
     single<FdroidIndexCache>(named("izzy")) { JvmFdroidIndexCache(File(get<Context>().cacheDir, "izzyondroid"), get(), IzzyApiConfig) }
     single { createAndroidHttpClient() }
+    single<CustomFdroidApiFactory> { JvmCustomFdroidApiFactory(get(), File(get<Context>().cacheDir, "fdroid-custom")) }
     single<FdroidIndexCache> { JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid"), get(), get()) }
-    singleOf(::PreferencesDataSourceImpl) { bind<PreferencesDataSource>() }
+    singleOf(::PreferencesDataSourceImpl) {
+        bind<PreferencesDataSource>()
+        bind<BackupPreferencesDataSource>()
+    }
     single<PageContentStore> { JvmPageContentStore(File(get<Context>().cacheDir, "page-content")) }
     singleOf(::AndroidThemePlatformPreferences) { bind<ThemePlatformPreferences>() }
     singleOf(::AndroidDeviceDefaultsDataSource) { bind<DeviceDefaultsDataSource>() }

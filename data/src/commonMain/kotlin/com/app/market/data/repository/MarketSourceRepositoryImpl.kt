@@ -7,6 +7,7 @@ import com.app.market.data.remote.google.GooglePlayHistory
 import com.app.market.data.remote.google.GooglePlayWebApi
 import com.app.market.data.remote.releases.GithubRankingCatalog
 import com.app.market.domain.model.download.DownloadMeta
+import com.app.market.domain.repository.ReleaseRules
 import com.app.market.domain.model.market.AppComments
 import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppDetail
@@ -82,6 +83,7 @@ internal class MarketSourceRepositoryImpl(
     private val apkPure: ApkPureApi,
     private val detailCache: AppDetailCache,
     private val githubCatalog: GithubRankingCatalog,
+    private val customFdroid: com.app.market.data.remote.fdroid.CustomFdroidSource,
 ) : MarketSourceRepository {
     private val commentTargets = CommentTargetCache()
     override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage = when (source) {
@@ -97,6 +99,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.APPCHINA -> appchina.search(keyword, page)
         AppSource.BOX7723 -> box7723.search(keyword, page)
         AppSource.FDROID -> fdroid.search(keyword, page)
+        AppSource.FDROID_CUSTOM -> customFdroid.search(keyword, page)
         AppSource.COOLAPK -> coolapk.search(keyword, page)
         AppSource.TENCENT -> tencent.search(keyword, page)
         AppSource.IZZYONDROID -> izzy.search(keyword, page)
@@ -147,8 +150,14 @@ internal class MarketSourceRepositoryImpl(
             else -> throw MarketException("Category source is not supported")
         }
 
-    override suspend fun githubRanking(category: AppCategory, page: Int) =
-        githubCatalog.ranking(category, page)
+    override suspend fun githubRanking(category: AppCategory, page: Int, recentlyUpdated: Boolean, minStars: Long) =
+        githubCatalog.ranking(category, page, recentlyUpdated, minStars)
+
+    override suspend fun githubDeveloperApps(category: AppCategory, owner: String, page: Int) =
+        githubCatalog.developer(category, owner, page)
+
+    override suspend fun githubApkStatus(entry: com.app.market.domain.model.market.GithubRankingEntry) =
+        releases.githubApkStatus(entry.repoUrl)
 
     override suspend fun cachedAppDetail(
         source: AppSource,
@@ -195,6 +204,7 @@ internal class MarketSourceRepositoryImpl(
         )
         // F-Droid 无站内数字 id，以 packageName 为真实键
         AppSource.FDROID -> fdroid.appDetail(packageName)
+        AppSource.FDROID_CUSTOM -> customFdroid.detail(appId, packageName)
         AppSource.COOLAPK -> coolapk.appDetail(appId, packageName)
         AppSource.TENCENT -> tencent.appDetail(packageName)
         AppSource.IZZYONDROID -> izzy.appDetail(packageName)
@@ -261,9 +271,9 @@ internal class MarketSourceRepositoryImpl(
         return filterSameDeveloperCandidates(app.packageName, market.sameDeveloperApps(xiaomi.appId))
     }
 
-    override suspend fun releaseAssetFilter(app: MarketAppInfo): String = releases.assetFilter(app)
+    override suspend fun releaseRules(app: MarketAppInfo) = releases.rules(app)
 
-    override suspend fun setReleaseAssetFilter(app: MarketAppInfo, filter: String) = releases.setAssetFilter(app, filter)
+    override suspend fun setReleaseRules(app: MarketAppInfo, rules: ReleaseRules) = releases.setRules(app, rules)
 
     override suspend fun downloadMeta(source: AppSource, app: MarketAppInfo, keyword: String): DownloadMeta = when (source) {
         AppSource.XIAOMI -> market.downloadMeta(app, keyword)
@@ -278,6 +288,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.APPCHINA -> appchina.downloadMeta(app)
         AppSource.BOX7723 -> box7723.downloadMeta(app)
         AppSource.FDROID -> fdroid.downloadMeta(app)
+        AppSource.FDROID_CUSTOM -> customFdroid.download(app)
         AppSource.COOLAPK -> coolapk.downloadMeta(app)
         AppSource.TENCENT -> rescueIfOnly32Bit(tencent.downloadMeta(app)) {
             market.downloadMeta(app.onXiaomi(), keyword)
@@ -310,6 +321,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.TAPTAP -> tapTap.downloadUpdateMeta(app)
         // F-Droid / 酷安使用自身全量下载解析。
         AppSource.FDROID -> fdroid.downloadMeta(app)
+        AppSource.FDROID_CUSTOM -> customFdroid.download(app)
         AppSource.COOLAPK -> coolapk.downloadMeta(app)
         AppSource.TENCENT -> rescueIfOnly32Bit(tencent.downloadMeta(app)) {
             market.downloadUpdateMeta(app.onXiaomi())
@@ -343,6 +355,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.BOX7723 -> flow { emit(emptyList()) }
         // P2 起通过仓库索引做本地比对，首次调用会触发索引同步（约 20MB gzip）
         AppSource.FDROID -> flow { emit(fdroid.checkUpdates()) }
+        AppSource.FDROID_CUSTOM -> flow { emit(customFdroid.updates()) }
         AppSource.COOLAPK -> flow { emit(coolapk.checkUpdates()) }
         AppSource.TENCENT -> flow { emit(tencent.checkUpdates()) }
         AppSource.IZZYONDROID -> flow { emit(izzy.checkUpdates()) }
@@ -369,6 +382,7 @@ internal class MarketSourceRepositoryImpl(
             AppSource.HUAWEI -> huawei.checkManualUpdate(request)
             AppSource.TAPTAP -> tapTap.checkManualUpdate(request)
             AppSource.FDROID -> fdroid.checkManualUpdate(request)
+            AppSource.FDROID_CUSTOM -> customFdroid.manualUpdate(request)
             AppSource.COOLAPK -> coolapk.checkManualUpdate(request)
             AppSource.TENCENT -> tencent.checkManualUpdate(request)
             AppSource.IZZYONDROID -> izzy.checkManualUpdate(request)
@@ -386,6 +400,7 @@ internal class MarketSourceRepositoryImpl(
             // 无独立今日内容的来源回退小米商店今日。
             AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
                 today.goldMiFeed(page, pageSize)
+            AppSource.FDROID_CUSTOM -> today.goldMiFeed(page, pageSize)
 
             AppSource.VIVO -> vivo.auroraFeed(page, pageSize)
             AppSource.TAPTAP -> tapTap.todayFeed(page, pageSize)
@@ -396,6 +411,7 @@ internal class MarketSourceRepositoryImpl(
             AppSource.OPPO -> oppo.beautyArticle(rId)
             AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
                 today.todayArticle(rId)
+            AppSource.FDROID_CUSTOM -> today.todayArticle(rId)
 
             AppSource.VIVO -> vivo.auroraArticle(rId)
             AppSource.TAPTAP -> tapTap.todayArticle(rId)
@@ -419,6 +435,7 @@ internal class MarketSourceRepositoryImpl(
             offset,
         )
         AppSource.FDROID -> fdroid.historicalVersions(packageName, offset)
+        AppSource.FDROID_CUSTOM -> customFdroid.history(appId, packageName, offset)
         AppSource.IZZYONDROID -> izzy.historicalVersions(packageName, offset)
         AppSource.FDROID_TUNA -> tuna.historicalVersions(packageName, offset)
         AppSource.HAIS -> hais.historicalVersions(packageName, offset)
@@ -432,6 +449,7 @@ internal class MarketSourceRepositoryImpl(
             AppSource.WANDOUJIA -> wandoujia.historicalDownloadMeta(version)
             AppSource.APPCHINA -> appchina.historicalDownloadMeta(version)
             AppSource.FDROID -> fdroid.historicalDownloadMeta(version)
+            AppSource.FDROID_CUSTOM -> customFdroid.historicalDownload(version)
             AppSource.IZZYONDROID -> izzy.historicalDownloadMeta(version)
             AppSource.FDROID_TUNA -> tuna.historicalDownloadMeta(version)
             AppSource.HAIS -> hais.historicalDownloadMeta(version)

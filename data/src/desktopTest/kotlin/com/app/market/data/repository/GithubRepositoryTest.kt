@@ -160,6 +160,12 @@ class GithubRepositoryTest {
             assertEquals("Historical notes", meta.changeLog)
             assertEquals(listOf("arm64-v8a"), meta.abis)
             assertNull(prefs.read(StringPreferenceKey("release_sources", "github.${app.packageName}")))
+            inspected.clear()
+            assertFailsWith<MarketException> { repository.downloadMeta(app, release, "universal-wrong-abi.apk") }
+            assertEquals(listOf("universal-wrong-abi.apk"), inspected)
+            inspected.clear()
+            assertEquals(meta.url, repository.downloadMeta(app, release, "universal-valid.apk").url)
+            assertEquals(listOf("universal-valid.apk"), inspected)
         } finally { client.close() }
     }
 
@@ -262,7 +268,8 @@ class GithubRepositoryTest {
             assertEquals("private notes", reopened.releases(app).releases.single().notes)
             assertEquals(first, reopened.cachedReleases(app))
             assertEquals(2, store.entries.size)
-            assertTrue(store.entries.values.none { it.contains("universal-fixture.apk") || it.contains(hash) || it.contains("private notes") })
+            assertEquals(listOf("universal-fixture.apk"), reopened.cachedReleases(app)?.releases?.single()?.apkAssets?.map { it.name })
+            assertTrue(store.entries.values.none { it.contains("/releases/download/") || it.contains(hash) || it.contains("private notes") })
 
             reopened.setAssetFilter(app, "not-present")
             assertNull(reopened.cachedReleases(app))
@@ -303,6 +310,79 @@ class GithubRepositoryTest {
             assertEquals("Private details", reopened.appDetail(found.source, found.appId, found.packageName).introduction)
             assertEquals("Public details", reopened.cachedGithubDetail(found.appId, found.packageName)?.introduction)
             assertFalse(store.entries.values.single().contains("Private details"))
+        } finally { client.close() }
+    }
+
+    @Test
+    fun rankingChecksLatestStableAssetAndCachesOnlySuccessfulResponses() = runBlocking {
+        val requests = mutableListOf<String>()
+        HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            requests += path
+            when (path) {
+                "/repos/owner/app/releases/latest" -> respond(releaseBody(listOf(asset("app-arm64.apk", "v1"))))
+                "/repos/owner/empty/releases/latest" -> respond("{}", HttpStatusCode.NotFound)
+                "/repos/owner/limited/releases/latest" -> respond("{}", HttpStatusCode.TooManyRequests)
+                else -> error("Unexpected request $path")
+            }
+        }).use { http ->
+            val repository = repository(http)
+            val available = com.app.market.domain.model.market.GithubApkAvailability.AVAILABLE
+            val unavailable = com.app.market.domain.model.market.GithubApkAvailability.UNAVAILABLE
+            repeat(2) { assertEquals(available, repository.githubApkStatus(app.openLink).availability) }
+            assertEquals(unavailable, repository.githubApkStatus("https://github.com/owner/empty").availability)
+            val limited = repository.githubApkStatus("https://github.com/owner/limited")
+            assertEquals(com.app.market.domain.model.market.GithubApkAvailability.UNKNOWN, limited.availability)
+            assertTrue(limited.rateLimited)
+            assertTrue(repository.githubApkStatus("https://github.com/owner/limited").rateLimited)
+            assertEquals(1, requests.count { it == "/repos/owner/app/releases/latest" })
+            assertEquals(1, requests.count { it == "/repos/owner/limited/releases/latest" })
+        }
+    }
+
+    @Test
+    fun perAppChannelAndExcludeRuleOverrideTheGlobalUpdatePolicy() = runBlocking {
+        val stable = """{"id":7,"tag_name":"v2","assets":[${asset("app-release.apk", "v2")}]}"""
+        val preview = """{"id":8,"tag_name":"v3-beta","prerelease":true,"assets":[${asset("app-preview.apk", "v3-beta")}]}"""
+        val client = HttpClient(MockEngine { request -> when (request.url.encodedPath) {
+            "/repos/owner/app" -> respond("""{"description":"Example","owner":{"avatar_url":"https://avatars.githubusercontent.com/u/1"}}""")
+            "/repos/owner/app/releases" -> respond("[$preview, $stable]")
+            else -> error("Unexpected request ${request.url}")
+        } })
+        val prefs = ReleaseTestPreferences()
+        val repository = repository(client, prefs) { url, _ ->
+            if (url.endsWith("app-preview.apk")) identity.copy(versionName = "3-beta", versionCode = 30) else identity
+        }
+        val prerelease = com.app.market.domain.repository.ReleaseChannel.PRERELEASE
+        val stableOnly = com.app.market.domain.repository.ReleaseChannel.STABLE
+        fun rules(channel: com.app.market.domain.repository.ReleaseChannel, exclude: String = "") =
+            com.app.market.domain.repository.ReleaseRules(channel = channel, exclude = exclude)
+        try {
+            suspend fun latestVersion(): String =
+                repository.search(AppSource.GITHUB, app.openLink, 0).items.single().versionName
+
+            assertEquals("1", latestVersion())
+            val found = repository.search(AppSource.GITHUB, app.openLink, 0).items.single()
+
+            repository.setReleaseRules(found, rules(prerelease))
+            assertEquals("3-beta", latestVersion())
+
+            // 全局开启测试版时，单个应用仍可固定只跟正式版。
+            prefs.setPrereleases(true)
+            repository.setReleaseRules(found, rules(stableOnly))
+            assertEquals("1", latestVersion())
+
+            // 排除规则只作用于文件名：发布列表仍列出全部变体，自动选择会跳过被排除的包。
+            repository.setReleaseRules(found, rules(stableOnly, exclude = "preview"))
+            assertEquals(listOf(false, true), repository.releases(found).releases.map { it.hasApk })
+            assertEquals(listOf("app-preview.apk", "app-release.apk"), repository.releases(found).releases.flatMap { it.apkAssets }.map { it.name })
+            assertEquals(rules(stableOnly, exclude = "preview"), repository.releaseRules(found))
+            repository.setReleaseRules(found, rules(prerelease, exclude = "preview"))
+            // 最新发布的包被全部排除时，检索只返回不带版本的规则占位条目。
+            val recovery = repository.search(AppSource.GITHUB, app.openLink, 0).items.single()
+            assertEquals(0L, recovery.versionCode)
+            assertEquals(app.packageName, recovery.packageName)
+            assertEquals("1", repository.setReleaseRules(found, rules(stableOnly, exclude = "preview")).let { latestVersion() })
         } finally { client.close() }
     }
 

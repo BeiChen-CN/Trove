@@ -1,6 +1,7 @@
 package com.app.market.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,15 +15,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.app.market.domain.repository.DeviceLoginStart
 import com.app.market.domain.repository.ReleaseTokenRepository
 import com.app.market.resources.Res
 import com.app.market.resources.cancel
 import com.app.market.resources.confirm
+import com.app.market.resources.github_device_login
+import com.app.market.resources.github_device_step_input
+import com.app.market.resources.github_device_step_waiting
 import com.app.market.resources.github_login
 import com.app.market.resources.github_login_signed_in
 import com.app.market.resources.github_logout
+import com.app.market.resources.github_open_browser
 import com.app.market.resources.github_token_hint
 import com.app.market.resources.github_token_placeholder
 import com.app.market.resources.github_token_remaining
@@ -38,7 +46,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * GitHub 令牌登录对话框。
  *
  * 令牌只用于 api.github.com（匿名 60 次/小时 → 登录后 5000 次/小时），
- * 不参与 APK 下载请求。保存前先向 GitHub 换取登录名做校验，无效令牌不落盘。
+ * 不参与 APK 下载请求。两种登录方式：
+ * - 浏览器设备码登录：GitHub 出 8 位码，用户在 github.com/login/device 输入，无需手动创建令牌；
+ * - 手动粘贴个人访问令牌：保存前先向 GitHub 换取登录名做校验，无效令牌不落盘。
  */
 @Composable
 fun GitHubLoginDialog(
@@ -57,20 +67,56 @@ fun GitHubLoginDialog(
         var busy by remember(show) { mutableStateOf(false) }
         var error by remember(show) { mutableStateOf("") }
         var quota by remember(show) { mutableStateOf<Pair<Int, Int>?>(null) }
+        var deviceStart by remember(show) { mutableStateOf<DeviceLoginStart?>(null) }
+        var waitedSeconds by remember(show) { mutableStateOf(0) }
         val scope = rememberCoroutineScope()
+        val uriHandler = LocalUriHandler.current
 
         // 已登录时顺带拉一次额度，让用户知道令牌到底有没有生效。
         LaunchedEffect(show, state.loggedIn) {
             quota = if (show) repository.quota() else null
         }
+        // 设备码登录进行中：每秒推进等待提示；对话框关闭即取消轮询（协程随作用域取消）。
+        LaunchedEffect(deviceStart) {
+            val start = deviceStart ?: return@LaunchedEffect
+            waitedSeconds = 0
+            while (waitedSeconds < start.expiresIn) {
+                kotlinx.coroutines.delay(1000)
+                waitedSeconds++
+            }
+        }
 
-        TextField(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            value = text,
-            label = stringResource(Res.string.github_token_placeholder),
-            singleLine = true,
-            onValueChange = { newValue -> text = newValue.trim() },
-        )
+        val device = deviceStart
+        if (device != null) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Text(
+                    text = stringResource(Res.string.github_device_step_input, device.verifyUrl),
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = device.userCode,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    style = MiuixTheme.textStyles.headline1,
+                    fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(Res.string.github_device_step_waiting, waitedSeconds),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        } else {
+            TextField(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                value = text,
+                label = stringResource(Res.string.github_token_placeholder),
+                singleLine = true,
+                onValueChange = { newValue -> text = newValue.trim() },
+            )
+        }
         if (state.loggedIn) {
             Text(
                 text = stringResource(Res.string.github_login_signed_in, state.login.ifBlank { "-" }),
@@ -102,6 +148,45 @@ fun GitHubLoginDialog(
                 onClick = onDismissRequest,
             )
             Spacer(Modifier.width(12.dp))
+            if (device != null) {
+                AppTextButton(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(Res.string.github_open_browser),
+                    enabled = !busy,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        busy = true
+                        error = ""
+                        scope.launch {
+                            runCatching { repository.awaitDeviceApproval(device) { waitedSeconds = it } }
+                                .onSuccess { onDismissRequest() }
+                                .onFailure { error = it.message ?: it.toString() }
+                            busy = false
+                        }
+                    },
+                )
+                Spacer(Modifier.width(12.dp))
+            } else {
+                AppTextButton(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(Res.string.github_device_login),
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        error = ""
+                        scope.launch {
+                            runCatching { repository.startDeviceLogin() }
+                                .onSuccess {
+                                    deviceStart = it
+                                    uriHandler.openUri(it.verifyUrl)
+                                }
+                                .onFailure { error = it.message ?: it.toString() }
+                            busy = false
+                        }
+                    },
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             if (state.loggedIn) {
                 AppTextButton(
                     modifier = Modifier.weight(1f),

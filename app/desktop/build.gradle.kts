@@ -32,7 +32,7 @@ compose.desktop {
 
         buildTypes.release.proguard {
             optimize = false
-            version.set("7.9.1")
+            version.set("7.10.0")
             configurationFiles.from("proguard-rules-jvm.pro")
         }
 

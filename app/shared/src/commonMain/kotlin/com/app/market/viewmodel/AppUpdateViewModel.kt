@@ -9,6 +9,7 @@ import com.app.market.domain.model.update.AppUpdateInfo
 import com.app.market.domain.repository.AppUpdateRepository
 import com.app.market.domain.repository.DownloadRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import misc.VersionInfo
 
@@ -19,6 +20,8 @@ data class AppUpdateUiState(
     val upToDate: Boolean = false,
     val error: String = "",
     val started: Boolean = false,
+    /** 已配置 GitHub 下载镜像时，弹窗同时提供官方直连。 */
+    val mirrorConfigured: Boolean = false,
 )
 
 /** Checks the app's own GitHub release and starts a self-update download. */
@@ -29,6 +32,8 @@ class AppUpdateViewModel(
     private var state = AppUpdateUiState()
     private val mutableState = kotlinx.coroutines.flow.MutableStateFlow(state)
     val uiState = mutableState
+
+    private var launchChecked = false
 
     fun check() {
         if (state.checking) return
@@ -43,6 +48,7 @@ class AppUpdateViewModel(
                     dialogVisible = true,
                     update = info.takeIf { hasUpdate },
                     upToDate = !hasUpdate,
+                    mirrorConfigured = repository.isMirrorConfigured(),
                 )
                 mutableState.value = state
             } catch (error: CancellationException) {
@@ -58,15 +64,34 @@ class AppUpdateViewModel(
         }
     }
 
+    /** 启动时的静默检查：只有发现新版本才弹窗，已是最新或检查失败都不打扰。 */
+    fun checkOnLaunch() {
+        if (launchChecked) return
+        launchChecked = true
+        viewModelScope.launch {
+            try {
+                val info = repository.latest()
+                if (info != null && info.versionCode > VersionInfo.VERSION_CODE) {
+                    state = state.copy(update = info, upToDate = false, dialogVisible = true, mirrorConfigured = repository.isMirrorConfigured())
+                    mutableState.value = state
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // 静默检查：网络或额度问题留到用户在「关于」页手动检查时再提示。
+            }
+        }
+    }
+
     fun dismiss() {
         state = state.copy(dialogVisible = false)
         mutableState.value = state
     }
 
-    fun startUpdate() {
+    fun startUpdate(useMirror: Boolean = true) {
         val info = state.update ?: return
         viewModelScope.launch {
-            val url = repository.resolveDownloadUrl(info.downloadUrl)
+            val url = repository.resolveDownloadUrl(info.downloadUrl, useMirror)
             val meta = DownloadMeta(
                 appId = 0L,
                 packageName = VersionInfo.PACKAGE_NAME,

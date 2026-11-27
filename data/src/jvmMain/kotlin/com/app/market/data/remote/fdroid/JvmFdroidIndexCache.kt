@@ -49,6 +49,7 @@ internal class JvmFdroidIndexCache(
     private val client: HttpClient,
     config: FdroidApiConfig = FdroidApiConfig(),
     archive: Boolean = false,
+    private val signingFingerprint: String? = null,
 ) : FdroidIndexCache {
     private val indexBase = (if (archive) config.archiveBase else config.repoBase).trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -88,6 +89,10 @@ internal class JvmFdroidIndexCache(
         }
     }
 
+    suspend fun sync(): Int = mutex.withLock {
+        refreshLocked().also { cachedSummary = it }.apps.size
+    }
+
     override suspend fun fragment(packageName: String): FdroidAppFragment? = mutex.withLock {
         val file = fragmentFile(packageName) ?: return@withLock null
         if (cachedSummary == null) {
@@ -122,10 +127,13 @@ internal class JvmFdroidIndexCache(
      */
     private suspend fun refreshLocked(forceRebuild: Boolean = false): FdroidIndexSummary {
         val entry = fetchEntry()
+        if (signingFingerprint != null && entry.timestamp < (readMeta()?.indexTimestamp ?: 0L)) {
+            throw MarketException("F-Droid repository index is older than the verified cache")
+        }
         lastEntryCheckMs = System.currentTimeMillis()
         if (!forceRebuild) {
             val meta = readMeta()
-            if (meta != null && meta.indexSha256 == entry.index.sha256) {
+            if (meta != null && meta.schemaVersion == CACHE_SCHEMA && meta.indexSha256 == entry.index.sha256) {
                 loadSummaryFromDisk()?.let { return it }
             }
         }
@@ -148,6 +156,10 @@ internal class JvmFdroidIndexCache(
 
     private suspend fun downloadIndexTo(target: File) {
         val url = "$indexBase/index-v2.json"
+        if (signingFingerprint != null) {
+            target.outputStream().use { client.readFdroidFile(url, it, 128 * 1024 * 1024L) }
+            return
+        }
         client.prepareGet(url) {
             header(HttpHeaders.UserAgent, FdroidApiUserAgent)
             // 显式声明 gzip：OkHttp 引擎在调用方自带 Accept-Encoding 时不做透明解压，
@@ -175,7 +187,7 @@ internal class JvmFdroidIndexCache(
      */
     private fun parseAndBuild(download: File, entry: FdroidEntryJson): FdroidIndexSummary {
         val digest = MessageDigest.getInstance("SHA-256")
-        val apps = HashMap<String, FdroidAppSummary>(entry.numPackages.coerceAtLeast(0) * 2)
+        val apps = HashMap<String, FdroidAppSummary>(entry.numPackages.coerceIn(0, 50_000) * 2)
         val tmpFragments = File(rootDir, FRAGMENTS_TMP_DIR)
         tmpFragments.deleteRecursively()
         tmpFragments.mkdirs()
@@ -186,6 +198,7 @@ internal class JvmFdroidIndexCache(
                 DigestInputStream(stream, digest).use { hashed ->
                     FdroidIndexScanner(BufferedInputStream(hashed, STREAM_BUFFER_BYTES)).use { scanner ->
                         scanner.forEachPackage { packageName, packageJson ->
+                            if (!validPackageName(packageName)) throw MarketException("Invalid package name in F-Droid index")
                             val app = json.decodeFromString<FdroidIndexPackage>(packageJson)
                             apps[packageName] = app.toSummary(packageName)
                             File(tmpFragments, "$packageName.json")
@@ -227,6 +240,7 @@ internal class JvmFdroidIndexCache(
             indexTimestamp = entry.timestamp,
             numPackages = entry.numPackages,
             fetchedAtMs = System.currentTimeMillis(),
+            schemaVersion = CACHE_SCHEMA,
         )
         val metaJson = json.encodeToString(FdroidIndexMeta.serializer(), meta)
         replaceFile(File(rootDir, META_TMP_NAME), File(rootDir, META_NAME)) { it.writeText(metaJson) }
@@ -243,6 +257,7 @@ internal class JvmFdroidIndexCache(
     private suspend fun fetchEntry(): FdroidEntryJson {
         val url = "$indexBase/entry.json"
         val text = try {
+            if (signingFingerprint != null) signedFdroidEntry(client, indexBase, signingFingerprint) else
             client.get(url) {
                 header(HttpHeaders.UserAgent, FdroidApiUserAgent)
             }.bodyAsText()
@@ -253,6 +268,10 @@ internal class JvmFdroidIndexCache(
         }
         val root = parseFdroidObject(text)
         val index = root.fdjObject("index") ?: throw MarketException("F-Droid 仓库元数据格式异常")
+        if (signingFingerprint != null && (index.fdjString("name").removePrefix("/") != "index-v2.json" ||
+                !index.fdjString("sha256").matches(Regex("[A-Fa-f0-9]{64}")))) {
+            throw MarketException("Invalid signed F-Droid index metadata")
+        }
         return FdroidEntryJson(
             timestamp = root.fdjLong("timestamp"),
             maxAge = root.fdjLong("maxAge").toInt(),
@@ -284,10 +303,12 @@ internal class JvmFdroidIndexCache(
 
     /** 包名仅允许字母/数字/点/下划线/连字符，杜绝路径穿越。 */
     private fun fragmentFile(packageName: String): File? {
-        if (packageName.isEmpty() || packageName.length > MAX_PACKAGE_NAME_LENGTH) return null
-        if (packageName.any { !it.isLetterOrDigit() && it != '.' && it != '_' && it != '-' }) return null
+        if (!validPackageName(packageName)) return null
         return File(File(rootDir, FRAGMENTS_DIR), "$packageName.json")
     }
+
+    private fun validPackageName(packageName: String): Boolean = packageName.isNotEmpty() &&
+        packageName.length <= MAX_PACKAGE_NAME_LENGTH && packageName.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
 
     /** gzip 魔数嗅探：读取两字节判定后回退，兼容各引擎不同的压缩透传行为。 */
     private fun isGzip(stream: PushbackInputStream): Boolean {
@@ -373,10 +394,13 @@ internal class JvmFdroidIndexCache(
             signers = manifest.signer?.sha256.orEmpty().map(String::trim),
             whatsNew = whatsNew,
             antiFeatures = antiFeatures.keys.toList(),
+            declaredPermissions = (manifest.usesPermission + manifest.usesPermissionSdk23)
+                .map { it.name }.filter(String::isNotBlank).distinct().sorted(),
         )
     }
 
     private companion object {
+        const val CACHE_SCHEMA = 1
         const val META_NAME = "meta.json"
         const val SUMMARY_NAME = "summary.json"
         const val META_TMP_NAME = "meta.json.tmp"

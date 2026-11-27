@@ -23,8 +23,10 @@
     <string name="github_release_more">Load more releases</string>
     <string name="github_content_failed">Could not load repository content</string>
     <string name="github_open_page">Open on GitHub</string>
-    <string name="github_ranking_summary">Public Android repositories ranked by GitHub stars. APK availability is checked when you open the details.</string>
+    <string name="github_ranking_summary">Public Android repositories on GitHub. APK filenames are screened in the latest stable release. Package and architecture checks run before downloading.</string>
     <string name="github_ranking_stars">%1$s GitHub stars</string>
+    <string name="github_ranking_stars_all">All stars</string>
+    <string name="github_ranking_stars_at_least">%1$d k+ stars</string>
     <string name="fdroid_mirror">F-Droid mirror</string>
     <string name="fdroid_mirror_summary">Choose the server for the F-Droid catalog and downloads</string>
     <string name="fdroid_mirror_official">Official F-Droid repository</string>
@@ -45,10 +47,24 @@
     <string name="github_release_mirror">GitHub Release download mirror</string>
     <string name="github_release_mirror_summary">HTTPS mirror prefix; leave empty to disable. Public release asset URLs are sent to this service.</string>
     <string name="github_release_mirror_invalid">Enter a valid HTTPS mirror prefix without credentials, query, or fragment.</string>
-    <string name="release_filter_title">Release APK filename filter</string>
-    <string name="release_filter_hint">Match a filename substring, ignoring case. Leave empty for automatic selection.</string>
+    <string name="release_filter_title">Release package rules</string>
+    <string name="release_filter_hint">Filename rules match substrings and ignore case; leave empty for automatic selection. The channel decides which releases update checks accept.</string>
     <string name="release_filter_label">Filename substring</string>
     <string name="release_filter_no_match">No APK matches the filename filter. Adjust or clear it in app details.</string>
+    <string name="release_exclude_label">Filename excludes</string>
+    <string name="release_channel_label">Release channel</string>
+    <string name="release_channel_system">Use the global setting</string>
+    <string name="release_channel_stable">Stable releases only</string>
+    <string name="release_channel_prerelease">Include pre-releases</string>
+    <string name="subscriptions_diagnose">Diagnose subscriptions</string>
+    <string name="subscriptions_diagnosing">Diagnosing…</string>
+    <string name="subscription_status_ok">Has an installable release</string>
+    <string name="subscription_status_no_matching_apk">No matching APK in the latest release</string>
+    <string name="subscription_status_archived">Repository is archived</string>
+    <string name="subscription_status_not_found">Repository is missing or private</string>
+    <string name="subscription_status_rate_limited">GitHub request limit reached; try later or sign in</string>
+    <string name="subscription_status_failed">Could not diagnose this subscription</string>
+    <string name="subscription_moved">Repository moved to %1$s. Tap to update the link</string>
     <string name="category_load_failed">Could not load categories</string>
     <string name="category_ranking_hot">Popular</string>
     <string name="google_play_overview">Overview</string>
@@ -67,7 +83,6 @@
     <string name="parallel_download_connections_summary">Maximum connections for each package</string>
 
     <!-- Navigation -->
-    <string name="nav_today">Today</string>
     <string name="nav_updates">Updates</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
@@ -87,10 +102,8 @@
     <string name="view_more">View more</string>
 
     <!-- Today -->
-    <string name="featured">Featured</string>
     <string name="recommended">Recommended</string>
     <string name="golden_award">Golden Award</string>
-    <string name="today_home">Home</string>
 
     <!-- Actions -->
     <string name="install">Install</string>
@@ -105,17 +118,11 @@
     <string name="save_image">Save image</string>
     <string name="downloading_short">Downloading</string>
     <string name="download_paused">Paused</string>
-    <string name="download_pause">Pause</string>
-    <string name="download_resume">Resume</string>
-    <string name="open_failed">Unable to open app</string>
     <string name="download_failed">Download failed</string>
     <string name="download_resume_version_mismatch">The requested version is no longer available</string>
     <string name="reserve">Pre-order</string>
 
     <!-- Updates -->
-    <string name="updates_title">App updates</string>
-    <string name="check_updates">Check updates</string>
-    <string name="available_updates">Available updates</string>
     <string name="num_updates_pending">%1$d updates pending</string>
     <string name="update_all">Update all</string>
     <string name="show_system_apps">Show system app</string>
@@ -133,9 +140,7 @@
 
     <!-- Search -->
     <string name="search_hint">Search apps</string>
-    <string name="search_button">Search</string>
     <string name="no_results">No results</string>
-    <string name="search_failed">Search failed</string>
     <string name="search_history">Search history</string>
     <string name="clear_history">Clear</string>
 
@@ -146,14 +151,6 @@
     <string name="theme_summary">Appearance and navigation behavior</string>
     <string name="theme_enable_blur">Blur</string>
     <string name="theme_enable_blur_summary">Use blurred surfaces where supported</string>
-    <string name="theme_color_scheme">Color scheme</string>
-    <string name="theme_color_scheme_summary">Static palettes or Monet dynamic color</string>
-    <string name="theme_color_scheme_system">Follow system</string>
-    <string name="theme_color_scheme_light">Light</string>
-    <string name="theme_color_scheme_dark">Dark</string>
-    <string name="theme_color_scheme_monet_system">Dynamic color (follow system)</string>
-    <string name="theme_color_scheme_monet_light">Dynamic color (light)</string>
-    <string name="theme_color_scheme_monet_dark">Dynamic color (dark)</string>
     <string name="theme_floating_bottom_bar">Floating bottom bar</string>
     <string name="theme_floating_bottom_bar_summary">Use a floating style for the bottom navigation bar</string>
     <string name="theme_enable_glass">Liquid glass</string>
@@ -178,11 +175,70 @@
     <string name="search_ad_tag">Promoted</string>
     <string name="search_quickapp_tag">Quick app</string>
     <string name="search_sources">Search sources</string>
-    <string name="search_sources_summary">Used for search and app details</string>
+    <string name="search_sources_summary">Searching in %1$s</string>
+    <string name="search_compare_sources">Compare %1$d sources</string>
+    <string name="search_collapse_sources">Collapse source comparison</string>
+    <string name="search_sources_apply">Apply</string>
+    <string name="search_sources_reset">Reset</string>
+    <string name="search_candidate_version_unknown">Version unknown</string>
+    <string name="search_candidate_size_unknown">Size unknown</string>
+    <string name="search_candidate_download_unavailable">Download unavailable</string>
+    <string name="search_candidate_signature_unverified">Update signature has not been verified</string>
+    <string name="settings_backup">Import and export settings</string>
+    <string name="settings_backup_summary">Transfer repository subscriptions, APK filters, update ignores and source preferences as JSON. Sign-in credentials are excluded.</string>
+    <string name="settings_backup_import">Import</string>
+    <string name="settings_backup_export">Export</string>
+    <string name="settings_backup_preview">New entries: %1$d · Conflicting entries: %2$d</string>
+    <string name="settings_backup_replace">Replace conflicting local settings</string>
+    <string name="settings_backup_failed">Could not read or save this settings backup.</string>
+    <string name="settings_backup_saved">Settings backup saved</string>
+    <string name="settings_backup_restored">Settings imported</string>
+    <string name="background_updates">Background update checks</string>
+    <string name="background_updates_summary">Check about once a day and notify you when app updates are available.</string>
+    <string name="background_updates_unmetered">Check only on unmetered networks</string>
+    <string name="background_updates_schedule_failed">Could not schedule background update checks.</string>
+    <string name="background_updates_notification">Apps with updates available: %1$d</string>
+    <string name="source_fdroid_custom">Custom F-Droid repositories</string>
+    <string name="fdroid_repository_summary">Add HTTPS repositories with a SHA-256 signing fingerprint. Select this source to search or check enabled repositories for updates.</string>
+    <string name="fdroid_repository_url">Repository URL</string>
+    <string name="fdroid_repository_fingerprint">SHA-256 signing fingerprint</string>
+    <string name="fdroid_repository_add">Add repository</string>
+    <string name="fdroid_repository_sync">Sync</string>
+    <string name="fdroid_repository_remove">Remove</string>
+    <string name="fdroid_repository_synced">Repository synced · %1$d apps</string>
+    <string name="fdroid_repository_failed">Could not save or sync this repository. Check the address, signing fingerprint, and connection.</string>
+    <string name="update_signature_matches">Signing fingerprint matches</string>
+    <string name="update_signature_differs">Signing fingerprint differs from the installed app</string>
+    <string name="app_package_source">Package source</string>
+    <string name="app_package_signature">Update signature</string>
+    <string name="app_package_antifeatures">Repository anti-features</string>
+    <string name="app_package_permissions">Permissions declared by this version</string>
+    <string name="github_ranking_recent">Recently updated</string>
+    <string name="github_ranking_popular">Most stars</string>
+    <string name="github_apk_available">Latest release has a matching APK</string>
+    <string name="github_apk_unavailable">No matching APK in latest release</string>
+    <string name="github_apk_unknown">APK availability unknown</string>
+    <string name="github_choose_apk">Choose APK</string>
+    <string name="github_apk_rate_limited">GitHub request limit reached; sign in to raise it</string>
+    <string name="favorites_title">Favorites and subscriptions</string>
+    <string name="app_update_direct">Download from the official GitHub address</string>
+    <string name="self_update_on_launch">Check for Trove updates on launch</string>
+    <string name="self_update_on_launch_summary">Silently check this app\'s GitHub releases at startup and prompt only when a newer build is found.</string>
+    <string name="saved_package_export">Export</string>
+    <string name="saved_package_exported">APK exported</string>
+    <string name="saved_package_export_failed">Could not export this APK.</string>
+    <string name="favorites_summary">Saved apps and GitHub / GitLab repository subscriptions</string>
+    <string name="favorites_apps">Favorite apps</string>
+    <string name="favorites_apps_empty">No favorite apps yet. Add one from the app details menu.</string>
+    <string name="favorites_subscriptions">Repository subscriptions</string>
+    <string name="favorites_subscriptions_empty">No GitHub / GitLab repositories are linked to installed apps.</string>
+    <string name="favorites_remove">Remove</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="update_selected">Update selected (%1$d)</string>
     <string name="update_source">Update source</string>
     <string name="update_source_summary">Used to check for app updates</string>
     <string name="today_source">Today source</string>
-    <string name="today_source_summary">Used for Today page content</string>
     <string name="source_xiaomi">Xiaomi</string>
     <string name="source_vivo">vivo</string>
     <string name="source_wandoujia">Wandoujia</string>
@@ -211,7 +267,6 @@
     <string name="metered_download_continue">Continue downloading</string>
     <string name="source_coolapk">CoolApk</string>
     <string name="historical_versions">Historical versions</string>
-    <string name="historical_versions_summary">View all versions</string>
     <string name="historical_versions_title">%1$s versions</string>
     <string name="no_historical_versions">No historical versions</string>
     <string name="historical_version_source">Version source</string>
@@ -220,8 +275,11 @@
     <string name="github_login_summary">Sign in to raise the GitHub API limit from 60 to 5000 requests per hour</string>
     <string name="github_login_signed_in">Signed in as %1$s</string>
     <string name="github_token_hint">Paste a GitHub personal access token with no scopes. It is only sent to api.github.com, never to download URLs.</string>
+    <string name="github_device_login">Sign in via browser</string>
+    <string name="github_device_step_input">Open %1$s and enter the code below.</string>
+    <string name="github_device_step_waiting">Waiting for authorization… %1$ds</string>
+    <string name="github_open_browser">Open browser and confirm</string>
     <string name="github_token_placeholder">Token</string>
-    <string name="github_token_invalid">Token rejected by GitHub</string>
     <string name="github_token_remaining">%1$d / %2$d requests left this hour</string>
     <string name="github_logout">Sign out</string>
     <string name="retry">Retry</string>
@@ -236,7 +294,6 @@
     <string name="manual_update_package">Package name</string>
     <string name="manual_update_version_code">Version code</string>
     <string name="manual_update_check">Check</string>
-    <string name="manual_update_not_found">The server did not open this version APK.</string>
     <string name="manual_update_no_apk">The server has not released an APK for this version.</string>
     <string name="manual_update_recognized_no_update">The server recognized this package, but returned no downloadable update for the entered version and device profile.</string>
     <string name="manual_update_required">Package name and version code are required.</string>
@@ -270,7 +327,6 @@
     <string name="installer_mode_dhizuku_summary">Requires an active Dhizuku device or profile owner and permission for Trove</string>
     <string name="installer_mode_third_party_summary">Select an app that can handle APK installation</string>
     <string name="installer_pick">Choose package installer</string>
-    <string name="installer_pick_hint">Choose an app</string>
     <string name="installer_none">No package installer is available</string>
     <string name="install_permission_title">Installation permission required</string>
     <string name="install_permission_message">Allow this app to install unknown apps before continuing.</string>
@@ -298,7 +354,6 @@
 
     <!-- App detail -->
     <string name="app_detail">App detail</string>
-    <string name="detail_failed">Failed to load detail</string>
     <string name="preview">Preview</string>
     <string name="video_play">Play video</string>
     <string name="video_pause">Pause</string>
@@ -310,7 +365,6 @@
     <string name="view_offer">View offer</string>
     <string name="open_link_failed">Failed to open link</string>
     <string name="introduction">Description</string>
-    <string name="change_log">What's new</string>
     <string name="app_info">App info</string>
     <string name="category">Category</string>
     <string name="age_rating">Age rating</string>
@@ -318,7 +372,6 @@
     <string name="registration_num">Registration</string>
     <string name="privacy_policy">Privacy</string>
     <string name="tap_to_open">Tap to open</string>
-    <string name="comments_and_scores">Comments and scores</string>
     <string name="num_comments">%1$d comments</string>
     <string name="same_developer">From the same developer</string>
     <string name="app_version">Store version</string>
@@ -367,7 +420,6 @@
     <string name="saved_packages">Saved installers</string>
     <string name="saved_packages_summary">Manage downloaded APK installers</string>
     <string name="no_saved_packages">No saved installers</string>
-    <string name="settings_section_download_install">Downloads &amp; installs</string>
     <string name="downloading_apps">Active downloads</string>
     <string name="downloading_apps_summary">View and manage in-progress downloads</string>
     <string name="downloading_apps_empty">No download tasks</string>
@@ -401,11 +453,9 @@
     <string name="aggregate_updates_summary">Find the latest eligible version across selected sources</string>
     <string name="aggregate_status">Checked %1$d / %2$d sources</string>
     <string name="aggregate_active_sources">Checking %1$s</string>
-    <string name="aggregate_failed_sources">Some sources failed: %1$s</string>
     <string name="comment_source">Comment source</string>
     <string name="comment_source_summary">Select comments independently of the app download source</string>
     <string name="follow_app_source">Follow app source</string>
-    <string name="all_game_sources">TapTap + Kuaibao</string>
     <string name="recommendation_source">Recommendation source</string>
     <string name="recommendation_source_summary">Used for recommendation content</string>
     <string name="recommendation_updates">Update prompt</string>
@@ -461,11 +511,11 @@
     <string name="settings_sources_content">Sources and content</string>
     <string name="settings_appearance_interaction">Appearance and interaction</string>
     <string name="choose_at_least_one_source">Select at least one source</string>
-    <string name="choose_at_least_one_tab">Keep at least one tab visible</string>
     <string name="comments_section">Comments</string>
     <string name="recommendations_refresh_failed">Refresh failed. Previous recommendations are still available.</string>
     <string name="recommendations_load_failed">Unable to load recommendations</string>
-    <string name="settings_updates_install">Updates and installation</string>
+    <string name="settings_downloads_install">Downloads and installation</string>
+    <string name="settings_data_about">Data and about</string>
     <string name="pinned_sources_remove_hint">Tap an app to restore automatic source selection.</string>
     <string name="pull_refresh">Pull down to refresh</string>
     <string name="release_refresh">Release to refresh</string>
@@ -479,7 +529,6 @@
     <string name="comments_unresolved">Unable to find matching comments for this app. Try another comment source.</string>
 
 
-    <string name="theme_section_appearance">Appearance</string>
 
     <string name="theme_dark_mode">Dark mode</string>
 
@@ -499,7 +548,6 @@
 
     <string name="theme_accent_default">Default</string>
 
-    <string name="theme_color_source">Color source</string>
 
     <string name="theme_dark_mode_system">Follow system</string>
 
@@ -507,17 +555,11 @@
 
     <string name="theme_dark_mode_dark">Dark</string>
 
-    <string name="theme_color_source_default">Default colors</string>
 
-    <string name="theme_color_source_default_summary">Use the built-in Miuix palette</string>
 
-    <string name="theme_color_source_monet">Dynamic color (Monet)</string>
 
-    <string name="theme_color_source_monet_summary">Follow the system wallpaper colors</string>
 
-    <string name="theme_color_source_custom">Custom color</string>
 
-    <string name="theme_color_source_custom_summary">Generate the palette from a picked seed color</string>
 
     <string name="theme_custom_color">Seed color</string>
 
@@ -541,19 +583,12 @@
 
     <string name="theme_palette_content">Content</string>
 
-    <string name="theme_section_navigation">Navigation items</string>
 
-    <string name="theme_tab_today_summary">Show Today recommendations and articles</string>
 
-    <string name="theme_tab_games_summary">Browse games and rankings</string>
 
-    <string name="theme_tab_apps_summary">Browse apps and rankings</string>
 
-    <string name="theme_tab_updates_summary">Show app update status and history</string>
 
-    <string name="theme_tab_search_summary">Search applications across sources</string>
 
-    <string name="theme_section_interaction">Interaction</string>
 
 
     <string name="category_tools">Tools</string>
@@ -594,5 +629,4 @@
 
     <string name="category_source">Games &amp; Apps source</string>
 
-    <string name="category_source_summary">Content source for the Games and Apps pages</string>
 </resources>

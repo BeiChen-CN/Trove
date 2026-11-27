@@ -16,6 +16,7 @@ import com.app.market.viewmodel.ThemeSettingsViewModel
 import com.app.market.viewmodel.TodayViewModel
 import com.app.market.viewmodel.UpdateHistoryViewModel
 import com.app.market.viewmodel.UpdatesViewModel
+import com.app.market.viewmodel.FavoritesViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import com.app.market.viewmodel.DiscoveryViewModel
@@ -34,6 +35,7 @@ val viewModelModule = module {
     viewModelOf(::IgnoredAppsViewModel)
     viewModelOf(::HistoricalVersionsViewModel)
     viewModelOf(::GithubRepositoryViewModel)
+    viewModelOf(::FavoritesViewModel)
     viewModelOf(::DeviceProfileViewModel)
     viewModelOf(::AppDetailViewModel)
     viewModelOf(::AppUpdateViewModel)

@@ -10,6 +10,9 @@ sealed interface Route : NavKey {
     data object Main : Route
 
     @Serializable
+    data class SettingsSection(val section: SettingsCategory) : Route
+
+    @Serializable
     data class AppDetail(
         val appId: Long,
         val packageName: String,
@@ -51,6 +54,12 @@ sealed interface Route : NavKey {
     data object UpdateHistory : Route
 
     @Serializable
+    data object AvailableUpdates : Route
+
+    @Serializable
+    data object Favorites : Route
+
+    @Serializable
     data object SavedPackages : Route
 
     @Serializable
@@ -65,3 +74,6 @@ sealed interface Route : NavKey {
     @Serializable
     data object ThemeSettings : Route
 }
+
+@Serializable
+enum class SettingsCategory { SOURCES, UPDATES, DOWNLOADS, APPEARANCE, DATA }

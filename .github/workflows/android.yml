@@ -100,6 +100,8 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
+          elif [ -f ".github/release-notes/$TAG.md" ]; then
+            gh release create "$TAG" "$APK_FILE" --verify-tag --title "$TAG" --notes-file ".github/release-notes/$TAG.md"
           else
             gh release create "$TAG" "$APK_FILE" --title "$TAG" --generate-notes
           fi

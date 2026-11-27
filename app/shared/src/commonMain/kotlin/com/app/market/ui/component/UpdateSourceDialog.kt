@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
+import com.app.market.domain.model.market.UpdateSignature
 import com.app.market.resources.*
 import com.app.market.ui.util.appSourceLabel
 import org.jetbrains.compose.resources.stringResource
@@ -40,9 +41,11 @@ fun UpdateSourceDialog(
                 }
                 items(options, key = { it.token }) { source ->
                     val app = candidates.firstOrNull { it.source == source }
-                    RadioButtonPreference(title = appSourceLabel(source),
-                        summary = app?.let { stringResource(Res.string.source_version_build, it.versionName, it.versionCode) }
-                            ?: stringResource(if (source in enabledSources) Res.string.source_no_candidate else Res.string.source_disabled),
+                    RadioButtonPreference(title = if (app?.source == AppSource.FDROID_CUSTOM) app.openLink else appSourceLabel(source),
+                        summary = app?.let {
+                            val version = stringResource(Res.string.source_version_build, it.versionName, it.versionCode)
+                            "$version\n${updateSignatureLabel(it.updateSignature)}"
+                        } ?: stringResource(if (source in enabledSources) Res.string.source_no_candidate else Res.string.source_disabled),
                         selected = pinned == source, radioButtonLocation = RadioButtonLocation.End,
                         onClick = { onSelect(source); onDismiss() })
                 }
@@ -52,3 +55,10 @@ fun UpdateSourceDialog(
         }
     }
 }
+
+@Composable
+internal fun updateSignatureLabel(signature: UpdateSignature): String = stringResource(when (signature) {
+    UpdateSignature.MATCH -> Res.string.update_signature_matches
+    UpdateSignature.DIFFERENT -> Res.string.update_signature_differs
+    UpdateSignature.UNKNOWN -> Res.string.search_candidate_signature_unverified
+})

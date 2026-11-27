@@ -143,8 +143,6 @@ internal class FeaturePreferencesRepositoryImpl(
     override suspend fun setShowRecommendationUpdates(value: Boolean) = preferences.put(RecommendationUpdates, value)
 
     override suspend fun setHiddenMainTabs(value: Set<MainTabId>) {
-        // 至少保留一个页签，否则底栏会变成空条。
-        require(value.size < MainTabId.Configurable.size)
         preferences.put(HiddenTabs, MainTabId.serialize(value))
     }
 

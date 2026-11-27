@@ -82,6 +82,40 @@ class GithubRankingCatalogTest {
         assertEquals(5, requests)
     }
 
+    @Test
+    fun rankingPassesStarThresholdInQuery() = runBlocking {
+        val queries = mutableListOf<String>()
+        HttpClient(MockEngine { request ->
+            queries += requireNotNull(request.url.parameters["q"])
+            respond(page(2, row("owner/small"), row("owner/big")))
+        }).use { client ->
+            withCatalog(client) { catalog ->
+                assertFalse(catalog.ranking(AppCategory.APPS, 0, minStars = 1_000).items.isEmpty())
+                assertFalse(catalog.ranking(AppCategory.APPS, 0, minStars = 0).items.isEmpty())
+            }
+        }
+        assertTrue("stars:>=1000" in queries[0])
+        assertFalse("stars:" in queries[1])
+    }
+
+    @Test
+    fun developerQueriesOwnerTopicAndSortsByStars() = runBlocking {
+        var query = ""
+        HttpClient(MockEngine { request ->
+            assertEquals("/search/repositories", request.url.encodedPath)
+            assertEquals("stars", request.url.parameters["sort"])
+            query = requireNotNull(request.url.parameters["q"])
+            respond(page(1, row("Owner/Other"), row("owner/self")))
+        }).use { client ->
+            withCatalog(client) { catalog ->
+                val result = catalog.developer(AppCategory.APPS, "owner", 0)
+                assertEquals(listOf("Owner/Other", "owner/self"), result.items.map { it.repository })
+            }
+        }
+        assertTrue("user:owner" in query)
+        assertTrue("topic:android-app" in query)
+    }
+
     private suspend fun withCatalog(client: HttpClient, block: suspend (GithubRankingCatalog) -> Unit) {
         val catalog = GithubRankingCatalog(client)
         try {

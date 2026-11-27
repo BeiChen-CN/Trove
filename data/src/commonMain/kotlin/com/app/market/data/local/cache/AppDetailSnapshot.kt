@@ -30,6 +30,9 @@ internal data class AppDetailSnapshot private constructor(
     private val comments: List<CommentSnapshot>,
     private val sameDeveloperApps: List<MarketAppSnapshot>,
     private val promotions: List<PromotionSnapshot>,
+    private val signerFingerprints: List<String> = emptyList(),
+    private val antiFeatures: List<String> = emptyList(),
+    private val declaredPermissions: List<String> = emptyList(),
 ) {
     constructor(detail: AppDetail) : this(
         MarketAppSnapshot(detail.app), detail.brief, detail.introduction, detail.changeLog,
@@ -37,6 +40,7 @@ internal data class AppDetailSnapshot private constructor(
         detail.updateTime, detail.privacyUrl, detail.screenshots.map(::ScreenshotSnapshot),
         detail.videos.map(::VideoSnapshot), detail.commentCount, detail.comments.map(::CommentSnapshot),
         detail.sameDeveloperApps.map(::MarketAppSnapshot), detail.promotions.map(::PromotionSnapshot),
+        detail.signerFingerprints, detail.antiFeatures, detail.declaredPermissions,
     )
 
     fun restore(): AppDetail = AppDetail(
@@ -46,6 +50,7 @@ internal data class AppDetailSnapshot private constructor(
         screenshots = screenshots.map { it.restore() }, videos = videos.map { it.restore() },
         commentCount = commentCount, comments = comments.map { it.restore() },
         sameDeveloperApps = sameDeveloperApps.map { it.restore() }, promotions = promotions.map { it.restore() },
+        signerFingerprints = signerFingerprints, antiFeatures = antiFeatures, declaredPermissions = declaredPermissions,
     )
 }
 

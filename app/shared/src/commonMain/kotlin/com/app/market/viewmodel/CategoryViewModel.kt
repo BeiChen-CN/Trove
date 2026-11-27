@@ -37,7 +37,10 @@ import kotlinx.coroutines.launch
 @Immutable
 data class CategoryUiState(
     val items: List<SearchResultItem> = emptyList(),
+    val recentlyUpdated: Boolean = false,
     val ranking: List<GithubRankingEntry> = emptyList(),
+    /** GitHub 榜单星标下限；0 表示不筛选。 */
+    val minStars: Long = 0,
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val hasMore: Boolean = true,
@@ -55,6 +58,14 @@ data class CategoryUiState(
 data class CategorySelection(
     val appSubCategory: AppSubCategory = AppSubCategory.TOOLS,
     val gameSubCategory: GameSubCategory = GameSubCategory.ALL,
+)
+
+/** 榜单条目转市场应用信息：appId/packageName 为空，进详情时以 externalQuery=仓库链接解析。 */
+internal fun GithubRankingEntry.toMarketAppInfo() = MarketAppInfo(
+    appId = 0L, packageName = "", displayName = name,
+    publisherName = repository.substringBeforeLast('/'),
+    versionName = "", versionCode = 0, icon = iconUrl,
+    apkSize = 0, ratingScore = 0.0, changeLog = "", openLink = repoUrl, source = AppSource.GITHUB,
 )
 
 /** 游戏 / 应用分区分别保存来源、选项和分页。 */
@@ -124,6 +135,16 @@ class CategoryViewModel(
         if (category in requested) load(category, replace = true)
     }
 
+    fun sortGithubRanking(category: AppCategory, recentlyUpdated: Boolean, minStars: Long = 0) {
+        val state = _states.value[category] ?: return
+        if (state.source != AppSource.GITHUB) return
+        if (state.recentlyUpdated == recentlyUpdated && state.minStars == minStars) return
+        update(category) { it.copy(recentlyUpdated = recentlyUpdated, minStars = minStars) }
+        reload(category)
+    }
+
+    suspend fun githubApkStatus(entry: GithubRankingEntry) = sources.githubApkStatus(entry)
+
     fun selectOption(category: AppCategory, optionId: String) {
         val state = _states.value[category] ?: return
         if (state.selectedOptionId == optionId || state.options.none { it.id == optionId }) return
@@ -182,7 +203,7 @@ class CategoryViewModel(
         update(category) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "", failed = false) }
         jobs[category] = viewModelScope.launch {
             if (source == AppSource.GITHUB) {
-                val result = runCatchingCancellable { sources.githubRanking(category, page) }
+                val result = runCatchingCancellable { sources.githubRanking(category, page, state.recentlyUpdated, state.minStars) }
                 coroutineContext.ensureActive()
                 if (generations[category] != generation) return@launch
                 val fetched = result.getOrNull()

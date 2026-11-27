@@ -14,10 +14,10 @@ class VisibleHomeTest {
     }
 
     @Test
-    fun restoresRecommendationWhenNoHomeCandidateIsVisible() {
+    fun keepsHiddenTabsWhenNoHomeCandidateIsVisible() {
         val hidden = setOf(MainTabId.DOWNLOADS, MainTabId.RECOMMENDATIONS, MainTabId.SEARCH)
         assertEquals(
-            HomePage.RECOMMENDATIONS to (hidden - MainTabId.RECOMMENDATIONS),
+            HomePage.RECOMMENDATIONS to hidden,
             resolveVisibleHome(HomePage.DOWNLOADS, hidden, false),
         )
     }

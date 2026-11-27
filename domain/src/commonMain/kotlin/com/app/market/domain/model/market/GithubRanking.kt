@@ -11,3 +11,12 @@ data class GithubRankingEntry(
 }
 
 data class GithubRankingPage(val items: List<GithubRankingEntry>, val hasMore: Boolean)
+
+enum class GithubApkAvailability { UNKNOWN, AVAILABLE, UNAVAILABLE }
+
+data class GithubApkStatus(
+    val availability: GithubApkAvailability,
+    val publishedDate: String = "",
+    /** 匿名或令牌额度已用完，本次未能判断。 */
+    val rateLimited: Boolean = false,
+)

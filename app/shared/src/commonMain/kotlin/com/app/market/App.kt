@@ -40,6 +40,11 @@ import com.app.market.domain.model.market.MarketLink
 import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.platform.ApplyPredictiveBackPreference
 import com.app.market.platform.UiPlatform
+import com.app.market.domain.repository.SelfUpdatePreferences
+import com.app.market.ui.component.AppUpdateDialog
+import com.app.market.viewmodel.AppUpdateViewModel
+import androidx.compose.ui.platform.LocalUriHandler
+import org.koin.compose.viewmodel.koinViewModel
 import com.app.market.resources.Res
 import com.app.market.resources.cancel
 import com.app.market.resources.metered_download_title
@@ -87,6 +92,8 @@ fun App(
     onExternalSearchConsumed: (String) -> Unit = {},
     externalOpenDownloads: Boolean = false,
     onExternalDownloadsConsumed: () -> Unit = {},
+    externalOpenUpdates: Boolean = false,
+    onExternalUpdatesConsumed: () -> Unit = {},
 ) {
     val profileStore = koinInject<ProfileRepository>()
     val downloads = koinInject<DownloadRepository>()
@@ -94,6 +101,13 @@ fun App(
     val pendingDownloads by meteredConfirmation.pendingDownloads.collectAsStateWithLifecycle()
     val uiPlatform = koinInject<UiPlatform>()
     val updatePrefs = koinInject<UpdatePreferencesRepository>()
+    val selfUpdateViewModel: AppUpdateViewModel = koinViewModel()
+    val selfUpdateState by selfUpdateViewModel.uiState.collectAsStateWithLifecycle()
+    val selfUpdatePreferences = koinInject<SelfUpdatePreferences>()
+    val checkOnLaunch by selfUpdatePreferences.checkOnLaunch.collectAsStateWithLifecycle(initialValue = false)
+    val releaseUriHandler = LocalUriHandler.current
+    // 启动检查只在发现新版本时弹窗，静默失败不干扰使用。
+    LaunchedEffect(checkOnLaunch) { if (checkOnLaunch) selfUpdateViewModel.checkOnLaunch() }
     val themePrefs = koinInject<ThemePreferencesRepository>()
     val colorSchemeModeToken by themePrefs.colorSchemeMode.collectAsStateWithLifecycle()
     val colorMode by themePrefs.colorMode.collectAsStateWithLifecycle()
@@ -217,6 +231,8 @@ fun App(
                 onExternalSearchConsumed = onExternalSearchConsumed,
                 externalOpenDownloads = externalOpenDownloads,
                 onExternalDownloadsConsumed = onExternalDownloadsConsumed,
+                externalOpenUpdates = externalOpenUpdates,
+                onExternalUpdatesConsumed = onExternalUpdatesConsumed,
             )
             WindowDialog(
                 show = pendingDownloads.isNotEmpty(),
@@ -263,6 +279,18 @@ fun App(
                     }
                 },
             )
+            if (selfUpdateState.dialogVisible) {
+                AppUpdateDialog(
+                    update = selfUpdateState.update,
+                    upToDate = selfUpdateState.upToDate,
+                    error = selfUpdateState.error,
+                    installSupported = uiPlatform.packageInstallationSupported,
+                    mirrorConfigured = selfUpdateState.mirrorConfigured,
+                    onDismiss = selfUpdateViewModel::dismiss,
+                    onInstall = selfUpdateViewModel::startUpdate,
+                    onOpenRelease = { runCatching { releaseUriHandler.openUri(it) } },
+                )
+            }
         }
     }
 }

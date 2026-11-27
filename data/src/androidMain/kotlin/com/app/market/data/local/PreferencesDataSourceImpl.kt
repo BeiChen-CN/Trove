@@ -13,11 +13,12 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.app.market.data.platform.debugLog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-internal class PreferencesDataSourceImpl(private val context: android.content.Context) : PreferencesDataSource {
+internal class PreferencesDataSourceImpl(private val context: android.content.Context) : BackupPreferencesDataSource {
     private companion object {
         val stores = ConcurrentHashMap<String, DataStore<Preferences>>()
     }
@@ -47,6 +48,11 @@ internal class PreferencesDataSourceImpl(private val context: android.content.Co
 
     override fun observe(key: BooleanPreferenceKey): Flow<Boolean> =
         data(key.namespace).map { it[booleanPreferencesKey(key.name)] ?: key.default }
+
+    override suspend fun snapshot(namespace: String): Map<String, String> =
+        store(namespace).data.first().asMap().mapNotNull { (key, value) ->
+            (value as? String)?.let { key.name to it }
+        }.toMap()
 
     override suspend fun update(namespace: String, changes: PreferenceChanges) {
         changes.requireNamespace(namespace)

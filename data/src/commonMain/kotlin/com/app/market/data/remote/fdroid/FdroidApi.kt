@@ -16,6 +16,7 @@ import com.app.market.domain.model.market.ScreenshotOrientation
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
 import com.app.market.domain.model.update.ManualUpdateStatus
+import com.app.market.domain.model.market.compareUpdateSignatures
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -35,6 +36,7 @@ internal data class FdroidApiConfig(
     val archiveBase: String = "https://f-droid.org/archive",
     val source: AppSource = AppSource.FDROID,
     val indexedSearch: Boolean = false,
+    val repositoryId: Long? = null,
 )
 
 internal val IzzyApiConfig = FdroidApiConfig(
@@ -108,7 +110,7 @@ internal class FdroidApi(
             val offset = page.coerceAtLeast(0) * HistoryPageSize
             val items = matches.drop(offset).take(HistoryPageSize).map { (pkg, entry) ->
                 MarketAppInfo(
-                    appId = fdroidStableId(pkg), packageName = pkg,
+                    appId = appId(pkg), packageName = pkg,
                     displayName = entry.displayName.ifBlank { pkg }, publisherName = "",
                     versionName = entry.latest?.versionName.orEmpty(), versionCode = entry.latest?.versionCode ?: 0L,
                     icon = assetUrl(entry.icon), apkSize = entry.latest?.apkSize ?: 0L,
@@ -146,7 +148,7 @@ internal class FdroidApi(
                     versionName = target.versionName.ifBlank { app.versionName },
                     versionCode = target.versionCode,
                     icon = assetUrl(fragment.icon.fdroidAssetPath()).ifBlank { app.icon },
-                    url = assetUrl(target.apkName),
+                    url = apkAssetUrl(target),
                     size = target.apkSize,
                     hash = target.apkSha256,
                 )
@@ -163,7 +165,7 @@ internal class FdroidApi(
             val window = sorted.drop(offset.coerceAtLeast(0)).take(HistoryPageSize)
             val items = window.map { version ->
                 HistoricalVersion(
-                    appId = fdroidStableId(packageName),
+                    appId = appId(packageName),
                     packageName = packageName,
                     displayName = fragment.displayName(),
                     icon = assetUrl(fragment.icon.fdroidAssetPath()),
@@ -172,7 +174,7 @@ internal class FdroidApi(
                     versionCode = version.versionCode,
                     minSdkVersion = version.minSdkVersion,
                     // 切片内的 APK 路径来自索引 file.name，与主仓库结构一致，直链可直接拼出
-                    downloadUrl = assetUrl(version.apkName),
+                    downloadUrl = if (config.repositoryId == null) assetUrl(version.apkName) else apkAssetUrl(version),
                     size = version.apkSize,
                     createdAt = version.added,
                     updatedAt = version.added,
@@ -210,7 +212,7 @@ internal class FdroidApi(
         versionName = version.versionName,
         versionCode = version.versionCode,
         icon = version.icon,
-        url = assetUrl(target.apkName, base),
+        url = if (config.repositoryId == null) assetUrl(target.apkName, base) else apkAssetUrl(target),
         size = target.apkSize,
         hash = target.apkSha256,
     )
@@ -248,6 +250,7 @@ internal class FdroidApi(
                 installedVersionName = request.versionName,
                 installedVersionCode = request.versionCode,
                 installedSplits = request.splits,
+                updateSignature = compareUpdateSignatures(localSigners, latest.signers),
             )
             return ManualUpdateResult(ManualUpdateStatus.UPDATE_AVAILABLE, app)
         }
@@ -270,7 +273,7 @@ internal class FdroidApi(
         if (localSigners.isEmpty() || remoteSigners.isEmpty()) return null
         if (localSigners.none { it in remoteSigners }) return null
         return MarketAppInfo(
-            appId = fdroidStableId(local.packageName),
+            appId = appId(local.packageName),
             packageName = local.packageName,
             displayName = entry.displayName.ifBlank { local.packageName },
             publisherName = "",
@@ -286,6 +289,7 @@ internal class FdroidApi(
             installedVersionCode = local.versionCode,
             installedSplits = local.splits,
             source = config.source,
+            updateSignature = compareUpdateSignatures(localSigners, latest.signers),
         )
     }
 
@@ -307,11 +311,14 @@ internal class FdroidApi(
             },
             comments = emptyList(),
             sameDeveloperApps = emptyList(),
+            signerFingerprints = latest?.signers.orEmpty(),
+            antiFeatures = latest?.antiFeatures.orEmpty(),
+            declaredPermissions = latest?.declaredPermissions.orEmpty(),
         )
     }
 
     private fun FdroidAppFragment.toMarketAppInfo(latest: FdroidFragmentVersion?): MarketAppInfo = MarketAppInfo(
-        appId = fdroidStableId(packageName),
+        appId = appId(packageName),
         packageName = packageName,
         displayName = displayName().ifBlank { packageName },
         publisherName = authorName,
@@ -348,6 +355,18 @@ internal class FdroidApi(
     /** 仓库相对路径（/pkg/xxx）拼接为直链；空路径返回空串。 */
     private fun assetUrl(path: String, base: String = config.repoBase): String =
         path.takeIf { it.isNotBlank() }?.let { "${base.trimEnd('/')}$it" }.orEmpty()
+
+    private fun appId(packageName: String): Long = config.repositoryId ?: fdroidStableId(packageName)
+
+    private fun apkAssetUrl(version: FdroidFragmentVersion): String {
+        if (config.repositoryId != null) {
+            val path = version.apkName.removePrefix("/")
+            require(path.split('/').all { it.matches(Regex("[A-Za-z0-9_.+-]+")) && it != "." && it != ".." })
+            require(version.apkSha256.matches(Regex("[A-Fa-f0-9]{64}")))
+            return "${config.repoBase}/$path"
+        }
+        return assetUrl(version.apkName)
+    }
 
     private fun List<String>.normalizedSigners(): List<String> =
         map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
@@ -588,8 +607,11 @@ internal class FdroidApi(
         this?.displayName?.takeIf { it.isNotBlank() } ?: packageName
 
     private fun sitePage(packageName: String): String =
-        if (config.source == AppSource.IZZYONDROID) "${config.siteBase.trimEnd('/')}/index/apk/$packageName"
-        else "${config.siteBase.trimEnd('/')}/en/packages/$packageName"
+        when {
+            config.repositoryId != null -> config.repoBase
+            config.source == AppSource.IZZYONDROID -> "${config.siteBase.trimEnd('/')}/index/apk/$packageName"
+            else -> "${config.siteBase.trimEnd('/')}/en/packages/$packageName"
+        }
 
     // endregion
 

@@ -168,6 +168,37 @@ class AggregateUpdatesViewModelTest {
         } finally { Dispatchers.resetMain() }
     }
 
+    @Test fun selectionIgnoresOnlyChosenAppsAndClearsItself() = runBlocking {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            val ignored = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val prefs = proxy<UpdatePreferencesRepository> { name, args -> when (name) {
+                "ignoreOnce" -> { ignored += (args!![0] as MarketAppInfo).packageName; Unit }
+                "getHomePage" -> MutableStateFlow(HomePage.UPDATES)
+                "getSearchSources" -> MutableStateFlow(setOf(AppSource.XIAOMI))
+                "getUpdateSource" -> MutableStateFlow(AppSource.XIAOMI)
+                "getPermanentIgnores", "getOnceIgnores" -> MutableStateFlow(emptyList<IgnoredUpdate>())
+                else -> MutableStateFlow(true)
+            } }
+            val sources = proxy<MarketSourceRepository> { name, _ -> error(name) }
+            val downloads = proxy<DownloadRepository> { _, _ -> MutableStateFlow(emptyMap<String, DownloadState>()) }
+            val packages = proxy<PackageRepository> { name, _ -> error(name) }
+            val vm = UpdatesViewModel(sources, prefs, downloads, packages, TestUi, TestFeaturePreferences())
+            val first = app(AppSource.XIAOMI).copy(packageName = "com.example.first")
+            val second = app(AppSource.XIAOMI).copy(packageName = "com.example.second")
+
+            vm.toggleSelection(first)
+            vm.toggleSelection(second)
+            vm.toggleSelection(second)
+            assertEquals(setOf("com.example.first"), vm.selected.value)
+
+            vm.ignoreOnceSelected(listOf(first, second))
+
+            assertEquals(listOf("com.example.first"), ignored.toList())
+            assertTrue(vm.selected.value.isEmpty())
+        } finally { Dispatchers.resetMain() }
+    }
+
     private fun model(sources: MarketSourceRepository, features: FeaturePreferencesRepository,
         changes: MutableSharedFlow<PackageChange> = MutableSharedFlow()): UpdatesViewModel {
         val prefs = proxy<UpdatePreferencesRepository> { name, _ -> when (name) {
