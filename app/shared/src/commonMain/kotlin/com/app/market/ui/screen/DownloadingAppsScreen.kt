@@ -57,6 +57,7 @@ import com.app.market.viewmodel.DownloadingAppsViewModel
 import com.app.market.viewmodel.clearableTasks
 import com.app.market.viewmodel.canInstallTask
 import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -240,6 +241,14 @@ private fun DownloadingAppRow(
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
+            val progress = state.progress?.coerceIn(0, 100)?.div(100f)
+            if (state.phase == DownloadPhase.DOWNLOADING || (state.isPaused && progress != null)) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    progress = progress,
+                    height = 4.dp,
+                )
+            }
         }
         AppActionButton(
             packageName = state.packageName,
