@@ -6,8 +6,6 @@
 
 > [!NOTE]
 >
-> 本仓库 Fork 自上游 [YXBwbWFya2V0/AppMarket](https://github.com/YXBwbWFya2V0/AppMarket)，并在其基础上持续开发：新增 F-Droid 来源（索引缓存更新检查 + 签名门控）、历史版本多源路由、好游快爆来源等。上游 remote 已配置（`upstream`），便于同步上游更新。
-
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.0-blue?logo=jetpackcompose)](https://github.com/JetBrains/compose-multiplatform)
 [![miuix](https://img.shields.io/badge/UI-miuix-FF6900.svg)](https://github.com/compose-miuix-ui/miuix)
@@ -117,36 +115,6 @@
 | **Aptoide**                |  `aptoide`  |     ✅      |    ❌    |    ❌    |    ❌    |     ❌      |    ❌    |    —     |    —     |
 | **APKPure**                |  `apkpure`  | 网页来源，受站点访问验证影响 | ❌ | ❌ | ❌ | ❌ | ❌ | — | — |
 
-> _\* 注：7723 / 360 / 手机乐园 / HAIS 无原生批量更新元数据协议，更新检查时目前转发到小米源处理。_
->
-> _\*\* 注：F-Droid 基于仓库索引（index-v2）在本地比对更新，并做**签名指纹门控**——仅推荐与本机已安装应用签名兼容的更新（F-Droid 默认对 APK 重签名，与其他来源签名不互通）。首次使用更新检查需同步约 20MB 的 gzip 索引并构建本地缓存；搜索结果为官方接口固定返回的前 10 条，无分页。_
->
-> _\*\*\* 注：GitHub / GitLab 的更新检查只覆盖已关联仓库的应用。_
->
-> _\*\*\*\* 注：LSPosed 更新检查会拉取最新正式版 APK 并通过分段读取解析 versionCode；首次搜索需下载约 700KB 的模块索引。_
->
-> _\*\*\*\*\* 注：应用汇没有批量更新接口，更新检查逐个包名请求搜索接口；安装应用较多时会比批量接口慢。_
-
-酷安和应用宝均支持搜索、应用详情、APK 下载、更新检查和手动更新，可在「设置」中分别选为搜索来源和更新来源。应用汇支持分页搜索、应用详情、APK 下载、历史版本与更新检查，可在「设置」中选为搜索来源或更新来源。其网页渠道没有批量更新接口，更新检查会按已安装包名逐个查询搜索结果中的 versionCode。7723 游戏盒支持搜索、详情与官方资源下载，并过滤 UP 资源；更新检查回退小米。豌豆荚使用官方 `resource.app.checkUpdateV1` 批量协议做更新检查，一次请求即可比对全部已安装应用；更新包的下载元数据同样由豌豆荚详情接口解析。
-
-Google Play 使用公开网页搜索与详情，搜索目前仅返回第一页。可在分类页的应用或游戏分区选 Google Play，查看美国区分类、免费榜、付费榜和畅销榜。历史版本记录来自 Aurora，按所选版本向 Google Play 请求 APK，能否下载取决于分发情况和设备。下载及更新检查使用第三方匿名协议。Android 根据当前设备属性请求分包，并在下载任务中保存设备配置以便恢复；Desktop 使用预设设备，任务不会在重启后恢复。不支持 OBB 等额外资源包，更新仍需与已安装应用的签名兼容。搜索结果中的版本信息可能未知。
-
-Aptoide 支持分页搜索、应用详情和单 APK 下载。下载前重新比对包名和版本，下载时校验文件大小与 Aptoide 提供的摘要。需要分包或 OBB 的安装包会显示为不可下载。
-
-APKPure 使用公开网页的搜索和详情，也可以复制官网应用详情链接进入 Trove。站点要求访问验证时可切到浏览器。安装包由官网提供。
-
-在「设置 → 来源与内容 → F-Droid 镜像」可为 F-Droid 选择官方、清华或南京大学镜像。各仓库镜像分别维护索引缓存，并沿用索引、APK 完整性和更新签名校验。
-
-F-Droid（清华镜像）使用[清华大学开源软件镜像站](https://mirrors.tuna.tsinghua.edu.cn/help/fdroid/)，支持本地索引分页搜索、详情、APK 下载、历史版本及更新检查。首次使用需同步索引，更新检查沿用 F-Droid 的签名兼容校验。
-
-IzzyOnDroid 支持分页搜索、详情、APK 下载、历史版本和更新检查。GitHub、GitLab 支持关键词或仓库链接搜索，关联仓库后可检查更新（\*\*\*）；可通过测试版更新设置选择 Release 渠道，已安装测试版的应用继续跟随测试版。详情页支持按应用设置 APK 文件名包含规则，留空时自动选择通用或匹配设备架构的安装包。目前支持 github.com、gitlab.com。GitHub 可在设置页登录账号（填入无 scope 的个人访问令牌），把 API 限额从匿名每小时 60 次提升到 5000 次；令牌只随 `api.github.com` 请求发送。设置页也可选填 HTTPS 镜像前缀，匹配的公开 GitHub Release 资产地址会交给该镜像用于检查和下载；默认关闭。
-
-GitHub 来源的应用详情可打开「GitHub 仓库」，查看 README 原文和分页的历史发布，包括公开预发布。历史 APK 按当前资产规则筛选，并核验包名、发布版本和设备架构，下载后可在下载队列和已保存安装包中管理。
-
-LSPosed 模块仓库（[modules.lsposed.org](https://modules.lsposed.org)）支持按模块名称或包名搜索、详情、APK 下载和更新检查（\*\*\*\*）。搜索使用仓库索引，详情会读取最新正式版 APK 的包名与 versionCode；更新检查只比对仓库中存在的已安装模块，并跳过测试版、快照版和无效安装包。
-
-360 手机助手（`m.app.so.com`）支持搜索、详情与 APK 直链下载，评论取自移动版结构化接口；站内未提供版本列表，因此不参与历史版本。搜索接口存在按关键词的限流，失败时会重试并提示切换来源。手机乐园（`shouji.com.cn`）支持站内搜索、详情与直链下载，页面有阿里云边缘的 JS 挑战，客户端会在本地计算 `acw_sc__v2` cookie 后重放请求；其评论与历史版本接口未对外暴露。HAIS 应用存档（`api.apk.hais.pw`）为 APK 归档站，支持按应用名或包名搜索、详情、历史版本列表（含并发换取直链）与下载；主条目的版本号是聚合值，历史版本以归档记录为准。
-
 ---
 
 ## 安装方式与安装器
@@ -230,6 +198,17 @@ LSPosed 模块仓库（[modules.lsposed.org](https://modules.lsposed.org)）支�
 - [HyperNotification](https://github.com/xzakota/HyperNotification) - 小米澎湃焦点通知与超级岛适配支持
 - [Obtainium](https://github.com/ImranR98/Obtainium) - 酷安与应用宝来源接入参考
 - [gplayapi](https://gitlab.com/AuroraOSS/gplayapi) 4.0.0 - Google Play 协议客户端，采用 GPL-3.0-or-later；发行时须核对许可兼容性并提供相应许可声明和源码。
+
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=beichen-cn%2Ftrove&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=beichen-cn/trove&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=beichen-cn/trove&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=beichen-cn/trove&type=date&legend=top-left" />
+ </picture>
+</a>
 
 ---
 
