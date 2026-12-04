@@ -187,7 +187,7 @@ fun MainPage(
             var known = 0
             var total = 0L
             for (task in tasks.value.values) {
-                if (task.phase != DownloadPhase.DOWNLOADING) continue
+                if (task.phase != DownloadPhase.DOWNLOADING && task.phase != DownloadPhase.FINALIZING) continue
                 active++
                 task.progress?.let { progress ->
                     known++

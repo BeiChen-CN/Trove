@@ -21,6 +21,7 @@ class HistoricalVersionsScreenTest {
 
     @Test
     fun installPhasesAndCompletedDownloadsStayDisabled() {
+        assertFalse(historicalDownloadButtonEnabled(state(DownloadPhase.FINALIZING)))
         assertFalse(historicalDownloadButtonEnabled(state(DownloadPhase.INSTALLING)))
         assertFalse(historicalDownloadButtonEnabled(state(DownloadPhase.AWAITING_USER_ACTION)))
         assertFalse(historicalDownloadButtonEnabled(state(DownloadPhase.DOWNLOADED, savedPackageId = "saved")))

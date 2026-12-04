@@ -20,6 +20,7 @@ internal class PackageStagingDownloader(
     suspend fun stage(
         request: InstallRequest,
         onProgress: suspend (completed: Long, total: Long) -> Unit,
+        onFinalizing: suspend () -> Unit,
     ): List<File?> {
         val googleArtifacts = request.artifacts.filter { it.source is InstallSource.GooglePlay }
         if (googleArtifacts.isNotEmpty()) {
@@ -70,6 +71,8 @@ internal class PackageStagingDownloader(
             }
             target
         }
+        // 传输已结束：校验与调用方的落位阶段不再有下载进度，单独上报收尾态
+        onFinalizing()
         verifyBaseApk(request, staged)
         return staged
     }

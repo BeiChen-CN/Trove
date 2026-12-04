@@ -37,9 +37,11 @@ internal class ThirdPartyInstallEngine(
                 )
             }
             val savedPackage = existingPackage ?: run {
-                val staged = stagingDownloader.stage(request) { completed, total ->
-                    send(InstallEvent.Progress(completed, total))
-                }
+                val staged = stagingDownloader.stage(
+                    request,
+                    onProgress = { completed, total -> send(InstallEvent.Progress(completed, total)) },
+                    onFinalizing = { send(InstallEvent.Finalizing) },
+                )
                 val pending = packageStore.createPending(request)
                 pendingPackage = pending
                 request.artifacts.forEachIndexed { index, artifact ->

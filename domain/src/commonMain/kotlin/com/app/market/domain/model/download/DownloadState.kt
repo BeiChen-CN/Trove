@@ -19,13 +19,16 @@ data class DownloadState(
     val isComplete: Boolean get() = phase == DownloadPhase.DOWNLOADED && savedPackageId != null
     val isPaused: Boolean get() = phase == DownloadPhase.PAUSED
     val isClearableTask: Boolean get() = savedPackageId == null && phase in setOf(
-        DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.PAUSED, DownloadPhase.FAILED,
+        DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.FINALIZING, DownloadPhase.PAUSED,
+        DownloadPhase.FAILED,
     )
 }
 
 enum class DownloadPhase {
     QUEUED,
     DOWNLOADING,
+    /** 传输已结束，校验与落位（写安装会话 / 存公共下载目录副本）进行中。 */
+    FINALIZING,
     PAUSED,
     INSTALLING,
     AWAITING_USER_ACTION,

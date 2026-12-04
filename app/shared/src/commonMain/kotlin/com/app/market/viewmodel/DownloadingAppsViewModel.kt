@@ -121,8 +121,10 @@ class DownloadingAppsViewModel(
 
     fun pauseAll() {
         pendingResumes.keys.toList().forEach(::cancelPendingResume)
-        taskStates.value.filterValues { it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING }
-            .keys.forEach { downloads.cancel(it.packageName, it.versionCode) }
+        taskStates.value.filterValues {
+            it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING ||
+                it.phase == DownloadPhase.FINALIZING
+        }.keys.forEach { downloads.cancel(it.packageName, it.versionCode) }
     }
 
     fun resumeAll() {

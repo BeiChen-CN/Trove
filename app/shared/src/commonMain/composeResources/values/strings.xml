@@ -117,6 +117,10 @@
     <string name="no_other_app_store">No other app store was found</string>
     <string name="save_image">Save image</string>
     <string name="downloading_short">Downloading</string>
+    <string name="finalizing_short">Finalizing</string>
+    <string name="finalizing">Finalizing package</string>
+    <string name="download_group_active">In progress</string>
+    <string name="download_group_finished">Finished</string>
     <string name="download_paused">Paused</string>
     <string name="download_failed">Download failed</string>
     <string name="download_resume_version_mismatch">The requested version is no longer available</string>
@@ -382,6 +386,9 @@
 
     <!-- Ignored apps -->
     <string name="ignored_apps">Ignored updates</string>
+    <string name="ignored_add">Add permanent ignore</string>
+    <string name="ignored_add_failed">Could not save the ignored app</string>
+    <string name="ignored_installed_load_failed">Could not load installed apps</string>
     <string name="ignored_apps_summary">View and restore updates you've ignored</string>
     <string name="ignored_permanent">Permanently ignored</string>
     <string name="ignored_once">Ignored this version</string>

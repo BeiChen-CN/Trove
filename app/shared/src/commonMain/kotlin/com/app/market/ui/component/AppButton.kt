@@ -35,6 +35,7 @@ import com.app.market.domain.model.download.DownloadState
 import com.app.market.resources.Res
 import com.app.market.resources.download_paused
 import com.app.market.resources.downloading_short
+import com.app.market.resources.finalizing_short
 import com.app.market.resources.install
 import com.app.market.resources.installing_short
 import com.app.market.resources.waiting_install_confirmation
@@ -186,6 +187,7 @@ private val ActionButtonInsideMargin = PaddingValues(horizontal = 14.dp, vertica
 private val ActiveDownloadPhases = setOf(
     DownloadPhase.QUEUED,
     DownloadPhase.DOWNLOADING,
+    DownloadPhase.FINALIZING,
     DownloadPhase.PAUSED,
     DownloadPhase.INSTALLING,
     DownloadPhase.AWAITING_USER_ACTION,
@@ -193,6 +195,7 @@ private val ActiveDownloadPhases = setOf(
 private val CancelableDownloadPhases = setOf(
     DownloadPhase.QUEUED,
     DownloadPhase.DOWNLOADING,
+    DownloadPhase.FINALIZING,
     DownloadPhase.AWAITING_USER_ACTION,
 )
 
@@ -263,6 +266,7 @@ fun AppActionButton(
         DownloadProgressButton(
             label = when (downloadState.phase) {
                 DownloadPhase.PAUSED -> stringResource(Res.string.download_paused)
+                DownloadPhase.FINALIZING -> stringResource(Res.string.finalizing_short)
                 DownloadPhase.INSTALLING -> stringResource(Res.string.installing_short)
                 DownloadPhase.AWAITING_USER_ACTION -> stringResource(Res.string.waiting_install_confirmation)
                 else -> percent?.let { "$it%" } ?: stringResource(Res.string.downloading_short)

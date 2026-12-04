@@ -199,16 +199,18 @@ internal class UpdatePreferencesRepositoryImpl(
         return _onceIgnores.value.any { it.packageName == app.packageName && it.versionCode == app.versionCode }
     }
 
-    override suspend fun ignorePermanently(app: MarketAppInfo) = ignoreMutex.withLock {
-        val once = readIgnored(UpdatePreferenceKeys.OnceIgnores).filterNot { it.packageName == app.packageName }
-        val permanent = upsert(readIgnored(UpdatePreferenceKeys.PermanentIgnores), app)
+    override suspend fun ignorePermanently(app: MarketAppInfo) = ignorePermanently(app.toIgnoredUpdate())
+
+    override suspend fun ignorePermanently(entry: IgnoredUpdate) = ignoreMutex.withLock {
+        val once = readIgnored(UpdatePreferenceKeys.OnceIgnores).filterNot { it.packageName == entry.packageName }
+        val permanent = upsert(readIgnored(UpdatePreferenceKeys.PermanentIgnores), entry)
         persistIgnores(permanent, once)
     }
 
     override suspend fun ignoreOnce(app: MarketAppInfo) = ignoreMutex.withLock {
         val permanent = readIgnored(UpdatePreferenceKeys.PermanentIgnores)
         if (permanent.none { it.packageName == app.packageName }) {
-            val once = upsert(readIgnored(UpdatePreferenceKeys.OnceIgnores), app)
+            val once = upsert(readIgnored(UpdatePreferenceKeys.OnceIgnores), app.toIgnoredUpdate())
             persistIgnores(permanent, once)
         }
     }
@@ -238,17 +240,19 @@ internal class UpdatePreferencesRepositoryImpl(
     private suspend fun readIgnored(key: StringPreferenceKey): List<IgnoredUpdate> =
         parseIgnored(preferences.read(key))
 
-    private fun upsert(existing: List<IgnoredUpdate>, app: MarketAppInfo): List<IgnoredUpdate> =
-        (existing.filterNot { it.packageName == app.packageName } + IgnoredUpdate(
-            appId = app.appId,
-            packageName = app.packageName,
-            displayName = app.displayName,
-            versionName = app.versionName,
-            versionCode = app.versionCode,
-            icon = app.icon,
-            isSystemApp = app.isSystemApp,
-            source = app.source,
-        )).sortedIgnores()
+    private fun upsert(existing: List<IgnoredUpdate>, entry: IgnoredUpdate): List<IgnoredUpdate> =
+        (existing.filterNot { it.packageName == entry.packageName } + entry).sortedIgnores()
+
+    private fun MarketAppInfo.toIgnoredUpdate() = IgnoredUpdate(
+        appId = appId,
+        packageName = packageName,
+        displayName = displayName,
+        versionName = versionName,
+        versionCode = versionCode,
+        icon = icon,
+        isSystemApp = isSystemApp,
+        source = source,
+    )
 
     private fun List<IgnoredUpdate>.sortedIgnores(): List<IgnoredUpdate> =
         sortedWith(compareBy<IgnoredUpdate> { !it.isSystemApp }.thenBy { it.displayName })

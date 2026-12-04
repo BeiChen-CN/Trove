@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.download.DownloadState
+import com.app.market.domain.model.download.DownloadTaskKey
 import com.app.market.domain.model.download.taskKey
 import com.app.market.resources.Res
 import com.app.market.resources.cancel
@@ -32,7 +34,10 @@ import com.app.market.resources.waiting_unmetered
 import com.app.market.resources.download
 import com.app.market.resources.download_failed
 import com.app.market.resources.download_finished
+import com.app.market.resources.download_group_active
+import com.app.market.resources.download_group_finished
 import com.app.market.resources.download_paused
+import com.app.market.resources.finalizing
 import com.app.market.resources.download_ready
 import com.app.market.resources.downloading_apps
 import com.app.market.resources.downloading_apps_empty
@@ -51,6 +56,7 @@ import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.MainTabScaffold
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
+import com.app.market.ui.component.SectionTitle
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.appDisplayName
 import com.app.market.viewmodel.DownloadingAppsViewModel
@@ -118,7 +124,12 @@ private fun DownloadingAppsContent(
     val entries = remember(tasks) {
         tasks.values.sortedWith(compareBy(DownloadState::displayName, DownloadState::packageName, DownloadState::versionCode))
     }
+    val (activeEntries, finishedEntries) = remember(entries) {
+        entries.partition { it.phase != DownloadPhase.DOWNLOADED && it.phase != DownloadPhase.FAILED }
+    }
     val downloadText = stringResource(Res.string.download)
+    val activeTitle = stringResource(Res.string.download_group_active)
+    val finishedTitle = stringResource(Res.string.download_group_finished)
 
     LazyColumn(modifier = modifier, contentPadding = contentPadding) {
         if (entries.isEmpty()) {
@@ -137,14 +148,15 @@ private fun DownloadingAppsContent(
         } else {
             item(key = "batch_actions") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppTextButton(
                         text = stringResource(Res.string.download_pause_all),
                         onClick = viewModel::pauseAll,
                         enabled = resumingTasks.isNotEmpty() || tasks.values.any {
-                            it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING
+                            it.phase == DownloadPhase.QUEUED || it.phase == DownloadPhase.DOWNLOADING ||
+                                it.phase == DownloadPhase.FINALIZING
                         },
                         modifier = Modifier.weight(1f),
                         minWidth = 0.dp,
@@ -167,26 +179,58 @@ private fun DownloadingAppsContent(
                     )
                 }
             }
-            itemsIndexed(entries, key = { _, state ->
-                state.taskKey.let { "${it.packageName.length}:${it.packageName}:${it.versionCode}" }
-            }) { index, state ->
-                CardSegmentContainer(
-                    isFirst = index == 0,
-                    isLast = index == entries.lastIndex,
-                    modifier = Modifier.animateItem(placementSpec = null),
-                ) {
-                    DownloadingAppRow(
-                        state = state,
-                        actionText = downloadText,
-                        onOpenDetail = { onOpenDetail(state) },
-                        onResume = { viewModel.resume(state) },
-                        canInstall = canInstallTask(state, tasks[state.taskKey]),
-                        onInstallDownloaded = { viewModel.installDownloaded(state) },
-                        onPause = { viewModel.pause(state.taskKey) },
-                        onCancel = { viewModel.cancel(state.taskKey) },
-                    )
-                }
-            }
+            downloadGroup(
+                keyPrefix = "active",
+                title = activeTitle,
+                entries = activeEntries,
+                downloadText = downloadText,
+                viewModel = viewModel,
+                tasks = tasks,
+                onOpenDetail = onOpenDetail,
+            )
+            downloadGroup(
+                keyPrefix = "finished",
+                title = finishedTitle,
+                entries = finishedEntries,
+                downloadText = downloadText,
+                viewModel = viewModel,
+                tasks = tasks,
+                onOpenDetail = onOpenDetail,
+            )
+        }
+    }
+}
+
+private fun LazyListScope.downloadGroup(
+    keyPrefix: String,
+    title: String,
+    entries: List<DownloadState>,
+    downloadText: String,
+    viewModel: DownloadingAppsViewModel,
+    tasks: Map<DownloadTaskKey, DownloadState>,
+    onOpenDetail: (DownloadState) -> Unit,
+) {
+    if (entries.isEmpty()) return
+    item(key = "$keyPrefix-title") { SectionTitle(text = title) }
+    itemsIndexed(entries, key = { _, state ->
+        // 任务跨组移动时 key 变化，条目按新组重建；组内排序稳定时保持动画
+        "$keyPrefix:${state.taskKey.let { "${it.packageName.length}:${it.packageName}:${it.versionCode}" }}"
+    }) { index, state ->
+        CardSegmentContainer(
+            isFirst = index == 0,
+            isLast = index == entries.lastIndex,
+            modifier = Modifier.animateItem(placementSpec = null),
+        ) {
+            DownloadingAppRow(
+                state = state,
+                actionText = downloadText,
+                onOpenDetail = { onOpenDetail(state) },
+                onResume = { viewModel.resume(state) },
+                canInstall = canInstallTask(state, tasks[state.taskKey]),
+                onInstallDownloaded = { viewModel.installDownloaded(state) },
+                onPause = { viewModel.pause(state.taskKey) },
+                onCancel = { viewModel.cancel(state.taskKey) },
+            )
         }
     }
 }
@@ -242,7 +286,9 @@ private fun DownloadingAppRow(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             val progress = state.progress?.coerceIn(0, 100)?.div(100f)
-            if (state.phase == DownloadPhase.DOWNLOADING || (state.isPaused && progress != null)) {
+            if (state.phase == DownloadPhase.DOWNLOADING || state.phase == DownloadPhase.FINALIZING ||
+                (state.isPaused && progress != null)
+            ) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     progress = progress,
@@ -285,6 +331,7 @@ private fun statusText(state: DownloadState): String = when (state.phase) {
         ?.let { "${stringResource(Res.string.download_paused)} · $it%" }
         ?: stringResource(Res.string.download_paused)
 
+    DownloadPhase.FINALIZING -> stringResource(Res.string.finalizing)
     DownloadPhase.INSTALLING -> stringResource(Res.string.installing_short)
     DownloadPhase.AWAITING_USER_ACTION -> stringResource(Res.string.waiting_install_confirmation)
     DownloadPhase.DOWNLOADED -> if (state.isComplete) {

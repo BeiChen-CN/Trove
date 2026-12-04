@@ -25,7 +25,7 @@ internal class MeteredDownloadRepository(
 
     override fun start(meta: DownloadMeta, installAfterDownload: Boolean) {
         val existing = taskStates.value[meta.taskKey]
-        if (existing?.phase in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING,
+        if (existing?.phase in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.FINALIZING,
                 DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)) return
         // 仅在「计费网络」且用户开启了流量提醒时才排队等确认；关闭提醒后与普通下载一致。
         val settings = features?.settings?.value

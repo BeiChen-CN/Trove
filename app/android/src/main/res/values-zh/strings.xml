@@ -5,9 +5,11 @@
     <string name="install_notification_text">正在准备下载</string>
     <string name="notif_phase_queued">等待中</string>
     <string name="notif_phase_downloading">正在下载</string>
+    <string name="notif_phase_finalizing">正在整理安装包</string>
     <string name="notif_phase_installing">正在安装</string>
     <string name="notif_phase_short_queued">等待中</string>
     <string name="notif_phase_short_downloading">下载中</string>
+    <string name="notif_phase_short_finalizing">整理中</string>
     <string name="notif_phase_short_installing">安装中</string>
     <string name="notif_multi_progress">%1$d/%2$d 完成</string>
     <string name="notif_awaiting_confirm">等待安装确认</string>

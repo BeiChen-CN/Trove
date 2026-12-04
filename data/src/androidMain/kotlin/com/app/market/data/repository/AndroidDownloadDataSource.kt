@@ -451,6 +451,9 @@ internal class AndroidDownloadDataSource(
     private suspend fun handleEvent(taskId: String, original: InstallTaskRecord, event: InstallEvent) {
         when (event) {
             InstallEvent.Preparing -> updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED) }
+            InstallEvent.Finalizing -> updateRecord(taskId) {
+                it.copy(phase = DownloadPhase.FINALIZING, progress = 100)
+            }
             is InstallEvent.Progress -> {
                 val percent = if (event.total > 0L) {
                     ((event.completed * 100L) / event.total).coerceIn(0L, 100L).toInt()
@@ -695,7 +698,13 @@ internal class AndroidDownloadDataSource(
                 tasks.remove(original.id)
                 return@forEach
             }
-            var record = if (original.phase in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING)) {
+            // 收尾阶段的落位不可续跑，进程重启后统一回到暂停，由用户决定是否重试
+            val interrupted = original.phase in setOf(
+                DownloadPhase.QUEUED,
+                DownloadPhase.DOWNLOADING,
+                DownloadPhase.FINALIZING,
+            )
+            var record = if (interrupted) {
                 tasks.update(original.id) { it.copy(phase = DownloadPhase.PAUSED) } ?: original
             } else {
                 original
@@ -852,6 +861,7 @@ internal class AndroidDownloadDataSource(
         val ActivePhases = setOf(
             DownloadPhase.QUEUED,
             DownloadPhase.DOWNLOADING,
+            DownloadPhase.FINALIZING,
             DownloadPhase.INSTALLING,
             DownloadPhase.AWAITING_USER_ACTION,
         )

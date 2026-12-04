@@ -61,6 +61,7 @@ internal object InstallNotifications {
         val text: String,
         val percent: Int?,
         val installing: Boolean,
+        val finalizing: Boolean,
         val cancelablePackage: String?,
         val iconUrl: String,
         val capsuleStatus: String,
@@ -78,8 +79,9 @@ internal object InstallNotifications {
                 text = phaseLabel(context, single.phase),
                 percent = single.progress?.takeIf { single.phase != DownloadPhase.INSTALLING },
                 installing = single.phase == DownloadPhase.INSTALLING,
+                finalizing = single.phase == DownloadPhase.FINALIZING,
                 cancelablePackage = single.packageName.takeIf {
-                    single.phase in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING)
+                    single.phase in setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.FINALIZING)
                 },
                 iconUrl = single.icon,
                 capsuleStatus = shortPhaseLabel(context, single.phase),
@@ -94,6 +96,7 @@ internal object InstallNotifications {
             text = context.getString(R.string.notif_multi_progress, completed, active.size),
             percent = representative.progress?.takeIf { representative.phase != DownloadPhase.INSTALLING },
             installing = representative.phase == DownloadPhase.INSTALLING,
+            finalizing = representative.phase == DownloadPhase.FINALIZING,
             cancelablePackage = null,
             iconUrl = representative.icon,
             capsuleStatus = shortPhaseLabel(context, representative.phase),
@@ -133,7 +136,7 @@ internal object InstallNotifications {
             applyLiveUpdate(builder, content)
         } else {
             when {
-                content.installing -> builder.setProgress(0, 0, true)
+                content.installing || content.finalizing -> builder.setProgress(0, 0, true)
                 content.percent != null -> builder.setProgress(100, content.percent, false)
                 else -> builder.setProgress(0, 0, true)
             }
@@ -214,6 +217,7 @@ internal object InstallNotifications {
     fun phaseLabel(context: Context, phase: DownloadPhase): String = when (phase) {
         DownloadPhase.QUEUED -> context.getString(R.string.notif_phase_queued)
         DownloadPhase.DOWNLOADING -> context.getString(R.string.notif_phase_downloading)
+        DownloadPhase.FINALIZING -> context.getString(R.string.notif_phase_finalizing)
         DownloadPhase.INSTALLING -> context.getString(R.string.notif_phase_installing)
         DownloadPhase.AWAITING_USER_ACTION -> context.getString(R.string.notif_awaiting_confirm)
         else -> context.getString(R.string.install_notification_text)
@@ -223,6 +227,7 @@ internal object InstallNotifications {
     private fun shortPhaseLabel(context: Context, phase: DownloadPhase): String = when (phase) {
         DownloadPhase.QUEUED -> context.getString(R.string.notif_phase_short_queued)
         DownloadPhase.DOWNLOADING -> context.getString(R.string.notif_phase_short_downloading)
+        DownloadPhase.FINALIZING -> context.getString(R.string.notif_phase_short_finalizing)
         DownloadPhase.INSTALLING -> context.getString(R.string.notif_phase_short_installing)
         else -> context.getString(R.string.notif_phase_short_downloading)
     }
@@ -250,6 +255,8 @@ internal object InstallNotifications {
         when {
             // 提交安装后没有进度回调：停在安装段中点，chip 保持活动感
             content.installing -> style.setProgress(SEGMENT_DOWNLOAD + SEGMENT_INSTALL / 2)
+            // 传输已满、正在校验与落位：下载段走完，安装段尚未开始
+            content.finalizing -> style.setProgress(SEGMENT_DOWNLOAD)
             content.percent != null -> style.setProgress(content.percent * SEGMENT_DOWNLOAD / 100)
             else -> style.setProgressIndeterminate(true)
         }

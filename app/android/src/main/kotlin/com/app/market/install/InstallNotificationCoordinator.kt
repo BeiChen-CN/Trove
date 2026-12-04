@@ -149,7 +149,7 @@ internal class InstallNotificationCoordinator(
 
     private suspend fun onPhaseTransition(packageName: String, previous: DownloadPhase?, state: DownloadState) {
         when (state.phase) {
-            DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.INSTALLING -> {
+            DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.FINALIZING, DownloadPhase.INSTALLING -> {
                 // 重试 / 新任务：清掉遗留的确认或失败通知
                 cancelAlert(packageName)
                 userAborted.remove(packageName)
@@ -159,7 +159,8 @@ internal class InstallNotificationCoordinator(
 
             DownloadPhase.DOWNLOADED -> when {
                 state.errorMessage.isNotBlank() -> postFailure(state)
-                previous == DownloadPhase.QUEUED || previous == DownloadPhase.DOWNLOADING -> {
+                previous == DownloadPhase.QUEUED || previous == DownloadPhase.DOWNLOADING ||
+                    previous == DownloadPhase.FINALIZING -> {
                     val context = notificationContext()
                     val icon = icons.remoteIcon(state.icon)
                     postAlert(
@@ -323,7 +324,12 @@ internal class InstallNotificationCoordinator(
     private companion object {
         const val ONGOING_MIN_INTERVAL_MS = 500L
         const val CAPABILITY_PROBE_INTERVAL_MS = 60_000L
-        val ActivePhases = setOf(DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.INSTALLING)
+        val ActivePhases = setOf(
+            DownloadPhase.QUEUED,
+            DownloadPhase.DOWNLOADING,
+            DownloadPhase.FINALIZING,
+            DownloadPhase.INSTALLING,
+        )
         val PendingResultPhases = setOf(DownloadPhase.INSTALLING, DownloadPhase.AWAITING_USER_ACTION)
     }
 }

@@ -39,6 +39,7 @@ import com.app.market.resources.download
 import com.app.market.resources.download_finished
 import com.app.market.resources.download_paused
 import com.app.market.resources.downloading_short
+import com.app.market.resources.finalizing_short
 import com.app.market.resources.google_play_history_availability
 import com.app.market.resources.historical_version_source
 import com.app.market.resources.historical_versions_title
@@ -254,6 +255,7 @@ private fun HistoricalVersionRow(
                     stringResource(Res.string.waiting_install_confirmation)
                 }
 
+                downloadState?.phase == DownloadPhase.FINALIZING -> stringResource(Res.string.finalizing_short)
                 downloadState?.phase == DownloadPhase.INSTALLING -> stringResource(Res.string.installing_short)
                 downloadState?.phase in ActiveHistoricalTransferPhases -> stringResource(Res.string.downloading_short)
                 downloadState?.phase == DownloadPhase.PAUSED -> stringResource(Res.string.download_paused)
@@ -274,6 +276,7 @@ private val ActiveHistoricalTransferPhases = setOf(
 )
 
 private val BlockingHistoricalDownloadPhases = setOf(
+    DownloadPhase.FINALIZING,
     DownloadPhase.INSTALLING,
     DownloadPhase.AWAITING_USER_ACTION,
 )

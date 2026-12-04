@@ -21,9 +21,11 @@ internal class RemotePackageDownloader(
     fun download(request: InstallRequest): Flow<InstallEvent> = channelFlow {
         send(InstallEvent.Preparing)
         // 第一阶段：断点续传暂存；取消保留已下载数据，恢复后继续传
-        val staged = stagingDownloader.stage(request) { completed, total ->
-            send(InstallEvent.Progress(completed, total))
-        }
+        val staged = stagingDownloader.stage(
+            request,
+            onProgress = { completed, total -> send(InstallEvent.Progress(completed, total)) },
+            onFinalizing = { send(InstallEvent.Finalizing) },
+        )
         // 第二阶段：暂存完整后落位到公共下载目录；取消只回滚 MediaStore 条目，暂存保留
         var pending: MediaStorePackageStore.PendingSavedPackage? = null
         var published = false

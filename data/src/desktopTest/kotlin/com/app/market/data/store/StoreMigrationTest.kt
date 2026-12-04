@@ -10,6 +10,7 @@ import com.app.market.data.platform.ThemePlatformPreferences
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.preference.HomePage
+import com.app.market.domain.model.update.IgnoredUpdate
 import com.app.market.domain.model.update.UpdateHistoryEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -192,6 +193,36 @@ class StoreMigrationTest {
         assertEquals(AppSource.OPPO, prefs.permanentIgnores.value.single().source)
         assertTrue(store.read(UpdatePreferenceKeys.PermanentIgnores).orEmpty().contains("\"source\":\"oppo\""))
         scope.cancel()
+    }
+
+    @Test
+    fun manualPermanentIgnoreAppliesToFutureVersionsAndCanBeRestored() = runTest {
+        val store = ControlledPreferencesDataSource(eagerDefaults = true)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        try {
+            val prefs = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            val app = MarketAppInfo(
+                appId = 123L, packageName = "com.example.local", displayName = "Example",
+                publisherName = "", versionName = "2.0", versionCode = 2L, icon = "",
+                apkSize = 0L, ratingScore = 0.0, source = AppSource.OPPO,
+            )
+            prefs.ignoreOnce(app)
+            val entry = IgnoredUpdate(0L, app.packageName, app.displayName, "1.0", 1L, "", false)
+            prefs.ignorePermanently(entry)
+            prefs.ignorePermanently(entry)
+
+            val restored = UpdatePreferencesRepositoryImpl(store, scope, Json)
+            advanceUntilIdle()
+            assertEquals(listOf(entry), restored.permanentIgnores.value)
+            assertTrue(restored.onceIgnores.value.isEmpty())
+            assertTrue(restored.isIgnored(app.copy(versionCode = 3L, source = AppSource.XIAOMI)))
+            restored.removePermanent(app.packageName)
+            advanceUntilIdle()
+            assertFalse(restored.isIgnored(app))
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

@@ -2,6 +2,9 @@ package com.app.market.domain.model.install
 
 sealed interface InstallEvent {
     data object Preparing : InstallEvent
+
+    /** 全部 artifact 传输完成，进入校验与落位阶段；此后不再有下载进度。 */
+    data object Finalizing : InstallEvent
     data class Progress(val completed: Long, val total: Long) : InstallEvent
     data class Downloaded(val savedPackageId: String) : InstallEvent
     data class SessionReady(val sessionId: Int, val savedPackageId: String?) : InstallEvent

@@ -117,6 +117,10 @@
     <string name="no_other_app_store">找不到其他應用程式商店</string>
     <string name="save_image">儲存圖片</string>
     <string name="downloading_short">下載中</string>
+    <string name="finalizing_short">整理中</string>
+    <string name="finalizing">正在整理安裝包</string>
+    <string name="download_group_active">進行中</string>
+    <string name="download_group_finished">已結束</string>
     <string name="download_paused">已暫停</string>
     <string name="download_failed">下載失敗</string>
     <string name="download_resume_version_mismatch">所選版本已無法下載</string>
@@ -382,6 +386,9 @@
 
     <!-- Ignored apps -->
     <string name="ignored_apps">已略過的更新</string>
+    <string name="ignored_add">新增永久略過</string>
+    <string name="ignored_add_failed">無法儲存略過的應用程式</string>
+    <string name="ignored_installed_load_failed">無法讀取已安裝的應用程式</string>
     <string name="ignored_apps_summary">檢視並還原已略過的應用程式更新</string>
     <string name="ignored_permanent">永久略過更新</string>
     <string name="ignored_once">只略過這次更新</string>

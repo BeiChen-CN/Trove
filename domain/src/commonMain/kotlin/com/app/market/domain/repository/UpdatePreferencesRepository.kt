@@ -52,6 +52,7 @@ interface UpdatePreferencesRepository {
     fun isIgnored(app: MarketAppInfo): Boolean
     suspend fun ignoreOnce(app: MarketAppInfo)
     suspend fun ignorePermanently(app: MarketAppInfo)
+    suspend fun ignorePermanently(entry: IgnoredUpdate)
     suspend fun removePermanent(packageName: String)
     suspend fun removeOnce(packageName: String)
     suspend fun currentRemoveSearchAds(): Boolean
