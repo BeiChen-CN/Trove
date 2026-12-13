@@ -15,7 +15,6 @@ import com.app.market.domain.repository.MarketSourceRepository
 import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
-import com.app.market.resources.download_failed
 import com.app.market.resources.download_resume_version_mismatch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -72,7 +71,7 @@ class DownloadingAppsViewModel(
                     .onFailure { error ->
                         currentCoroutineContext().ensureActive()
                         if (pendingResumes[key] === currentCoroutineContext()[Job]) {
-                            uiPlatform.showToast(error.message ?: strings.getString(Res.string.download_failed))
+                            uiPlatform.showToast(strings.downloadErrorMessage(error))
                         }
                     }
             } finally {

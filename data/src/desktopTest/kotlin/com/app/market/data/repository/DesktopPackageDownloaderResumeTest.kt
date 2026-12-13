@@ -130,8 +130,8 @@ class DesktopPackageDownloaderResumeTest {
 
         assertContentEquals(payload, Files.readAllBytes(directory.resolve(fileName(meta))))
         assertEquals(listOf<String?>("bytes=$RESUME_OFFSET-"), receivedRanges)
-        // 已有字节的重放让进度从断点附近起步，而不是从 0 爬
-        assertTrue(progress.first() > 0L)
+        assertEquals(RESUME_OFFSET.toLong(), progress.first())
+        assertTrue(progress.drop(1).all { it > RESUME_OFFSET })
     }
 
     @Test

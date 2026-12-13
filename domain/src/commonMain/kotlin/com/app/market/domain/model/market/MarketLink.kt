@@ -68,6 +68,14 @@ object MarketLinkParser {
         }
         val parsed = ParsedUri.of(input) ?: return null
         val source = parsed.source() ?: if (parsed.isKnownStoreWithoutSource()) null else return null
+        if (source == AppSource.GAME4399) {
+            // 4399 只接受站内游戏 ID，不能根据包名反查。
+            val id = if (parsed.scheme == MarketLink.UNIFIED_SCHEME) parsed.query("appId") else {
+                Game4399Path.matchEntire(parsed.pathSegments.joinToString("/"))?.groupValues?.get(1)
+            }
+            val gameId = id?.toLongOrNull()?.takeIf { it > 0L } ?: return null
+            return MarketLink(if (parsed.scheme == MarketLink.UNIFIED_SCHEME) parsed.packageName().orEmpty() else "", source, gameId)
+        }
         val packageName = parsed.packageName()
         if (packageName != null) {
             return MarketLink(packageName, source, parsed.tapTapAppId().takeIf { source == AppSource.TAPTAP } ?: 0L)
@@ -105,6 +113,7 @@ object MarketLinkParser {
             host.matches("galaxystore.samsung.com", "apps.samsung.com") -> AppSource.SAMSUNG
             host.matches("taptap.cn", "taptap.com", "taptap.io") -> AppSource.TAPTAP
             host.matches("wandoujia.com") -> AppSource.WANDOUJIA
+            host == "a.4399.cn" -> AppSource.GAME4399
             else -> null
         }
     }
@@ -148,6 +157,7 @@ object MarketLinkParser {
         domains.any { this == it || endsWith(".$it") }
 
     private val ApkPureListingUrl = Regex("https://apkpure\\.com/[A-Za-z0-9][A-Za-z0-9_-]{0,199}/([A-Za-z0-9_.]{3,255})")
+    private val Game4399Path = Regex("""(?:mobile/|game-id-)(\d+)\.html""")
     private val ShortLinkHosts = arrayOf("url.cloud.huawei.com")
 
     private val PackageKeys = listOf(

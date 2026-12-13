@@ -362,19 +362,19 @@ fun AppRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (showSourceTag) {
-                            SearchTag(
+                            AppTag(
                                 text = appSourceLabel(app.source),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
                         if (showSearchTags && app.isAd) {
-                            SearchTag(
+                            AppTag(
                                 text = stringResource(Res.string.search_ad_tag),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
                         if (showSearchTags && app.type.equals("quickGame", ignoreCase = true)) {
-                            SearchTag(
+                            AppTag(
                                 text = stringResource(Res.string.search_quickapp_tag),
                                 modifier = Modifier.padding(start = 6.dp),
                             )
@@ -455,9 +455,9 @@ fun AppRow(
     }
 }
 
-/** Small muted tag shown after the app name for search-result markers (promoted / quick app). */
+/** 搜索标记和下载来源共用的小标签。 */
 @Composable
-private fun SearchTag(text: String, modifier: Modifier = Modifier) {
+internal fun AppTag(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

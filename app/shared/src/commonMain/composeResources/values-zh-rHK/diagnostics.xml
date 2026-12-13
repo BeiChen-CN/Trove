@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostic_logs">診斷日誌</string>
+    <string name="diagnostic_logs_summary">管理本機記錄，清除已儲存的日誌</string>
+    <string name="diagnostic_logs_record">記錄診斷日誌</string>
+    <string name="diagnostic_logs_privacy">只會在本機儲存時間、模組、事件類型及 HTTP 狀態碼。不會記錄網址或帳戶資料，也不會上載日誌。</string>
+    <string name="diagnostic_logs_usage">已佔用 %1$d 位元組，上限為 %2$d MiB</string>
+    <string name="diagnostic_logs_retention">每個檔案最多 %1$d KiB。超過 %2$d 天或達到總容量上限時，系統會自動清除較舊的日誌。停用記錄後，現有日誌仍會按此規則清除。</string>
+    <string name="diagnostic_logs_clear">清除日誌</string>
+    <string name="diagnostic_logs_cleared">已清除日誌</string>
+    <string name="diagnostic_logs_error">無法存取日誌，請檢查儲存空間及權限。</string>
+</resources>

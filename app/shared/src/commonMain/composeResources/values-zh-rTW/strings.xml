@@ -389,7 +389,7 @@
     <string name="ignored_add">新增永久忽略</string>
     <string name="ignored_add_failed">無法儲存忽略的應用程式</string>
     <string name="ignored_installed_load_failed">無法讀取已安裝的應用程式</string>
-    <string name="ignored_apps_summary">檢視並恢復接收已忽略的應用程式更新</string>
+    <string name="ignored_apps_summary">手動新增永久忽略的應用程式，檢視或恢復已忽略的更新</string>
     <string name="ignored_permanent">永久忽略更新</string>
     <string name="ignored_once">僅忽略本次更新</string>
     <string name="no_ignored">暫無忽略的更新</string>
@@ -450,6 +450,9 @@
     <string name="source_tencent">應用寶</string>
     <string name="source_appchina">應用匯</string>
     <string name="source_box7723">7723</string>
+    <string name="source_game4399">4399 遊戲盒</string>
+    <string name="game4399_open_website">在 4399 遊戲盒官方網站開啟</string>
+    <string name="game4399_website_only">此遊戲需透過 4399 遊戲盒取得，請從詳細資料頁開啟官方網站。</string>
     <string name="installer_delete_after_update">更新後自動刪除安裝套件</string>
     <string name="installer_delete_after_update_summary">僅在應用程式成功更新後刪除本次任務的安裝套件（包括 Download 中的副本）。</string>
     <string name="nav_games">遊戲</string>
@@ -636,4 +639,8 @@
 
     <string name="category_source">遊戲與應用程式來源</string>
 
+    <string name="download_speed_bytes">%1$d B/s</string>
+    <string name="download_speed_kb">%1$d KB/s</string>
+    <string name="download_speed_mb">%1$s MB/s</string>
+    <string name="download_ranges">分段 %1$d/%2$d · 異常 %3$d</string>
 </resources>

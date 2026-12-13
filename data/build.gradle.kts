@@ -36,6 +36,7 @@ kotlin {
             dependsOn(commonMain.get())
             dependencies {
                 implementation(libs.jbcrypt)
+                implementation(libs.ktor.client.okhttp)
             }
         }
         commonMain.dependencies {
@@ -56,7 +57,6 @@ kotlin {
                 implementation(libs.dhizuku.api)
                 implementation(libs.rikka.shizuku.api)
                 implementation(libs.rikka.shizuku.provider)
-                implementation(libs.ktor.client.okhttp)
             }
         }
         named("desktopMain") {

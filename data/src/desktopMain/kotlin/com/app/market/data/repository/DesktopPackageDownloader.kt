@@ -1,5 +1,6 @@
 package com.app.market.data.repository
 
+import com.app.market.data.install.network.getPackage
 import com.app.market.data.install.network.prepareStagingIdentity
 import com.app.market.data.install.network.validResumeContentRange
 import com.app.market.data.platform.debugLog
@@ -10,7 +11,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
@@ -38,7 +38,7 @@ internal class DesktopPackageDownloader(
     private val requireHttps: Boolean = true,
     googlePlayTransfer: DesktopGooglePlayTransfer? = null,
 ) {
-    private val googlePlayTransfer by lazy { googlePlayTransfer ?: DesktopGooglePlayTransfer() }
+    private val googlePlayTransfer by lazy { googlePlayTransfer ?: DesktopGooglePlayTransfer(http) }
 
     /** 丢弃 [packageName] 的全部暂存数据（任务被删除时调用，不必等 14 天的过期清理）。 */
     fun discardStaging(packageName: String) {
@@ -168,9 +168,9 @@ internal class DesktopPackageDownloader(
             }
             digest?.update(buffer, 0, read)
             transferred += read
-            onBytes(transferred)
         }
-        // 已有字节重放：摘要、APK 签名头、进度
+        // 断点只上报一次，避免把本地文件校验速度计入下载速度。
+        onBytes(existing)
         if (existing > 0L) {
             Files.newInputStream(staging).buffered(IO_BUFFER_SIZE).use { input ->
                 val buffer = ByteArray(IO_BUFFER_SIZE)
@@ -184,7 +184,7 @@ internal class DesktopPackageDownloader(
         }
         if (part.size <= 0L || transferred < part.size) {
             val resumeFrom = transferred
-            http.prepareGet(part.url) {
+            http.getPackage(part.url, {
                 headers.forEach { (name, value) ->
                     if (!name.equals(HttpHeaders.Host, ignoreCase = true) &&
                         !name.equals(HttpHeaders.ContentLength, ignoreCase = true) &&
@@ -200,7 +200,7 @@ internal class DesktopPackageDownloader(
                     requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
                     socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MILLIS
                 }
-            }.execute { response ->
+            }) { response ->
                 if (resumeFrom > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
                     // 416 本身不足以证明本地文件完整，重新下载。
                     throw StaleStagingException("range not satisfiable at $resumeFrom")
@@ -231,6 +231,7 @@ internal class DesktopPackageDownloader(
                         if (read == 0) continue
                         output.write(buffer, 0, read)
                         consume(buffer, read)
+                        onBytes(transferred)
                     }
                 }
             }

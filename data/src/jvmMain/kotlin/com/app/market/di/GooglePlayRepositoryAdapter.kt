@@ -1,10 +1,12 @@
 package com.app.market.di
 
+import com.app.market.data.platform.sourceProxyRepository
 import com.app.market.data.remote.google.GooglePlayBrowsing
 import com.app.market.data.remote.google.GooglePlayDelivery
+import com.app.market.data.remote.google.GooglePlayDeliveryClient
 import com.app.market.data.remote.google.GooglePlayRelease
+import com.app.market.data.remote.google.GooglePlayVersion
 import com.app.market.data.remote.google.GooglePlayWebApi
-import com.app.market.data.remote.google.createGooglePlayDelivery
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
@@ -29,13 +31,15 @@ internal actual fun createGooglePlayRepository(
     installedPackages: InstalledPackagesRepository,
     http: io.ktor.client.HttpClient,
     snapshot: () -> com.app.market.domain.model.download.GooglePlayDeviceSnapshot,
-): GooglePlayRepository = GooglePlayRepositoryAdapter(lazyGooglePlayDelivery(snapshot), installedPackages, GooglePlayBrowsing(http)) {
-    web.detail(it).app
-}
+): GooglePlayRepository = GooglePlayRepositoryAdapter(
+    lazyGooglePlayDelivery(snapshot) { GooglePlayDeliveryClient(it, http.sourceProxyRepository) },
+    installedPackages,
+    GooglePlayBrowsing(http),
+) { web.detail(it).app }
 
 internal fun lazyGooglePlayDelivery(
     snapshot: () -> com.app.market.domain.model.download.GooglePlayDeviceSnapshot,
-    create: (com.app.market.domain.model.download.GooglePlayDeviceSnapshot) -> GooglePlayDelivery = ::createGooglePlayDelivery,
+    create: (com.app.market.domain.model.download.GooglePlayDeviceSnapshot) -> GooglePlayDelivery,
 ): GooglePlayDelivery = object : GooglePlayDelivery {
     // 初始化失败时 lazy 会在下一次请求重试，成功后共享同一设备画像和客户端。
     private val delivery: GooglePlayDelivery by lazy { create(snapshot()) }
@@ -62,11 +66,16 @@ internal class GooglePlayRepositoryAdapter(
 
     override fun close() { browsing?.close() }
 
-    override suspend fun queryVersion(packageName: String): GooglePlayAppVersion {
+    private suspend fun validatedVersion(packageName: String): GooglePlayVersion {
         val version = delivery.queryVersion(packageName)
         if (version.packageName != packageName || version.versionCode <= 0) {
             throw MarketException("Invalid Google Play version response")
         }
+        return version
+    }
+
+    override suspend fun queryVersion(packageName: String): GooglePlayAppVersion {
+        val version = validatedVersion(packageName)
         return GooglePlayAppVersion(version.packageName, version.versionCode, version.versionName)
     }
 
@@ -118,8 +127,10 @@ internal class GooglePlayRepositoryAdapter(
     }
 
     override suspend fun checkManualUpdate(request: ManualUpdateRequest): ManualUpdateResult {
-        val version = queryVersion(request.packageName)
-        if (version.versionCode <= request.versionCode) return ManualUpdateResult(ManualUpdateStatus.RECOGNIZED_NO_UPDATE)
+        val version = validatedVersion(request.packageName)
+        if (!version.availableForUpdate || version.versionCode <= request.versionCode) {
+            return ManualUpdateResult(ManualUpdateStatus.RECOGNIZED_NO_UPDATE)
+        }
         val app = detail(request.packageName)
         if (app.packageName != request.packageName) throw MarketException("Google Play detail identity mismatch")
         return ManualUpdateResult(ManualUpdateStatus.UPDATE_AVAILABLE, app.copy(

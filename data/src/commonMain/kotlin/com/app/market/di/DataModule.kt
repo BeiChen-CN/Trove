@@ -13,6 +13,7 @@ import com.app.market.data.remote.appchina.AppchinaApi
 import com.app.market.data.remote.appchina.AppchinaApiConfig
 import com.app.market.data.remote.box7723.Box7723Api
 import com.app.market.data.remote.box7723.Box7723ApiConfig
+import com.app.market.data.remote.game4399.Game4399Api
 import com.app.market.data.repository.AppchinaRepositoryImpl
 import com.app.market.data.repository.Box7723RepositoryImpl
 import com.app.market.domain.repository.AppchinaRepository
@@ -134,6 +135,8 @@ import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.data.download.MeteredDownloadRepository
 import com.app.market.domain.repository.MeteredDownloadConfirmation
 import com.app.market.data.store.FeaturePreferencesRepositoryImpl
+import com.app.market.data.store.SourceProxyRepositoryImpl
+import com.app.market.domain.repository.SourceProxyRepository
 import com.app.market.domain.repository.FeaturePreferencesRepository
 import com.app.market.domain.repository.DiscoveryRepository
 import com.app.market.data.repository.DiscoveryRepositoryImpl
@@ -150,6 +153,7 @@ import com.app.market.domain.repository.CustomFdroidRepositories
 
 private val commonDataModule = module {
     singleOf(::FeaturePreferencesRepositoryImpl) { bind<FeaturePreferencesRepository>() }
+    singleOf(::SourceProxyRepositoryImpl) { bind<SourceProxyRepository>() }
     singleOf(::DiscoveryRepositoryImpl) { bind<DiscoveryRepository>() }
     single<CoroutineScope> {
         // 数据层后台协程的最后防线：存储/IO 异常记录日志而不是崩溃整个进程
@@ -207,6 +211,7 @@ private val commonDataModule = module {
     singleOf(::AppchinaRepositoryImpl) { bind<AppchinaRepository>() }
     single { Box7723ApiConfig() }
     singleOf(::Box7723Api)
+    singleOf(::Game4399Api)
     singleOf(::Box7723RepositoryImpl) { bind<Box7723Repository>() }
     single { FdroidApiConfig() }
     single { FdroidApi(get(), get(), get()) }
@@ -238,9 +243,9 @@ private val commonDataModule = module {
     single<FdroidRepository>(named("tuna")) { FdroidRepositoryImpl(api = get(named("tuna")), installedPackages = get()) }
     single { GithubTokenHolder() }
     single { ReleaseApi(get(), get()) }
-    single { GithubRankingCatalog(get()) } onClose { it?.close() }
-    single { com.app.market.data.remote.translation.GoogleTextTranslation(get()) } onClose { it?.close() }
-    single<com.app.market.domain.repository.TranslationRepository> { get<com.app.market.data.remote.translation.GoogleTextTranslation>() }
+    single { GithubRankingCatalog(get(), get()) } onClose { it?.close() }
+    single { com.app.market.data.remote.translation.TranslationRepositoryImpl(get(), get()) } onClose { it?.close() }
+    single<com.app.market.domain.repository.TranslationRepository> { get<com.app.market.data.remote.translation.TranslationRepositoryImpl>() }
     singleOf(::ReleaseTokenRepositoryImpl) { bind<ReleaseTokenRepository>() }
     singleOf(::GithubDeviceFlow)
     single {
@@ -290,7 +295,7 @@ private val commonDataModule = module {
             lsposed = get(), tuna = get(named("tuna")),
             x360 = get(), shoudji = get(), hais = get(), google = get(), googleDelivery = get(), detailCache = get(),
             githubCatalog = get(), googleHistory = get(), aptoide = get(), apkPure = get(),
-            customFdroid = get(),
+            customFdroid = get(), game4399 = get(),
         )
     }
 

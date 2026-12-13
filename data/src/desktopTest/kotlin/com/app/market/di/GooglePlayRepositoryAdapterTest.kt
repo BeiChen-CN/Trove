@@ -4,6 +4,7 @@ import com.app.market.data.remote.google.GooglePlayDelivery
 import com.app.market.data.remote.google.GooglePlayFile
 import com.app.market.data.remote.google.GooglePlayRelease
 import com.app.market.data.remote.google.GooglePlayVersion
+import com.app.market.data.remote.google.toGooglePlayVersion
 import com.app.market.domain.model.installed.InstalledPackage
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.HistoricalVersion
@@ -11,6 +12,8 @@ import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateStatus
 import com.app.market.domain.repository.InstalledPackagesRepository
+import com.aurora.gplayapi.model.App
+import com.aurora.gplayapi.model.Restriction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -122,6 +125,34 @@ class GooglePlayRepositoryAdapterTest {
         detailApp = app.copy(packageName = "com.other.app")
         assertFailsWith<Exception> { repository.checkManualUpdate(ManualUpdateRequest(app.packageName, 10)) }
         assertEquals(0, resolves)
+    }
+
+    @Test fun anonymousUpdateChecksSkipPaidAndRestrictedOffersButKeepVersionInformation() = runTest {
+        val offer = App(packageName = app.packageName, versionCode = 12, versionName = "12.0")
+        var current = offer
+        val repository = GooglePlayRepositoryAdapter(
+            object : GooglePlayDelivery {
+                override suspend fun queryVersion(packageName: String) = current.toGooglePlayVersion()
+                override suspend fun resolve(packageName: String) = error("unexpected delivery")
+            },
+            InstalledPackagesRepository { listOf(InstalledPackage(app.packageName, 10, false)) },
+        ) { app }
+        val request = ManualUpdateRequest(app.packageName, 10)
+        for (blocked in listOf(
+            offer.copy(price = "USD 3.99"),
+            offer.copy(restriction = Restriction.UNAVAILABLE_UNLESS_PURCHASED),
+            offer.copy(isFree = true, restriction = Restriction.UNAVAILABLE_DEVICE_HARDWARE),
+            offer.copy(isFree = true, restriction = Restriction.UNAVAILABLE_COUNTRY),
+        )) {
+            current = blocked
+            assertEquals(12L, repository.queryVersion(app.packageName).versionCode)
+            assertEquals(ManualUpdateStatus.RECOGNIZED_NO_UPDATE, repository.checkManualUpdate(request).status)
+            assertTrue(repository.checkUpdates().isEmpty())
+        }
+        for (available in listOf(offer, offer.copy(isFree = true, price = "Free"))) {
+            current = available
+            assertEquals(12L, repository.checkUpdates().single().versionCode)
+        }
     }
 
     @Test fun preservesLongVersionCodesAndUsesMatchingVersionName() = runTest {

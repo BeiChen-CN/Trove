@@ -1,0 +1,4 @@
+<resources>
+    <string name="github_ranking_refresh">Refresh</string>
+    <string name="github_ranking_rate_limited">GitHub’s search limit has been reached. Try again later.</string>
+</resources>

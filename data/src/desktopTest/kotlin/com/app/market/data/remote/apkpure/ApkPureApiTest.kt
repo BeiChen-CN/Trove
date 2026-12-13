@@ -52,11 +52,56 @@ class ApkPureApiTest {
             assertEquals(LISTING, first.items[0].openLink)
             assertEquals("Read & Listen", first.items[1].displayName)
             assertEquals("https://image.winudf.com/reader.png", first.items[1].icon)
-            assertTrue(first.items.all { it.source == AppSource.APKPURE && it.downloadBlockReason.isNotBlank() })
+            assertTrue(first.items.all { it.source == AppSource.APKPURE && it.downloadBlockReason.isEmpty() })
             assertTrue(first.hasMore)
             assertFalse(api.search("media & reader", 1).hasMore)
         }
         assertEquals(2, requests)
+    }
+
+    @Test
+    fun searchReadsFeaturedAndRegularCardsWithoutRecommendationsOrRatingsInNames() = runBlocking {
+        val html = """
+            <div class="first brand is-brand sa-all-div sa-apps-div " data-dt-app="org.example.featured"
+                 data-dt-apkid="b/XAPK/abc" data-dt-version="4.1" data-dt-versioncode="41" data-dt-filesize="12345">
+              <div class="brand-info-top"><div class="first-info brand-info">
+                <a href="/featured/org.example.featured"><img class="icon" src="https://image.winudf.com/featured.png"></a>
+                <div class="info"><a href="/featured/org.example.featured"><p class="p1"> Featured </p></a>
+                  <p class="p2">Publisher &amp; Co.</p><div class="p3">Jan 1, 2026</div>
+                </div>
+              </div></div>
+            </div>
+            <ul id="search-res" class="search-res"><li><dl>
+              <a class="dd " href="$LISTING" data-dt-apk-type="1" data-dt-config="2" data-search-source="1,4">
+                <div class="l"><img src="https://image.winudf.com/icon.png?w=160&amp;fakeurl=1"></div>
+                <div class="r"><p class="p1"> Open &amp; Play </p><p class="p2">Open Publisher</p>
+                  <div class="stars-search"><span class="star">8.4</span></div>
+                </div>
+              </a>
+            </dl></li></ul>
+            <a class="dd" href="/recommended/org.example.other"><p class="p1">Recommended</p></a>
+            <a class="dd" href="https://apkpure.com.example/wrong/org.example.bad" data-search-source="1">
+              <p class="p1">Wrong</p>
+            </a>
+        """.trimIndent()
+        withApi(MockEngine { request ->
+            if (request.url.encodedPath == "/search") respond(html, headers = HTML)
+            else respond(downloadHtml(), headers = HTML)
+        }) { api ->
+            val result = api.search("open", 0)
+            assertEquals(listOf("org.example.featured", PACKAGE), result.items.map { it.packageName })
+            val (featured, regular) = result.items
+            assertEquals("Featured", featured.displayName)
+            assertEquals("Publisher & Co.", featured.publisherName)
+            assertEquals("https://image.winudf.com/featured.png", featured.icon)
+            assertEquals(41L, featured.versionCode)
+            assertTrue(featured.downloadBlockReason.contains("bundle"))
+            assertEquals("Open & Play", regular.displayName)
+            assertEquals("Open Publisher", regular.publisherName)
+            assertEquals("https://image.winudf.com/icon.png?w=160&fakeurl=1", regular.icon)
+            assertFalse(result.hasMore)
+            assertEquals(10203L, api.downloadMeta(regular).versionCode)
+        }
     }
 
     @Test
@@ -98,10 +143,102 @@ class ApkPureApiTest {
             assertEquals("An open media player.", detail.introduction)
             assertEquals(listOf("https://image.winudf.com/open-media/screen.jpg"), detail.screenshots.map { it.url })
             assertEquals(LISTING, detail.app.openLink)
-            assertTrue(detail.app.downloadBlockReason.contains("did not verify"))
-            assertFailsWith<MarketException> { api.downloadMeta(detail.app) }
-            assertFailsWith<MarketException> { api.downloadMeta(detail.app.copy(downloadBlockReason = "")) }
+            assertTrue(detail.app.downloadBlockReason.isEmpty())
         }
+    }
+
+    @Test
+    fun downloadSelectsOfficialPinnedVariantAndCarriesChecksum() = runBlocking {
+        val app = parseApkPureDetail(detailHtml(), PACKAGE).app
+        withApi(MockEngine { request ->
+            assertEquals("$LISTING/download", request.url.toString())
+            assertNull(request.headers[HttpHeaders.Authorization])
+            assertNull(request.headers[HttpHeaders.Cookie])
+            respond(downloadHtml(), headers = HTML)
+        }) { api ->
+            val meta = api.downloadMeta(app)
+            assertEquals(AppSource.APKPURE, meta.source)
+            assertEquals(PACKAGE, meta.packageName)
+            assertEquals("1.2.3", meta.versionName)
+            assertEquals(10203L, meta.versionCode)
+            assertEquals(12426276L, meta.size)
+            assertEquals(APK_URL, meta.url)
+            assertEquals(APK_URL, meta.parts.single().url)
+            assertEquals(DIGEST, meta.parts.single().hash)
+        }
+    }
+
+    @Test
+    fun resumeResolvesMissingLinkWithoutSwitchingVersions() = runBlocking {
+        val paused = parseApkPureDetail(detailHtml(), PACKAGE).app.copy(openLink = "", apkSize = 0)
+        withApi(MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/search" -> """<a class="search-title" href="$LISTING">Open Media</a>"""
+                "/open-media/$PACKAGE/download" -> downloadHtml()
+                else -> error("Unexpected path")
+            }
+            respond(body, headers = HTML)
+        }) { api ->
+            assertEquals(APK_URL, api.downloadMeta(paused).url)
+            assertFailsWith<MarketException> { api.downloadMeta(paused.copy(versionCode = 10202)) }
+        }
+    }
+
+    @Test
+    fun downloadRejectsChangedReleasesBundlesAndUntrustedOrUnpinnedLinks() = runBlocking {
+        val app = parseApkPureDetail(detailHtml(), PACKAGE).app
+        withApi(MockEngine { error("Unexpected request") }) { api ->
+            assertFailsWith<MarketException> { api.downloadMeta(app.copy(openLink = "https://example.com/$PACKAGE")) }
+            assertFailsWith<MarketException> { api.downloadMeta(app.copy(openLink = "$APKPURE_ORIGIN/other/org.example.other")) }
+            assertFailsWith<MarketException> { api.downloadMeta(app.copy(source = AppSource.APTOIDE)) }
+        }
+        val page = downloadHtml()
+        for (html in listOf(
+            page.replace("$LISTING/download", "$LISTING/versions"),
+            page.replace("data-package-name=\"$PACKAGE\"", "data-package-name=\"org.example.other\""),
+            page.replace("b/APK/abc", "b/XAPK/abc"),
+            page.replace("12426276", "12121212"),
+            page.replace("1.2.3", "1.2.4"),
+            page.replace("10203", "10204"),
+            page.replace(APK_URL, "$APK_URL&amp;other=1"),
+            page.replace(APK_URL, APK_URL.replace("d.apkpure.com", "d.apkpure.com.example")),
+            page.replace(APK_URL, APK_URL.replace(PACKAGE, "org.example.other")),
+            page.replace(APK_URL, APK_URL.replace("versionCode=10203", "version=latest")),
+        )) {
+            withApi(MockEngine { respond(html, headers = HTML) }) { api ->
+                assertFailsWith<MarketException> { api.downloadMeta(app) }
+            }
+        }
+    }
+
+    @Test
+    fun detailFollowsRenamedListingOnlyOnceAndForSamePackage() = runBlocking {
+        val old = "$APKPURE_ORIGIN/old/$PACKAGE"
+        withApi(MockEngine { request ->
+            when (request.url.toString()) {
+                old -> respond("", HttpStatusCode.MovedPermanently, headersOf(HttpHeaders.Location, "/open-media/$PACKAGE"))
+                LISTING -> respond(detailHtml(), headers = HTML)
+                else -> error("Unexpected request")
+            }
+        }) { api ->
+            assertEquals(LISTING, api.detail(PACKAGE, old).app.openLink)
+        }
+        for (location in listOf("/other/org.example.other", "$LISTING/download", "//example.com/other/$PACKAGE")) {
+            withApi(MockEngine { request ->
+                assertEquals(old, request.url.toString())
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, location))
+            }) { api ->
+                assertFailsWith<MarketException> { api.detail(PACKAGE, old) }
+            }
+        }
+        var requests = 0
+        withApi(MockEngine {
+            requests++
+            respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$APKPURE_ORIGIN/new$requests/$PACKAGE"))
+        }) { api ->
+            assertFailsWith<MarketException> { api.detail(PACKAGE, old) }
+        }
+        assertEquals(2, requests)
     }
 
     @Test
@@ -225,6 +362,17 @@ class ApkPureApiTest {
         }
     }
 
+    private fun downloadHtml() = """
+        <link rel="canonical" href="$LISTING/download">
+        <body data-package-name="$PACKAGE" data-version-code="10203" data-dt-app="$PACKAGE"
+              data-dt-apkid="b/APK/abc" data-dt-filesize="12426276" data-dt-version="1.2.3">
+          <a id="download_link" href="https://d.apkpure.com/b/APK/$PACKAGE?version=latest">Download</a>
+          <a class="download-btn" href="https://d.apkpure.com/b/APK/$PACKAGE?versionCode=10202"></a>
+          <a class="download-btn" href="$APK_URL"></a>
+          <div class="apk-info-item"><div class="label">SHA256:</div><p class="value">$DIGEST</p></div>
+        </body>
+    """.trimIndent()
+
     private fun detailHtml(format: String = "APK") = """
         <link rel="canonical" href="$LISTING">
         <meta name="description" content="Open &amp; play">
@@ -246,6 +394,8 @@ class ApkPureApiTest {
     private companion object {
         const val PACKAGE = "org.example.media"
         const val LISTING = "$APKPURE_ORIGIN/open-media/$PACKAGE"
+        const val APK_URL = "https://d.apkpure.com/b/APK/$PACKAGE?versionCode=10203"
+        const val DIGEST = "7164a458c07daf4c0f4f0ca7d9367fdff329c47c5a30e34e7c077f8d43570a26"
         val HTML = headersOf(HttpHeaders.ContentType, "text/html; charset=utf-8")
     }
 }

@@ -1,7 +1,11 @@
 package com.app.market.data.repository
 
 import com.app.market.data.local.cache.AppDetailCache
+import com.app.market.data.platform.ProxySource
+import com.app.market.data.platform.withProxySource
+import kotlinx.coroutines.flow.flowOn
 import com.app.market.data.remote.apkpure.ApkPureApi
+import com.app.market.data.remote.game4399.Game4399Api
 import com.app.market.data.remote.aptoide.AptoideApi
 import com.app.market.data.remote.google.GooglePlayHistory
 import com.app.market.data.remote.google.GooglePlayWebApi
@@ -66,6 +70,7 @@ internal class MarketSourceRepositoryImpl(
     private val kuaibao: KuaibaoRepository,
     private val appchina: AppchinaRepository,
     private val box7723: Box7723Repository,
+    private val game4399: Game4399Api,
     private val fdroid: FdroidRepository,
     private val coolapk: CoolapkRepository,
     private val tencent: TencentRepository,
@@ -86,7 +91,10 @@ internal class MarketSourceRepositoryImpl(
     private val customFdroid: com.app.market.data.remote.fdroid.CustomFdroidSource,
 ) : MarketSourceRepository {
     private val commentTargets = CommentTargetCache()
-    override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage = when (source) {
+    override suspend fun search(source: AppSource, keyword: String, page: Int): SearchPage =
+        withProxySource(source) { searchPage(source, keyword, page) }
+
+    private suspend fun searchPage(source: AppSource, keyword: String, page: Int): SearchPage = when (source) {
         AppSource.XIAOMI -> market.search(keyword, page)
         AppSource.VIVO -> vivo.search(keyword, page)
         AppSource.WANDOUJIA -> wandoujia.search(keyword, page)
@@ -98,6 +106,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.KUAIBAO -> kuaibao.search(keyword, page)
         AppSource.APPCHINA -> appchina.search(keyword, page)
         AppSource.BOX7723 -> box7723.search(keyword, page)
+        AppSource.GAME4399 -> game4399.search(keyword, page)
         AppSource.FDROID -> fdroid.search(keyword, page)
         AppSource.FDROID_CUSTOM -> customFdroid.search(keyword, page)
         AppSource.COOLAPK -> coolapk.search(keyword, page)
@@ -123,10 +132,13 @@ internal class MarketSourceRepositoryImpl(
     ): SearchPage {
         // 当前统一使用小米公开网页分类接口；其余来源的分类 API 尚未接入。
         val categoryId = if (category == AppCategory.GAMES) gameSubCategory.xiaomiCategoryId else subCategory.xiaomiCategoryId
-        return market.categoryApps(categoryId, page)
+        return withProxySource(AppSource.XIAOMI) { market.categoryApps(categoryId, page) }
     }
 
-    override suspend fun categoryOptions(source: AppSource, category: AppCategory): List<CategoryOption> = when {
+    override suspend fun categoryOptions(source: AppSource, category: AppCategory): List<CategoryOption> =
+        withProxySource(source) { loadCategoryOptions(source, category) }
+
+    private suspend fun loadCategoryOptions(source: AppSource, category: AppCategory): List<CategoryOption> = when {
         source == AppSource.OPPO -> oppo.categories(category)
         source == AppSource.GOOGLE -> googleDelivery.categoryOptions(category)
         source == AppSource.TAPTAP && category == AppCategory.GAMES ->
@@ -134,7 +146,7 @@ internal class MarketSourceRepositoryImpl(
         else -> emptyList()
     }
 
-    override suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int): SearchPage =
+    override suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int): SearchPage = withProxySource(source) {
         when {
             source == AppSource.HUAWEI -> if (category == AppCategory.GAMES) huawei.gameRankings(page) else huawei.appRankings(page)
             source == AppSource.GOOGLE -> googleDelivery.browseCategory(category, optionId, page)
@@ -149,9 +161,13 @@ internal class MarketSourceRepositoryImpl(
             )
             else -> throw MarketException("Category source is not supported")
         }
+    }
 
-    override suspend fun githubRanking(category: AppCategory, page: Int, recentlyUpdated: Boolean, minStars: Long) =
-        githubCatalog.ranking(category, page, recentlyUpdated, minStars)
+    override suspend fun githubRanking(category: AppCategory, page: Int, recentlyUpdated: Boolean, minStars: Long, refresh: Boolean) =
+        githubCatalog.ranking(category, page, recentlyUpdated, minStars, refresh)
+
+    override suspend fun prefetchGithubRanking(category: AppCategory, page: Int, recentlyUpdated: Boolean, minStars: Long) =
+        githubCatalog.prefetch(category, page, recentlyUpdated, minStars)
 
     override suspend fun githubDeveloperApps(category: AppCategory, owner: String, page: Int) =
         githubCatalog.developer(category, owner, page)
@@ -173,7 +189,7 @@ internal class MarketSourceRepositoryImpl(
         packageName: String,
         externalQuery: String?,
     ): AppDetail = detailCache.fetch(source, appId, packageName, externalQuery) {
-        fetchAppDetail(source, appId, packageName, externalQuery)
+        withProxySource(source) { fetchAppDetail(source, appId, packageName, externalQuery) }
     }
 
     private suspend fun fetchAppDetail(
@@ -199,6 +215,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.TAPTAP -> tapTap.appDetail(appId, packageName)
         AppSource.KUAIBAO -> kuaibao.appDetail(appId)
         AppSource.APPCHINA -> appchina.appDetail(appId, packageName)
+        AppSource.GAME4399 -> game4399.appDetail(appId, packageName)
         AppSource.BOX7723 -> box7723.appDetail(
             resolveStoreAppId(source, packageName, appId) { box7723.search(it, 0) },
         )
@@ -222,9 +239,9 @@ internal class MarketSourceRepositoryImpl(
         AppSource.APKPURE -> apkPure.detail(packageName, externalQuery.orEmpty())
     }
 
-    override suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments {
-        if (!source.capabilities.supportsComments) return AppComments(emptyList(), 0L)
-        return when (source) {
+    override suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments = withProxySource(source) {
+        if (!source.capabilities.supportsComments) return@withProxySource AppComments(emptyList(), 0L)
+        when (source) {
             // 好游快爆网页端有原生评论协议
             AppSource.KUAIBAO -> {
                 val target = if (app.source == AppSource.KUAIBAO) app else commentTargets.resolve(AppSource.KUAIBAO, app.packageName) {
@@ -275,7 +292,10 @@ internal class MarketSourceRepositoryImpl(
 
     override suspend fun setReleaseRules(app: MarketAppInfo, rules: ReleaseRules) = releases.setRules(app, rules)
 
-    override suspend fun downloadMeta(source: AppSource, app: MarketAppInfo, keyword: String): DownloadMeta = when (source) {
+    override suspend fun downloadMeta(source: AppSource, app: MarketAppInfo, keyword: String): DownloadMeta =
+        withProxySource(source) { resolveDownload(source, app, keyword) }
+
+    private suspend fun resolveDownload(source: AppSource, app: MarketAppInfo, keyword: String): DownloadMeta = when (source) {
         AppSource.XIAOMI -> market.downloadMeta(app, keyword)
         AppSource.VIVO -> vivo.downloadMeta(app)
         AppSource.WANDOUJIA -> wandoujia.downloadMeta(app)
@@ -287,6 +307,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.KUAIBAO -> kuaibao.downloadMeta(app)
         AppSource.APPCHINA -> appchina.downloadMeta(app)
         AppSource.BOX7723 -> box7723.downloadMeta(app)
+        AppSource.GAME4399 -> game4399.downloadMeta(app)
         AppSource.FDROID -> fdroid.downloadMeta(app)
         AppSource.FDROID_CUSTOM -> customFdroid.download(app)
         AppSource.COOLAPK -> coolapk.downloadMeta(app)
@@ -305,7 +326,10 @@ internal class MarketSourceRepositoryImpl(
         AppSource.APKPURE -> apkPure.downloadMeta(app)
     }
 
-    override suspend fun downloadUpdateMeta(source: AppSource, app: MarketAppInfo): DownloadMeta = when (source) {
+    override suspend fun downloadUpdateMeta(source: AppSource, app: MarketAppInfo): DownloadMeta =
+        withProxySource(source) { resolveUpdate(source, app) }
+
+    private suspend fun resolveUpdate(source: AppSource, app: MarketAppInfo): DownloadMeta = when (source) {
         AppSource.XIAOMI -> market.downloadUpdateMeta(app)
         AppSource.VIVO -> vivo.downloadUpdateMeta(app)
         // 批量更新来自豌豆荚自己的协议，下载元数据也用豌豆荚详情解析，避免重新按包名去小米找
@@ -314,6 +338,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.KUAIBAO -> market.downloadUpdateMeta(app.onXiaomi())
         AppSource.APPCHINA -> appchina.downloadMeta(app)
         AppSource.BOX7723 -> market.downloadUpdateMeta(app.onXiaomi())
+        AppSource.GAME4399 -> game4399.downloadMeta(app)
         AppSource.OPPO -> oppo.downloadUpdateMeta(app)
         AppSource.SAMSUNG -> samsung.downloadUpdateMeta(app)
         AppSource.HONOR -> honor.downloadUpdateMeta(app)
@@ -352,7 +377,7 @@ internal class MarketSourceRepositoryImpl(
         // 好游快爆无更新协议；能力声明已保证不会作为更新来源被选中
         AppSource.KUAIBAO -> flow { emit(emptyList()) }
         AppSource.APPCHINA -> flow { emit(appchina.checkUpdates()) }
-        AppSource.BOX7723 -> flow { emit(emptyList()) }
+        AppSource.BOX7723, AppSource.GAME4399 -> flow { emit(emptyList()) }
         // P2 起通过仓库索引做本地比对，首次调用会触发索引同步（约 20MB gzip）
         AppSource.FDROID -> flow { emit(fdroid.checkUpdates()) }
         AppSource.FDROID_CUSTOM -> flow { emit(customFdroid.updates()) }
@@ -365,9 +390,9 @@ internal class MarketSourceRepositoryImpl(
         // 无更新协议，能力位已保证不会被选为更新来源。
         AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE -> flow { emit(emptyList()) }
         AppSource.GOOGLE -> flow { emit(googleDelivery.checkUpdates()) }
-    }
+    }.flowOn(ProxySource(source))
 
-    override suspend fun checkManualUpdate(source: AppSource, request: ManualUpdateRequest): ManualUpdateResult =
+    override suspend fun checkManualUpdate(source: AppSource, request: ManualUpdateRequest): ManualUpdateResult = withProxySource(source) {
         when (source) {
             AppSource.XIAOMI -> market.checkManualUpdate(request)
             AppSource.VIVO -> vivo.checkManualUpdate(request)
@@ -391,38 +416,43 @@ internal class MarketSourceRepositoryImpl(
             AppSource.LSPOSED -> lsposed.checkManualUpdate(request)
             AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> market.checkManualUpdate(request)
             AppSource.GOOGLE -> googleDelivery.checkManualUpdate(request)
-            AppSource.APTOIDE, AppSource.APKPURE -> ManualUpdateResult(ManualUpdateStatus.NOT_FOUND)
+            AppSource.GAME4399, AppSource.APTOIDE, AppSource.APKPURE -> ManualUpdateResult(ManualUpdateStatus.NOT_FOUND)
         }
+    }
 
-    override suspend fun goldMiFeed(source: AppSource, page: Int, pageSize: Int): TodayFeedPage =
+    override suspend fun goldMiFeed(source: AppSource, page: Int, pageSize: Int): TodayFeedPage = withProxySource(source) {
         when (source) {
             AppSource.OPPO -> oppo.beautyFeed(page, pageSize)
             // 无独立今日内容的来源回退小米商店今日。
             AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
                 today.goldMiFeed(page, pageSize)
-            AppSource.FDROID_CUSTOM -> today.goldMiFeed(page, pageSize)
+            AppSource.FDROID_CUSTOM, AppSource.GAME4399 -> today.goldMiFeed(page, pageSize)
 
             AppSource.VIVO -> vivo.auroraFeed(page, pageSize)
             AppSource.TAPTAP -> tapTap.todayFeed(page, pageSize)
         }
+    }
 
-    override suspend fun todayArticle(source: AppSource, rId: String): TodayArticle =
+    override suspend fun todayArticle(source: AppSource, rId: String): TodayArticle = withProxySource(source) {
         when (source) {
             AppSource.OPPO -> oppo.beautyArticle(rId)
             AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
                 today.todayArticle(rId)
-            AppSource.FDROID_CUSTOM -> today.todayArticle(rId)
+            AppSource.FDROID_CUSTOM, AppSource.GAME4399 -> today.todayArticle(rId)
 
             AppSource.VIVO -> vivo.auroraArticle(rId)
             AppSource.TAPTAP -> tapTap.todayArticle(rId)
         }
+    }
 
     override suspend fun historicalVersions(
         source: AppSource,
         appId: Long,
         packageName: String,
         offset: Int,
-    ): HistoricalVersionPage = when (source) {
+    ): HistoricalVersionPage = withProxySource(source) { historyPage(source, appId, packageName, offset) }
+
+    private suspend fun historyPage(source: AppSource, appId: Long, packageName: String, offset: Int): HistoricalVersionPage = when (source) {
         AppSource.WANDOUJIA -> wandoujia.historicalVersions(
             resolveStoreAppId(source, packageName, appId) { wandoujia.search(it, 0) },
             packageName,
@@ -444,7 +474,7 @@ internal class MarketSourceRepositoryImpl(
         else -> HistoricalVersionPage(items = emptyList(), nextOffset = null)
     }
 
-    override suspend fun historicalDownloadMeta(source: AppSource, version: HistoricalVersion): DownloadMeta =
+    override suspend fun historicalDownloadMeta(source: AppSource, version: HistoricalVersion): DownloadMeta = withProxySource(source) {
         when (source) {
             AppSource.WANDOUJIA -> wandoujia.historicalDownloadMeta(version)
             AppSource.APPCHINA -> appchina.historicalDownloadMeta(version)
@@ -456,6 +486,7 @@ internal class MarketSourceRepositoryImpl(
             AppSource.GOOGLE -> googleDelivery.historicalDownloadMeta(version)
             else -> throw MarketException("该来源不支持历史版本下载")
         }
+    }
 
     /**
      * 应用宝只托管 32 位包时改用小米源重取安装包。

@@ -1,6 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="content_translate">Translate with Google</string>
+    <string name="translation_settings">Translation service</string>
+    <string name="translation_settings_summary">Choose Google, Microsoft Translator or an OpenAI-compatible AI service</string>
+    <string name="translation_google">Google</string>
+    <string name="translation_microsoft">Microsoft</string>
+    <string name="translation_ai">AI</string>
+    <string name="translation_google_hint">When you tap Translate, the text is sent to Google. No API key is needed.</string>
+    <string name="translation_microsoft_hint">When you tap Translate, the text is sent to Microsoft Translator. Enter your Azure resource region, such as eastus. Leave it blank for a global Translator resource.</string>
+    <string name="translation_ai_hint">When you tap Translate, the text and your API key are sent to the service you choose. Use a trusted OpenAI-compatible API base URL such as https://api.openai.com/v1 or a full /chat/completions URL. Changing the URL requires entering a key again.</string>
+    <string name="translation_region">Azure region</string>
+    <string name="translation_endpoint">HTTPS API URL</string>
+    <string name="translation_endpoint_invalid">Enter an HTTPS URL without credentials, query parameters or a fragment.</string>
+    <string name="translation_model">Model ID</string>
+    <string name="translation_key">API key</string>
+    <string name="translation_key_saved">Leave blank to keep the saved key</string>
+    <string name="translation_key_hint">Keys are stored in local preferences and excluded from settings backups.</string>
+    <string name="translation_forget">Remove saved key and settings</string>
+    <string name="translation_forget_hint">Delete the saved key and settings for this service? If currently in use, it will switch to Google.</string>
+    <string name="translation_saved">Translation settings saved</string>
+    <string name="translation_save_failed">Could not save translation settings. Check your entries and try again.</string>
+    <string name="content_translate">Translate with %1$s</string>
     <string name="content_translating">Translating…</string>
     <string name="content_show_original">Show original</string>
     <string name="content_show_translation">Show translation</string>

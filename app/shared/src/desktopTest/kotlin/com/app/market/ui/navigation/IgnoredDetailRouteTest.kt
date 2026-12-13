@@ -1,12 +1,24 @@
 package com.app.market.ui.navigation
 
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.model.market.MarketLinkParser
+import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import com.app.market.domain.model.update.IgnoredUpdate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class IgnoredDetailRouteTest {
+    @Test
+    fun appchinaPackageLinkKeepsTheRequestedDownloadSource() {
+        val navigator = Navigator(NavBackStack())
+        navigator.push(Route.Main)
+        navigator.openMarketLink(requireNotNull(MarketLinkParser.parse("appmarket://details?source=appchina&id=com.tencent.mm")))
+        val detail = navigator.current() as Route.AppDetail
+        assertEquals(AppSource.APPCHINA, detail.source)
+        assertEquals("com.tencent.mm", detail.packageName)
+    }
+
     @Test
     fun sourceSwitchDropsSourceOwnedIdAndUsesCurrentSource() {
         val route = ignoredDetailRoute(ignored(AppSource.XIAOMI), AppSource.SAMSUNG)

@@ -1,17 +1,23 @@
 package com.app.market.data.platform
 
-import io.ktor.client.HttpClient
+import com.app.market.domain.model.market.AppSource
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
-/** API 与图片加载共用的唯一客户端。Android 端另有使用平台 TLS 的 OkHttp 版本。 */
-fun createHttpClient(): HttpClient = HttpClient(CIO) {
-    installSharedHttp()
+/** 来源随协程传播，跨线程、并发下载或跳转至第三方 CDN 时无需把标记写入请求头。 */
+internal class ProxySource(val source: AppSource) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ProxySource>
 }
+
+internal suspend fun <T> withProxySource(source: AppSource, block: suspend CoroutineScope.() -> T): T =
+    withContext(ProxySource(source), block)
 
 internal fun HttpClientConfig<*>.installSharedHttp() {
     install(HttpCookies) {

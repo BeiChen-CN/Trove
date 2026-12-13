@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostic_logs">Diagnostic logs</string>
+    <string name="diagnostic_logs_summary">Manage local recording and clear saved logs</string>
+    <string name="diagnostic_logs_record">Record diagnostics</string>
+    <string name="diagnostic_logs_privacy">Saves event times, components, event types and HTTP status codes on this device. Logs exclude URLs and account details and are never uploaded.</string>
+    <string name="diagnostic_logs_usage">%1$d B used of %2$d MiB</string>
+    <string name="diagnostic_logs_retention">Each file holds up to %1$d KiB. Older logs are removed after %2$d days or when the total limit is reached. Turning off recording keeps existing logs until cleanup.</string>
+    <string name="diagnostic_logs_clear">Clear logs</string>
+    <string name="diagnostic_logs_cleared">Logs cleared</string>
+    <string name="diagnostic_logs_error">Could not access log storage. Check available space and permissions.</string>
+</resources>

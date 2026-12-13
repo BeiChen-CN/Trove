@@ -8,6 +8,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import com.app.market.domain.model.download.DownloadRange
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
@@ -95,6 +97,17 @@ class ParallelArtifactDownloadTest {
         assertTrue(progress.isNotEmpty())
         assertEquals(SIZE.toLong(), progress.last())
         assertTrue(progress.zipWithNext().all { (a, b) -> a <= b })
+    }
+
+    @Test
+    fun rangeSnapshotsShowRestoredOffsetsAndCommittedCompletion() = runBlocking {
+        val target = target()
+        seedProgress(target, ETAG, RESUME.toLong(), 0L)
+        val snapshots = mutableListOf<List<DownloadRange>>()
+        withContext(RangeObserver { snapshots.add(it) }) { assertTrue(download(target)) }
+        assertEquals(listOf(RESUME.toLong(), 0L), snapshots.first().map { it.completed })
+        assertTrue(snapshots.last { it.isNotEmpty() }.all { it.isComplete && !it.retrying })
+        assertTrue(snapshots.last().isEmpty())
     }
 
     @Test
@@ -260,12 +273,16 @@ class ParallelArtifactDownloadTest {
 
     @Test
     fun failureRetainsCheckpointForAnotherAttempt() = runBlocking {
+        var retried = false
         val target = target()
         try {
-            downloader().download(URL, headers(), target, SIZE.toLong(), 2) { throw IOException("interrupted") }
+            withContext(RangeObserver { ranges -> if (ranges.any { it.retrying }) retried = true }) {
+                downloader().download(URL, headers(), target, SIZE.toLong(), 2) { throw IOException("interrupted") }
+            }
             error("Expected failure")
         } catch (_: IOException) { }
 
+        assertTrue(retried)
         assertFalse(target.exists())
         assertTrue(File(staging(target), "checkpoint").isFile)
         requests.clear()

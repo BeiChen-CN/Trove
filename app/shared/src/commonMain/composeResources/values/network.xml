@@ -1,0 +1,12 @@
+<resources>
+    <string name="source_proxy">Source proxy</string>
+    <string name="source_proxy_summary">Choose which stores use your HTTP or SOCKS5 proxy</string>
+    <string name="source_proxy_enable">Use proxy for selected sources</string>
+    <string name="source_proxy_type">Protocol</string>
+    <string name="source_proxy_host">Server name or IP</string>
+    <string name="source_proxy_port">Port</string>
+    <string name="source_proxy_invalid">Enter a host and port (1–65535). Select at least one source to enable the proxy.</string>
+    <string name="source_proxy_failure">Could not load or save proxy settings</string>
+    <string name="system_downloader">Use Android Download Manager</string>
+    <string name="system_downloader_summary">Use Android for eligible APKs. Paused system downloads restart from the beginning. Other downloads use the built-in engine.</string>
+</resources>

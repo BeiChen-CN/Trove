@@ -1,27 +1,33 @@
 package com.app.market.data.remote.fdroid
 
+import com.app.market.data.platform.ProxySource
 import com.app.market.domain.exception.MarketException
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.retry
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
-import io.ktor.client.plugins.timeout
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.SerializationException
 import java.io.BufferedInputStream
-import java.security.DigestInputStream
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.io.PushbackInputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
@@ -51,132 +57,126 @@ internal class JvmFdroidIndexCache(
     archive: Boolean = false,
     private val signingFingerprint: String? = null,
 ) : FdroidIndexCache {
+    private val proxySource = ProxySource(config.source)
     private val indexBase = (if (archive) config.archiveBase else config.repoBase).trimEnd('/')
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-
+    // 只有官方主仓可从同一仓库的镜像补取索引。显式镜像、归档、第三方和自建仓库保持独立。
+    private val indexBases = if (!archive && signingFingerprint == null && config == FdroidApiConfig()) {
+        listOf(indexBase, TunaApiConfig.repoBase, FdroidNjuMirrorApiConfig.repoBase)
+    } else listOf(indexBase)
+    private val json = FdroidJson
     private val mutex = Mutex()
-
-    /** 进程内摘要缓存；null 表示尚未加载/构建。 */
-    @Volatile
     private var cachedSummary: FdroidIndexSummary? = null
-
-    /** 上次 entry.json 复查时间；0 表示进程启动后尚未联网判定。 */
-    @Volatile
     private var lastEntryCheckMs = 0L
 
-    /** 全量重建后仍未收录的包名，避免同一缺失包反复触发 20MB 级重建。 */
-    @Volatile
-    private var rebuildMisses: MutableSet<String> = mutableSetOf()
+    override suspend fun summary(): FdroidIndexSummary = mutex.withLock { summaryLocked() }
 
-    override suspend fun summary(): FdroidIndexSummary = mutex.withLock {
+    private suspend fun summaryLocked(): FdroidIndexSummary {
         val now = System.currentTimeMillis()
-        val current = cachedSummary ?: loadSummaryFromDisk()
-        cachedSummary = current
-        // 节流：进程内半小时内不重复联网判定新鲜度
-        if (current != null && now - lastEntryCheckMs < ENTRY_CHECK_INTERVAL_MS) return@withLock current
-        try {
-            refreshLocked().also { cachedSummary = it }
+        val current = cachedSummary ?: loadSummaryFromDisk()?.also {
+            cachedSummary = it
+            lastEntryCheckMs = it.builtAtMs
+        }
+        if (current != null && now - lastEntryCheckMs in 0L until ENTRY_CHECK_INTERVAL_MS) return current
+        return try {
+            refreshLocked()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // 离线等场景：有旧缓存就降级使用，完全无数据才向调用方报错
-            if (current != null) {
-                lastEntryCheckMs = now
-                current
-            } else {
-                throw e
-            }
+            currentCoroutineContext().ensureActive()
+            if (current == null) throw e
+            lastEntryCheckMs = now
+            current
         }
     }
 
-    suspend fun sync(): Int = mutex.withLock {
-        refreshLocked().also { cachedSummary = it }.apps.size
-    }
+    suspend fun sync(): Int = mutex.withLock { refreshLocked().apps.size }
 
     override suspend fun fragment(packageName: String): FdroidAppFragment? = mutex.withLock {
         val file = fragmentFile(packageName) ?: return@withLock null
-        if (cachedSummary == null) {
-            cachedSummary = try {
-                refreshLocked()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
-        if (packageName in rebuildMisses) return@withLock null
+        // 摘要未收录的包不会有切片，尤其是手动检查其他商店的应用时，不能再次下载完整索引。
+        if (packageName !in summaryLocked().apps) return@withLock null
         readFragment(file)?.let { return@withLock it }
-        // 切片缺失（远端新增应用 / 切片目录被清）：全量重建一次后重读；
-        // 重建后仍缺失视为未收录，进程内记录避免重复触发大下载
-        cachedSummary = try {
-            refreshLocked(forceRebuild = true)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return@withLock null
-        }
-        readFragment(file) ?: run {
-            rebuildMisses.add(packageName)
-            null
-        }
+        refreshLocked(forceRebuild = true)
+        readFragment(file)
     }
 
-    /**
-     * 与远端对齐索引：entry.json 的哈希与本地 meta 一致即视为新鲜。
-     * [forceRebuild] 跳过新鲜判定直接重建（切片缺失场景）。
-     */
     private suspend fun refreshLocked(forceRebuild: Boolean = false): FdroidIndexSummary {
-        val entry = fetchEntry()
-        if (signingFingerprint != null && entry.timestamp < (readMeta()?.indexTimestamp ?: 0L)) {
-            throw MarketException("F-Droid repository index is older than the verified cache")
-        }
-        lastEntryCheckMs = System.currentTimeMillis()
-        if (!forceRebuild) {
-            val meta = readMeta()
-            if (meta != null && meta.schemaVersion == CACHE_SCHEMA && meta.indexSha256 == entry.index.sha256) {
-                loadSummaryFromDisk()?.let { return it }
+        val meta = readMeta()
+        val (base, entry) = tryIndexBases { base ->
+            val candidate = fetchEntry(base)
+            if (candidate.timestamp < (meta?.indexTimestamp ?: 0L)) {
+                throw MarketException("F-Droid repository index is older than the verified cache")
             }
+            base to candidate
         }
-        return rebuild(entry)
-    }
-
-    /** 下载索引并全量重建摘要与切片；失败时清理临时文件并保留旧缓存。 */
-    private suspend fun rebuild(entry: FdroidEntryJson): FdroidIndexSummary = withContext(Dispatchers.IO) {
-        rootDir.mkdirs()
-        val download = File(rootDir, INDEX_TMP_NAME)
-        try {
-            downloadIndexTo(download)
-            val summary = parseAndBuild(download, entry)
+        val current = if (!forceRebuild && meta?.schemaVersion == CACHE_SCHEMA &&
+            meta.indexSha256.equals(entry.index.sha256, ignoreCase = true)) {
+            (cachedSummary ?: loadSummaryFromDisk())?.takeIf { it.indexSha256 == meta.indexSha256 }
+        } else null
+        val result = current ?: withContext(Dispatchers.IO) {
+            rootDir.mkdirs()
+            // 切换下载地址时沿用已取得的哈希，拒绝尚未同步到该版本的镜像。
+            val summary = tryIndexBases(base) { downloadIndex(it, entry) }
             writeSummaryAndMeta(summary, entry)
             summary
-        } finally {
-            download.delete()
+        }
+        cachedSummary = result
+        lastEntryCheckMs = System.currentTimeMillis()
+        return result
+    }
+
+    private suspend fun <T> tryIndexBases(first: String = indexBase, request: suspend (String) -> T): T {
+        var index = indexBases.indexOf(first)
+        while (true) {
+            try {
+                // 代理跟随请求来源。官方镜像与独立清华源共用缓存，自建仓库也可从设置页直接同步。
+                val context = currentCoroutineContext()[ProxySource] ?: proxySource
+                return withContext(context) { request(indexBases[index]) }
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (index == indexBases.lastIndex ||
+                    (e !is IOException && e !is MarketException && e !is SerializationException && e !is SecurityException)
+                ) throw e
+                index++
+            }
         }
     }
 
-    private suspend fun downloadIndexTo(target: File) {
-        val url = "$indexBase/index-v2.json"
+    private suspend fun downloadIndex(base: String, entry: FdroidEntryJson): FdroidIndexSummary {
+        val url = "$base/index-v2.json"
         if (signingFingerprint != null) {
-            target.outputStream().use { client.readFdroidFile(url, it, 128 * 1024 * 1024L) }
-            return
+            // 自建仓库保留下载大小限制，校验入口签名后才处理索引。
+            val download = File(rootDir, INDEX_TMP_NAME)
+            try {
+                download.outputStream().use { output ->
+                    client.readFdroidFile(url, output, 128 * 1024 * 1024L) {
+                        header(HttpHeaders.UserAgent, FdroidApiUserAgent)
+                        timeout { requestTimeoutMillis = INDEX_TIMEOUT_MS }
+                    }
+                }
+                return download.inputStream().use { parseAndBuild(it, entry) }
+            } finally {
+                download.delete()
+            }
         }
-        client.prepareGet(url) {
+        return client.prepareGet(url) {
             header(HttpHeaders.UserAgent, FdroidApiUserAgent)
-            // 显式声明 gzip：OkHttp 引擎在调用方自带 Accept-Encoding 时不做透明解压，
-            // 与 CIO 引擎行为对齐，落到磁盘的都是服务端原始字节（是否压缩由魔数嗅探决定）
             header(HttpHeaders.AcceptEncoding, "gzip")
-            // 索引体积大且弱网常见，独立于共享客户端 60s 的专属超时
-            timeout { requestTimeoutMillis = INDEX_TIMEOUT_MS }
+            // 由镜像切换提供重试，避免共享客户端在不可达的同一站点上耗尽检查时限。
+            if (indexBases.size > 1) retry { noRetry() }
+            timeout {
+                requestTimeoutMillis = INDEX_TIMEOUT_MS
+                if (indexBases.size > 1) {
+                    connectTimeoutMillis = 5_000
+                    socketTimeoutMillis = 10_000
+                }
+            }
         }.execute { response ->
             if (!response.status.isSuccess()) {
                 throw MarketException("F-Droid 索引下载失败：HTTP ${response.status.value}")
             }
-            // 索引 gzip 传输约 20MB，整读后落盘；逐块泵送在 ktor 3 缺少稳定的 ByteArray API
-            val bytes = response.bodyAsBytes()
-            FileOutputStream(target).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
+            // 在网络传输期间同步解压、校验和生成缓存，不在内存里积攒整个响应体。
+            response.bodyAsChannel().toInputStream(currentCoroutineContext().job).use { parseAndBuild(it, entry) }
         }
     }
 
@@ -185,29 +185,28 @@ internal class JvmFdroidIndexCache(
      * 逐包解码写入 fragments.tmp -> 校验通过后原子替换 fragments 目录。
      * 校验哈希是 entry.json 给出的未压缩内容哈希。
      */
-    private fun parseAndBuild(download: File, entry: FdroidEntryJson): FdroidIndexSummary {
+    private suspend fun parseAndBuild(input: InputStream, entry: FdroidEntryJson): FdroidIndexSummary {
+        val context = currentCoroutineContext()
         val digest = MessageDigest.getInstance("SHA-256")
         val apps = HashMap<String, FdroidAppSummary>(entry.numPackages.coerceIn(0, 50_000) * 2)
         val tmpFragments = File(rootDir, FRAGMENTS_TMP_DIR)
         tmpFragments.deleteRecursively()
         tmpFragments.mkdirs()
         try {
-            FileInputStream(download).use { raw ->
-                val pushback = PushbackInputStream(BufferedInputStream(raw, STREAM_BUFFER_BYTES), 2)
-                val stream = if (isGzip(pushback)) GZIPInputStream(pushback, STREAM_BUFFER_BYTES) else pushback
-                DigestInputStream(stream, digest).use { hashed ->
-                    FdroidIndexScanner(BufferedInputStream(hashed, STREAM_BUFFER_BYTES)).use { scanner ->
-                        scanner.forEachPackage { packageName, packageJson ->
-                            if (!validPackageName(packageName)) throw MarketException("Invalid package name in F-Droid index")
-                            val app = json.decodeFromString<FdroidIndexPackage>(packageJson)
-                            apps[packageName] = app.toSummary(packageName)
-                            File(tmpFragments, "$packageName.json")
-                                .writeText(json.encodeToString(FdroidAppFragment.serializer(), app.toFragment(packageName)))
-                        }
-                    }
+            val pushback = PushbackInputStream(BufferedInputStream(input, STREAM_BUFFER_BYTES), 2)
+            val stream = if (isGzip(pushback)) GZIPInputStream(pushback, STREAM_BUFFER_BYTES) else pushback
+            FdroidIndexScanner(DigestInputStream(stream, digest)).use { scanner ->
+                scanner.forEachPackage { packageName, packageJson ->
+                    context.ensureActive()
+                    if (!validPackageName(packageName)) throw MarketException("Invalid package name in F-Droid index")
+                    val app = json.decodeFromString<FdroidIndexPackage>(packageJson)
+                    apps[packageName] = app.toSummary(packageName)
+                    File(tmpFragments, "$packageName.json")
+                        .writeText(json.encodeToString(FdroidAppFragment.serializer(), app.toFragment(packageName)))
                 }
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            context.ensureActive()
+            val actual = digest.digest().toHexString()
             if (!actual.equals(entry.index.sha256, ignoreCase = true)) {
                 throw MarketException("F-Droid 索引内容校验失败（sha256 不匹配）")
             }
@@ -222,7 +221,6 @@ internal class JvmFdroidIndexCache(
             tmpFragments.copyRecursively(File(rootDir, FRAGMENTS_DIR))
             tmpFragments.deleteRecursively()
         }
-        rebuildMisses = mutableSetOf()
         return FdroidIndexSummary(
             indexSha256 = entry.index.sha256.lowercase(),
             builtAtMs = System.currentTimeMillis(),
@@ -254,23 +252,24 @@ internal class JvmFdroidIndexCache(
         }
     }
 
-    private suspend fun fetchEntry(): FdroidEntryJson {
-        val url = "$indexBase/entry.json"
-        val text = try {
-            if (signingFingerprint != null) signedFdroidEntry(client, indexBase, signingFingerprint) else
-            client.get(url) {
-                header(HttpHeaders.UserAgent, FdroidApiUserAgent)
-            }.bodyAsText()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw MarketException("无法获取 F-Droid 仓库元数据：${e.message}", e)
+    private suspend fun fetchEntry(base: String): FdroidEntryJson {
+        // 官方站元数据不可达时，镜像必须给出由官方仓库证书签名的入口。
+        val fingerprint = if (base == indexBase) signingFingerprint else OFFICIAL_FINGERPRINT
+        val text = if (fingerprint != null) {
+            signedFdroidEntry(client, base, fingerprint, mirrorFallback = base != indexBase)
+        } else {
+            val response = client.get("$base/entry.json") {
+                fdroidEntryRequest()
+                if (indexBases.size > 1) retry { noRetry() }
+            }
+            if (!response.status.isSuccess()) throw MarketException("F-Droid repository request failed: HTTP ${response.status.value}")
+            response.bodyAsText()
         }
         val root = parseFdroidObject(text)
         val index = root.fdjObject("index") ?: throw MarketException("F-Droid 仓库元数据格式异常")
-        if (signingFingerprint != null && (index.fdjString("name").removePrefix("/") != "index-v2.json" ||
-                !index.fdjString("sha256").matches(Regex("[A-Fa-f0-9]{64}")))) {
-            throw MarketException("Invalid signed F-Droid index metadata")
+        if (index.fdjString("name").removePrefix("/") != "index-v2.json" ||
+            !index.fdjString("sha256").matches(INDEX_HASH)) {
+            throw MarketException("Invalid F-Droid index metadata")
         }
         return FdroidEntryJson(
             timestamp = root.fdjLong("timestamp"),
@@ -400,6 +399,9 @@ internal class JvmFdroidIndexCache(
     }
 
     private companion object {
+        // 官方主仓证书指纹，见 https://f-droid.org/repo/
+        const val OFFICIAL_FINGERPRINT = "43238d512c1e5eb2d6569f4a3afbf5523418b82e0a3ed1552770abb9a9c9ccab"
+        val INDEX_HASH = Regex("[A-Fa-f0-9]{64}")
         const val CACHE_SCHEMA = 1
         const val META_NAME = "meta.json"
         const val SUMMARY_NAME = "summary.json"
@@ -416,7 +418,6 @@ internal class JvmFdroidIndexCache(
         /** 进程内 entry.json 新鲜度复查间隔。 */
         const val ENTRY_CHECK_INTERVAL_MS = 30 * 60 * 1000L
 
-        const val STREAM_BUFFER_BYTES = 1 shl 20
-        const val DOWNLOAD_BUFFER_BYTES = 256 * 1024
+        const val STREAM_BUFFER_BYTES = 64 * 1024
     }
 }

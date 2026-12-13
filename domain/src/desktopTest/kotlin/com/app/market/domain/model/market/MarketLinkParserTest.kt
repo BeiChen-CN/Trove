@@ -61,6 +61,17 @@ class MarketLinkParserTest {
     }
 
     @Test
+    fun game4399RequiresTheListingIdAndIgnoresUnrelatedQueryPackages() {
+        val link = MarketLink("", AppSource.GAME4399, 141546L)
+        assertEquals(link, MarketLinkParser.parseText("分享 https://a.4399.cn/mobile/141546.html?pkg=other.game"))
+        assertEquals(link, MarketLinkParser.parse("https://a.4399.cn/game-id-141546.html"))
+        assertEquals(link, MarketLinkParser.parse(link.toUnifiedUri()))
+        assertNull(MarketLinkParser.parse("https://a.4399.cn/mobile/0.html"))
+        assertNull(MarketLinkParser.parse("https://a.4399.cn.example.org/mobile/141546.html"))
+        assertNull(MarketLinkParser.parse("appmarket://details?source=4399&id=other.game"))
+    }
+
+    @Test
     fun tapTapLinksResolveByStoreId() {
         assertLink("https://www.taptap.cn/app/168332", "", AppSource.TAPTAP, 168332L)
         assertLink("https://www.taptap.cn/app/168332?os=android", "", AppSource.TAPTAP, 168332L)

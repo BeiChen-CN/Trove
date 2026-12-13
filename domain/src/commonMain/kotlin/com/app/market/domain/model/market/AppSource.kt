@@ -172,6 +172,10 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
             supportsUpdates = false,
         ),
     ),
+    GAME4399("4399", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
+    )),
     FDROID(
         "fdroid",
         SourceCapabilities(

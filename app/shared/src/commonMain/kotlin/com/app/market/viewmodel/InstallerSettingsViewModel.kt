@@ -24,6 +24,7 @@ data class InstallerSettingsUiState(
     val userActionNotRequiredEnabled: Boolean = false,
     val downloadConcurrencySupported: Boolean = false,
     val downloadConcurrency: Int = 3,
+    val systemDownloadEnabled: Boolean = false,
     val parallelDownloadSupported: Boolean = false,
     val parallelDownloadEnabled: Boolean = false,
     val parallelDownloadConnections: Int = 4,
@@ -87,6 +88,7 @@ class InstallerSettingsViewModel(
             userActionNotRequiredEnabled = controller.userActionNotRequiredEnabled(),
             downloadConcurrencySupported = controller.downloadConcurrencySupported(),
             downloadConcurrency = controller.downloadConcurrency().first(),
+            systemDownloadEnabled = installationSupported && controller.systemDownloadEnabled(),
             parallelDownloadSupported = controller.parallelDownloadSupported(),
             parallelDownloadEnabled = controller.parallelDownloadEnabled(),
             parallelDownloadConnections = controller.parallelDownloadConnections(),
@@ -184,6 +186,14 @@ class InstallerSettingsViewModel(
         val safe = count.coerceIn(1, 8)
         _uiState.update { it.copy(downloadConcurrency = safe) }
         viewModelScope.launch { controller.setDownloadConcurrency(safe) }
+    }
+
+    fun setSystemDownloadEnabled(enabled: Boolean) {
+        if (!installationSupported) return
+        viewModelScope.launch {
+            controller.setSystemDownloadEnabled(enabled)
+            _uiState.update { it.copy(systemDownloadEnabled = enabled) }
+        }
     }
 
     fun setParallelDownloadEnabled(enabled: Boolean) {

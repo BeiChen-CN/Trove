@@ -1,14 +1,11 @@
 package com.app.market.data.repository
 
-import com.app.market.data.remote.google.GooglePlayDeliveryClient
+import com.app.market.data.remote.google.GooglePlayDeliveryClients
 import com.app.market.data.remote.google.GooglePlayFileCredentials
+import com.app.market.data.remote.google.googlePlayDownloadClient
+import com.app.market.data.remote.google.prepareGooglePlayDownload
 import com.app.market.data.remote.google.requireSupportedGooglePlayChecksum
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.HttpTimeoutConfig
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readAvailable
@@ -32,32 +29,23 @@ internal data class DesktopGooglePlayPart(
     val deviceSnapshot: com.app.market.domain.model.download.GooglePlayDeviceSnapshot? = null,
 )
 
-private fun googlePlayCredentialsProvider(): suspend (DesktopGooglePlayPart) -> GooglePlayFileCredentials {
-    val clients = java.util.concurrent.ConcurrentHashMap<com.app.market.domain.model.download.GooglePlayDeviceSnapshot, GooglePlayDeliveryClient>()
+private fun googlePlayCredentialsProvider(http: HttpClient): suspend (DesktopGooglePlayPart) -> GooglePlayFileCredentials {
+    val clients = GooglePlayDeliveryClients(http)
     return { part ->
-        val snapshot = part.deviceSnapshot ?: com.app.market.data.remote.google.legacyGooglePlaySnapshot()
-        val delivery = clients.computeIfAbsent(snapshot) { GooglePlayDeliveryClient(it) }
-        delivery.credentials(part.packageName, part.versionCode, part.offerType, part.splitId, part.size, part.checksum)
+        clients[part.deviceSnapshot].credentials(
+            part.packageName, part.versionCode, part.offerType, part.splitId, part.size, part.checksum,
+        )
     }
 }
 
 /** 不持久化下载凭据；未完成的文件始终从头重取。 */
 internal class DesktopGooglePlayTransfer(
-    private val credentials: suspend (DesktopGooglePlayPart) -> GooglePlayFileCredentials = googlePlayCredentialsProvider(),
-    http: HttpClient = HttpClient(CIO) {
-        expectSuccess = false
-        followRedirects = false
-        install(HttpTimeout) {
-            requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
-            connectTimeoutMillis = 20_000L
-            socketTimeoutMillis = 60_000L
-        }
-    },
+    private val credentials: suspend (DesktopGooglePlayPart) -> GooglePlayFileCredentials,
+    http: HttpClient,
 ) {
-    private val http = http.config {
-        followRedirects = false
-        expectSuccess = false
-    }
+    constructor(http: HttpClient) : this(googlePlayCredentialsProvider(http), http)
+
+    private val http = http.googlePlayDownloadClient()
 
     suspend fun stage(part: DesktopGooglePlayPart, target: Path, onBytes: (Long) -> Unit) {
         var complete = false
@@ -90,12 +78,7 @@ internal class DesktopGooglePlayTransfer(
                 var expired: Boolean
                 while (true) {
                     coroutineContext.ensureActive()
-                    val result = http.prepareGet(currentUrl.toString()) {
-                        header(HttpHeaders.AcceptEncoding, "identity")
-                        if (cookie.isNotEmpty() && currentUrl.scheme == url.scheme &&
-                            currentUrl.host == url.host && currentUrl.port == url.port
-                        ) header(HttpHeaders.Cookie, cookie)
-                    }.execute { response ->
+                    val result = http.prepareGooglePlayDownload(currentUrl, url, cookie).execute { response ->
                         when (response.status.value) {
                             301, 302, 303, 307, 308 -> {
                                 check(redirects < MAX_REDIRECTS)

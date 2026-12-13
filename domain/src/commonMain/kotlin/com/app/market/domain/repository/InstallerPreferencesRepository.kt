@@ -21,6 +21,8 @@ interface InstallerPreferencesRepository {
     fun downloadConcurrencySupported(): Boolean = false
     fun downloadConcurrency(): Flow<Int> = flowOf(3)
     suspend fun setDownloadConcurrency(count: Int) {}
+    suspend fun systemDownloadEnabled(): Boolean = false
+    suspend fun setSystemDownloadEnabled(enabled: Boolean) { require(!enabled) }
     fun parallelDownloadSupported(): Boolean = false
     suspend fun parallelDownloadEnabled(): Boolean = false
     suspend fun setParallelDownloadEnabled(enabled: Boolean) {}

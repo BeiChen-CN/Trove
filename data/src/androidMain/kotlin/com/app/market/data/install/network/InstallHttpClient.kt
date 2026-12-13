@@ -1,5 +1,7 @@
 package com.app.market.data.install.network
 
+import com.app.market.data.platform.SourceProxyEngineFactory
+import com.app.market.domain.repository.SourceProxyRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpRequestRetry
@@ -8,8 +10,8 @@ import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 
-internal class InstallHttpClient {
-    val client = HttpClient(CIO) {
+internal class InstallHttpClient(proxy: SourceProxyRepository) {
+    val client = HttpClient(SourceProxyEngineFactory(CIO, proxy)) {
         expectSuccess = false
         install(HttpCookies) {
             storage = AcceptAllCookiesStorage()

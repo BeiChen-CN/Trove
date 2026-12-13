@@ -53,6 +53,46 @@ class SingleArtifactDownloadTest {
     }
 
     @Test
+    fun rotatedAppchinaSignatureResumesButAChangedResourceDoesNot() = runBlocking {
+        val gateway = "https://mobile.d.appchina.com/McDonald/e/7721802/app"
+        for (changePath in listOf(false, true)) {
+            val root = Files.createTempDirectory("appchina-resume").toFile()
+            val target = root.resolve("app.apk")
+            var requestCount = 0
+            val client = HttpClient(MockEngine { request ->
+                if (request.url.toString() == gateway) {
+                    requestCount++
+                    val path = if (changePath && requestCount > 1) "other" else "same"
+                    respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location,
+                        "http://qn.yingyonghui.com/apk/$path?sign=$requestCount&t=$requestCount&attname=app.apk"))
+                } else if (requestCount == 1) {
+                    respond(original, HttpStatusCode.OK, headersOf(HttpHeaders.ETag, "\"apk\""))
+                } else {
+                    val offset = target.length().toInt()
+                    assertEquals("bytes=$offset-", request.headers[HttpHeaders.Range])
+                    assertEquals("\"apk\"", request.headers[HttpHeaders.IfRange])
+                    respond(original.copyOfRange(offset, original.size), HttpStatusCode.PartialContent,
+                        headersOf(HttpHeaders.ETag to listOf("\"apk\""), HttpHeaders.ContentRange to listOf("bytes $offset-${original.lastIndex}/${original.size}")))
+                }
+            })
+            try {
+                val size = original.size.toLong()
+                prepareStagingIdentity(target, gateway, emptyMap(), size, "")
+                val downloader = SingleArtifactDownload(client)
+                assertFailsWith<CancellationException> {
+                    downloader.download(gateway, emptyMap(), target, size) { if (it > 0) throw CancellationException() }
+                }
+                if (changePath) {
+                    assertFailsWith<StaleSingleArtifact> { downloader.download(gateway, emptyMap(), target, size) {} }
+                } else {
+                    downloader.download(gateway, emptyMap(), target, size) {}
+                    assertContentEquals(original, target.readBytes())
+                }
+            } finally { client.close(); root.deleteRecursively() }
+        }
+    }
+
+    @Test
     fun oldStagingWithoutValidatorRestartsAndWeakValidatorNeverResumes() = runBlocking {
         val root = Files.createTempDirectory("single-artifact").toFile()
         val target = root.resolve("artifact")

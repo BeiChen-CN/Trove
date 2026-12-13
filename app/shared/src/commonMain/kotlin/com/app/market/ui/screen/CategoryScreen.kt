@@ -75,6 +75,8 @@ import com.app.market.resources.github_ranking_stars_at_least
 import com.app.market.resources.github_ranking_summary
 import com.app.market.resources.github_ranking_recent
 import com.app.market.resources.github_ranking_popular
+import com.app.market.resources.github_ranking_rate_limited
+import com.app.market.resources.github_ranking_refresh
 import com.app.market.resources.github_apk_available
 import com.app.market.resources.github_apk_unavailable
 import com.app.market.resources.github_apk_unknown
@@ -228,11 +230,13 @@ fun CategoryTab(
                 )
             }
             if (state.source == AppSource.GITHUB) item(key = "github-ranking-sort") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppTextButton(stringResource(Res.string.github_ranking_popular),
                         { viewModel.sortGithubRanking(category, false, state.minStars) }, enabled = state.recentlyUpdated)
                     AppTextButton(stringResource(Res.string.github_ranking_recent),
                         { viewModel.sortGithubRanking(category, true, state.minStars) }, enabled = !state.recentlyUpdated)
+                    AppTextButton(stringResource(Res.string.github_ranking_refresh),
+                        { viewModel.refresh(category) }, enabled = !state.loading && !state.loadingMore)
                 }
             }
             if (state.source == AppSource.GITHUB) item(key = "github-ranking-stars") {
@@ -257,7 +261,8 @@ fun CategoryTab(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = state.errorMessage.ifBlank { stringResource(Res.string.category_load_failed) },
+                            text = if (state.rankingRateLimited) stringResource(Res.string.github_ranking_rate_limited)
+                                else state.errorMessage.ifBlank { stringResource(Res.string.category_load_failed) },
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         AppTextButton(text = stringResource(Res.string.retry), onClick = { viewModel.retry(category) })

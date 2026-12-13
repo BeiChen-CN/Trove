@@ -389,7 +389,7 @@
     <string name="ignored_add">Add permanent ignore</string>
     <string name="ignored_add_failed">Could not save the ignored app</string>
     <string name="ignored_installed_load_failed">Could not load installed apps</string>
-    <string name="ignored_apps_summary">View and restore updates you've ignored</string>
+    <string name="ignored_apps_summary">Add installed apps to the ignore list, or view and restore ignored updates</string>
     <string name="ignored_permanent">Permanently ignored</string>
     <string name="ignored_once">Ignored this version</string>
     <string name="no_ignored">No ignored updates</string>
@@ -450,6 +450,9 @@
     <string name="source_tencent">Tencent App Store</string>
     <string name="source_appchina">AppChina</string>
     <string name="source_box7723">7723</string>
+    <string name="source_game4399">4399 Game Box</string>
+    <string name="game4399_open_website">Open on 4399 Game Box</string>
+    <string name="game4399_website_only">This game requires 4399 Game Box. Open the official website from the details page.</string>
     <string name="installer_delete_after_update">Delete packages after updates</string>
     <string name="installer_delete_after_update_summary">Delete this task’s installation packages, including copies in Download, only after a successful app update.</string>
     <string name="nav_games">Games</string>
@@ -636,4 +639,8 @@
 
     <string name="category_source">Games &amp; Apps source</string>
 
+    <string name="download_speed_bytes">%1$d B/s</string>
+    <string name="download_speed_kb">%1$d KB/s</string>
+    <string name="download_speed_mb">%1$s MB/s</string>
+    <string name="download_ranges">Parts %1$d/%2$d · Errors %3$d</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.app.market.data.remote.apkpure
 
 import com.app.market.domain.exception.MarketException
+import com.app.market.domain.model.download.DownloadMeta
+import com.app.market.domain.model.download.DownloadPart
 import com.app.market.domain.model.market.AppDetail
 import com.app.market.domain.model.market.AppScreenshot
 import com.app.market.domain.model.market.AppSource
@@ -47,19 +49,32 @@ internal fun parseApkPureSearch(html: String, query: String, page: Int): SearchP
             )
         }
     }
-    val results = (structuredResults.asSequence() + Tag.findAll(document).mapNotNull { tag ->
-        if (!tag.groupValues[1].equals("a", ignoreCase = true)) return@mapNotNull null
+    val cards = Tag.findAll(document).mapNotNull { tag ->
+        val featured = tag.groupValues[1].equals("div", ignoreCase = true) && "data-dt-app" in tag.value
+        if (!featured && !tag.groupValues[1].equals("a", ignoreCase = true)) return@mapNotNull null
         val attrs = attributes(tag.value)
         val classes = attrs.tokens("class")
-        if (classes.none(SearchClasses::contains)) return@mapNotNull null
+        val start = tag.range.last + 1
+        if (featured) {
+            // 首条品牌结果的图标和标题是两个独立链接，包名在外层卡片上。
+            if ("first" !in classes || "brand" !in classes) return@mapNotNull null
+            val content = document.takeAfter(start, "</div>", 4096) ?: return@mapNotNull null
+            val listing = resultListing(tags(content, "a").firstOrNull()?.get("href")) ?: return@mapNotNull null
+            if (listing.packageName != attrs["data-dt-app"]) return@mapNotNull null
+            return@mapNotNull listing.searchCard(content, attrs)
+        }
+        val row = "dd" in classes && "data-search-source" in attrs
+        if (!row && classes.none(SearchClasses::contains)) return@mapNotNull null
         val listing = resultListing(attrs["href"]) ?: return@mapNotNull null
         val packageName = attrs["data-dt-package_name"] ?: attrs["data-dt-app"]
         if (packageName != null && packageName != listing.packageName) return@mapNotNull null
-        val content = document.takeAfter(tag.range.last + 1, "</a>", 4096)
+        val content = document.takeAfter(start, "</a>", 4096)
+        if (row) return@mapNotNull content?.let { listing.searchCard(it) }
         val name = attrs["title"] ?: attrs["aria-label"] ?: content?.let(::plainText)
         val icon = content?.let { imageTags(it).firstNotNullOfOrNull(::imageFromTag) }
         listing.toApp(name?.takeIf(String::isNotBlank) ?: listing.packageName, icon.orEmpty())
-    }).distinctBy { it.packageName }.take(60).toList()
+    }
+    val results = (structuredResults.asSequence() + cards).distinctBy { it.packageName }.take(60).toList()
 
     if (results.isEmpty() && schema.none { it.array("itemListElement")?.isEmpty() == true } &&
         !Tag.findAll(document).any { attributes(it.value).tokens("class").any(EmptyClasses::contains) }
@@ -71,6 +86,33 @@ internal fun parseApkPureSearch(html: String, query: String, page: Int): SearchP
         "next" in attrs.tokens("rel") && isNextPage(attrs["href"], query, page + 1)
     }
     return SearchPage(results, hasMore)
+}
+
+private fun ApkPureListing.searchCard(content: String, featured: Map<String, String>? = null): MarketAppInfo? {
+    var name = ""
+    var publisher = ""
+    for (paragraph in Paragraph.findAll(content)) {
+        val classes = attributes(paragraph.groupValues[1]).tokens("class")
+        when {
+            "p1" in classes -> name = plainText(paragraph.groupValues[2])
+            "p2" in classes -> publisher = plainText(paragraph.groupValues[2])
+        }
+    }
+    if (name.isBlank()) return null
+    val icon = imageTags(content).firstNotNullOfOrNull(::imageFromTag).orEmpty()
+    val app = toApp(name, icon, publisher)
+    if (featured == null) return app
+    val format = featured.releaseFormat()
+    return app.copy(
+        versionName = featured["data-dt-version"].orEmpty().take(256),
+        versionCode = featured["data-dt-versioncode"]?.toLongOrNull()?.takeIf { it > 0 } ?: 0,
+        apkSize = featured["data-dt-filesize"]?.toLongOrNull()?.takeIf { format == "APK" && it in 1..MAX_PACKAGE_SIZE } ?: 0,
+        downloadBlockReason = when {
+            format == "APK" -> ""
+            format in BundleFormats -> UNSUPPORTED_FORMAT
+            else -> APKPURE_UNVERIFIED_DOWNLOAD
+        },
+    )
 }
 
 internal fun parseApkPureDetail(html: String, packageName: String): AppDetail {
@@ -87,8 +129,12 @@ internal fun parseApkPureDetail(html: String, packageName: String): AppDetail {
         ?.takeIf { version.isNotEmpty() && it["data-dt-package_name"] == packageName && it["data-dt-version"] == version }
     val versionCode = release?.get("data-dt-version_code")?.toLongOrNull()?.takeIf { it > 0 } ?: 0
     val size = release?.get("data-dt-file_size")?.toLongOrNull()?.takeIf { it in 1..MAX_PACKAGE_SIZE } ?: 0
-    val format = release?.get("data-dt-apkid")?.let { ReleaseMarker.matchEntire(it)?.groupValues?.get(1) }
-    val blockReason = if (format in BundleFormats) UNSUPPORTED_FORMAT else APKPURE_UNVERIFIED_DOWNLOAD
+    val format = release?.releaseFormat()
+    val blockReason = when {
+        format in BundleFormats -> UNSUPPORTED_FORMAT
+        format == "APK" && versionCode > 0 && size > 0 && release["href"] == "${listing.url}/download" -> ""
+        else -> APKPURE_UNVERIFIED_DOWNLOAD
+    }
     val icon = imageTags(document).firstNotNullOfOrNull { attrs ->
         if (attrs["alt"] == "$name icon") imageFromTag(attrs) else null
     }.orEmpty()
@@ -134,22 +180,61 @@ internal fun parseApkPureDetail(html: String, packageName: String): AppDetail {
     )
 }
 
-private fun ApkPureListing.toApp(name: String, icon: String) = MarketAppInfo(
+internal fun parseApkPureDownload(html: String, app: MarketAppInfo): DownloadMeta {
+    val document = visibleMarkup(html)
+    val canonical = tags(document, "link").singleOrNull { "canonical" in it.tokens("rel") }?.get("href")
+    val body = tags(document, "body").singleOrNull() ?: throw MarketException(APKPURE_UNVERIFIED_DOWNLOAD)
+    val version = body["data-dt-version"]?.takeIf { it.isNotBlank() && it.length <= 256 }
+    val code = body["data-version-code"]?.toLongOrNull()?.takeIf { it > 0 }
+    val size = body["data-dt-filesize"]?.toLongOrNull()?.takeIf { it in 1..MAX_PACKAGE_SIZE }
+    if (canonical != "${app.openLink}/download" || body["data-package-name"] != app.packageName ||
+        body["data-dt-app"] != app.packageName || code == null || version == null || size == null
+    ) throw MarketException(APKPURE_UNVERIFIED_DOWNLOAD)
+    if ((app.versionCode > 0 && app.versionCode != code) || (app.versionName.isNotBlank() && app.versionName != version) ||
+        (app.apkSize > 0 && app.apkSize != size)
+    ) throw MarketException("APKPure returned a different release")
+    val format = body.releaseFormat()
+    if (format in BundleFormats) throw MarketException(UNSUPPORTED_FORMAT)
+    // 主按钮指向会变化的 latest。只交付变体列表中与当前包名、版本号完全匹配的单 APK。
+    val url = "https://d.apkpure.com/b/APK/${app.packageName}?versionCode=$code"
+    if (format != "APK" || tags(document, "a").none { it["href"] == url && "download-btn" in it.tokens("class") }) {
+        throw MarketException(APKPURE_UNVERIFIED_DOWNLOAD)
+    }
+    val digest = ApkDigest.find(document)?.groupValues?.get(1).orEmpty()
+    return DownloadMeta(
+        appId = app.appId,
+        packageName = app.packageName,
+        displayName = app.displayName,
+        versionName = version,
+        versionCode = code,
+        url = url,
+        size = size,
+        parts = listOf(DownloadPart("base.apk", "base", url, size, hash = digest)),
+        installedBaseApkPath = app.installedBaseApkPath,
+        icon = app.icon,
+        changeLog = app.changeLog,
+        source = AppSource.APKPURE,
+    )
+}
+
+private fun Map<String, String>.releaseFormat(): String? =
+    get("data-dt-apkid")?.let { ReleaseMarker.matchEntire(it)?.groupValues?.get(1)?.uppercase() }
+
+private fun ApkPureListing.toApp(name: String, icon: String, publisher: String = "") = MarketAppInfo(
     appId = 0,
     packageName = packageName,
     displayName = name.take(256),
-    publisherName = "",
+    publisherName = publisher,
     versionName = "",
     versionCode = 0,
     icon = icon,
     apkSize = 0,
     ratingScore = 0.0,
     openLink = url,
-    downloadBlockReason = APKPURE_UNVERIFIED_DOWNLOAD,
     source = AppSource.APKPURE,
 )
 
-private fun resultListing(value: String?): ApkPureListing? = value?.let {
+internal fun resultListing(value: String?): ApkPureListing? = value?.let {
     parseApkPureListing(if (it.startsWith('/')) "$APKPURE_ORIGIN$it" else it)
 }
 
@@ -245,12 +330,14 @@ private const val MAX_PACKAGE_SIZE = 2L * 1024 * 1024 * 1024
 private val PackageName = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
 private val ListingUrl = Regex("https://apkpure\\.com/([A-Za-z0-9][A-Za-z0-9_-]{0,199})/([A-Za-z0-9_.]{1,255})")
 private val ImageUrl = Regex("""https://image\.winudf\.com/[^\s\\<>"']+""")
-private val ReleaseMarker = Regex("b/([A-Z]{2,8})/[A-Za-z0-9_-]{1,512}")
+private val ReleaseMarker = Regex("b/([A-Za-z]{2,8})/[A-Za-z0-9_-]{1,512}")
+private val ApkDigest = Regex("""SHA-?256:\s*</(?:div|span)>\s*<(?:p|span)\s+class=["']value["']>\s*([A-Fa-f0-9]{64})\s*<""")
+private val Paragraph = Regex("""<p\b([^>]*)>(.*?)</p\s*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 private val BundleFormats = setOf("XAPK", "APKS", "AAB", "ZIP")
 private val DownloadActionTypes = setOf("https://schema.org/DownloadAction", "http://schema.org/DownloadAction", "DownloadAction")
 private val SearchClasses = setOf("search-title", "search-result-title", "search-app-item", "dt-search-item")
 private val EmptyClasses = setOf("search-empty", "no-results", "search-no-result")
-private val Tag = Regex("""<(a|img|link|meta|div|ul|section|p)\b[^>]{0,8192}>""", RegexOption.IGNORE_CASE)
+private val Tag = Regex("""<(a|img|link|meta|div|ul|section|p|body)\b[^>]{0,8192}>""", RegexOption.IGNORE_CASE)
 private val Attribute = Regex("""\s+([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
 private val AnyTag = Regex("<[^>]*>")
 private val Whitespace = Regex("\\s+")

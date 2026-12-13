@@ -91,6 +91,9 @@ internal fun SettingsTab(
     val uiPlatform = koinInject<UiPlatform>()
     val appManagementSupported = uiPlatform.packageInstallationSupported
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
+    val logSetting = SettingsSearchEntry.Link(stringResource(Res.string.diagnostic_logs),
+        stringResource(Res.string.diagnostic_logs_summary), { showLogs = true })
     val showAppComments by updatesViewModel.showAppComments.collectAsStateWithLifecycle()
     val showSameDeveloper by updatesViewModel.showSameDeveloper.collectAsStateWithLifecycle()
     val showPromotions by updatesViewModel.showPromotions.collectAsStateWithLifecycle()
@@ -109,6 +112,12 @@ internal fun SettingsTab(
     var backupDialog by rememberSaveable { mutableStateOf(false) }
     var backgroundUpdatesDialog by rememberSaveable { mutableStateOf(false) }
     var customRepositoriesDialog by rememberSaveable { mutableStateOf(false) }
+    var translationDialog by remember { mutableStateOf(false) }
+    val translationSetting = SettingsSearchEntry.Link(stringResource(Res.string.translation_settings),
+        stringResource(Res.string.translation_settings_summary), { translationDialog = true })
+    var proxyDialog by rememberSaveable { mutableStateOf(false) }
+    val proxySetting = SettingsSearchEntry.Link(stringResource(Res.string.source_proxy),
+        stringResource(Res.string.source_proxy_summary), { proxyDialog = true })
     val backgroundUpdateSettings = if (appManagementSupported) koinInject<BackgroundUpdateSettings>() else null
     val releaseToken = koinInject<ReleaseTokenRepository>()
     val releaseTokenState by releaseToken.state.collectAsStateWithLifecycle()
@@ -147,7 +156,12 @@ internal fun SettingsTab(
         onClick = { backgroundUpdatesDialog = true },
     ).takeIf { backgroundUpdateSettings != null }
 
-    val searchEntries = listOfNotNull(searchSourcesSetting, favoritesSetting, customRepositoriesSetting, backupSetting, backgroundUpdatesSetting, languageSetting) + settingsSearchEntries(
+    val engineSetting = if (appManagementSupported) SettingsSearchEntry.Switch(
+        stringResource(Res.string.system_downloader), stringResource(Res.string.system_downloader_summary),
+        installerState.systemDownloadEnabled, installerSettingsViewModel::setSystemDownloadEnabled,
+    ) else null
+    val searchEntries = listOfNotNull(searchSourcesSetting, proxySetting, engineSetting, favoritesSetting, customRepositoriesSetting,
+        translationSetting, logSetting, backupSetting, backgroundUpdatesSetting, languageSetting) + settingsSearchEntries(
         features = features,
         updatesState = updatesState,
         installerState = installerState,
@@ -216,6 +230,8 @@ internal fun SettingsTab(
                             onCheckedChange = updatesViewModel::setDetectClipboardLinks)
                     })
                     add(SettingsRow("search") { SettingsSearchRow(searchSourcesSetting) })
+                    add(SettingsRow("source-proxy") { SettingsSearchRow(proxySetting) })
+                    add(SettingsRow("translation") { SettingsSearchRow(translationSetting) })
                     add(SettingsRow("fdroid-mirror") {
                         WindowDropdownPreference(
                             title = stringResource(Res.string.fdroid_mirror),
@@ -399,6 +415,7 @@ internal fun SettingsTab(
                                     onCheckedChange = updatesViewModel::setMeteredDownloadPrompt)
                             })
                         }
+                        if (engineSetting != null) add(SettingsRow("system-downloader") { SettingsSearchRow(engineSetting) })
                         if (installerState.parallelDownloadSupported) {
                             add(SettingsRow("parallel-download") {
                                 SwitchPreference(title = stringResource(Res.string.parallel_download),
@@ -475,6 +492,7 @@ internal fun SettingsTab(
                 ))
                 SettingsCategory.DATA -> settingsRows(listOf(
                     SettingsRow("settings-backup") { SettingsSearchRow(backupSetting) },
+                    SettingsRow("diagnostic-logs") { SettingsSearchRow(logSetting) },
                     SettingsRow("favorites") { SettingsSearchRow(favoritesSetting) },
                     SettingsRow("about") {
                         ArrowPreference(title = stringResource(Res.string.about), summary = stringResource(Res.string.about_summary), onClick = onNavigateAbout)
@@ -526,6 +544,7 @@ internal fun SettingsTab(
             content(padding.calculateTopPadding(), padding.calculateBottomPadding(), backdrop, scroll)
         }
     }
+    if (showLogs) LogSettingsDialog(onDismiss = { showLogs = false })
     if (showDiagnostics) {
         val report = formatSearchDiagnostics(diagnosticEvents)
         val copiedText = stringResource(Res.string.search_diagnostics_copied)
@@ -552,6 +571,8 @@ internal fun SettingsTab(
             }
         }
     }
+    if (proxyDialog) SourceProxyDialog(onDismiss = { proxyDialog = false })
+    if (translationDialog) TranslationSettingsDialog(onDismiss = { translationDialog = false })
     if (searchSourcesPicker) {
         SearchSourcesDialog(searchSources, updatesViewModel::setSearchSources, { searchSourcesPicker = false })
     }

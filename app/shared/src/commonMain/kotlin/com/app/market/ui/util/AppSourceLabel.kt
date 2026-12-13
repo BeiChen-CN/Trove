@@ -18,6 +18,7 @@ import com.app.market.resources.source_shoudji
 import com.app.market.resources.source_hais
 import com.app.market.resources.source_tencent
 import com.app.market.resources.source_box7723
+import com.app.market.resources.source_game4399
 import com.app.market.resources.source_appchina
 import com.app.market.resources.source_coolapk
 import com.app.market.resources.source_honor
@@ -47,6 +48,7 @@ fun appSourceLabel(source: AppSource): String = when (source) {
     AppSource.FDROID_CUSTOM -> stringResource(Res.string.source_fdroid_custom)
     AppSource.TENCENT -> stringResource(Res.string.source_tencent)
     AppSource.BOX7723 -> stringResource(Res.string.source_box7723)
+    AppSource.GAME4399 -> stringResource(Res.string.source_game4399)
     AppSource.APPCHINA -> stringResource(Res.string.source_appchina)
     AppSource.COOLAPK -> stringResource(Res.string.source_coolapk)
     AppSource.IZZYONDROID -> stringResource(Res.string.source_izzyondroid)

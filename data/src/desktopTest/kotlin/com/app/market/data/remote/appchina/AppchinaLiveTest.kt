@@ -1,5 +1,6 @@
 package com.app.market.data.remote.appchina
 
+import com.app.market.data.install.network.assertApkRange
 import com.app.market.data.repository.AppchinaRepositoryImpl
 import com.app.market.domain.model.installed.InstalledPackage
 import com.app.market.domain.model.market.AppSource
@@ -38,6 +39,7 @@ class AppchinaLiveTest {
             assertTrue(meta.url.startsWith("https://"))
             assertTrue(meta.size > 0L)
             assertEquals(AppSource.APPCHINA, meta.source)
+            client.assertApkRange(meta)
             println("appchina: ${detail.packageName} ${detail.versionName} (${detail.versionCode}), ${meta.size} bytes")
 
             val repository = AppchinaRepositoryImpl(api, InstalledPackagesRepository {

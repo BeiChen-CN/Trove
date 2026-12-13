@@ -51,10 +51,11 @@ internal class PackageStagingDownloader(
         val totals = LongArray(request.artifacts.size) { request.artifacts[it].transferSize }
         val transferred = LongArray(request.artifacts.size)
         var lastProgressMarker = -1L
+        var lastReport = 0L
         val staged = request.artifacts.mapIndexed { index, artifact ->
             if (artifact.source is InstallSource.Local) return@mapIndexed null
             val target = staging.artifactFile(request.id, index, artifact.name)
-            sourceReader.stage(artifact, target, staging.patchFile(request.id, index)) { bytes, artifactTotal ->
+            sourceReader.stage(request, artifact, target, staging.patchFile(request.id, index)) { bytes, artifactTotal ->
                 transferred[index] = bytes
                 totals[index] = artifactTotal
                 val completed = transferred.sum()
@@ -64,8 +65,10 @@ internal class PackageStagingDownloader(
                 } else {
                     completed / PROGRESS_STEP_BYTES
                 }
-                if (marker != lastProgressMarker) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (marker != lastProgressMarker || now - lastReport >= 250L) {
                     lastProgressMarker = marker
+                    lastReport = now
                     onProgress(completed, total)
                 }
             }

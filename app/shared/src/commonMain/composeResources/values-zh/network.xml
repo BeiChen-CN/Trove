@@ -1,0 +1,12 @@
+<resources>
+    <string name="source_proxy">来源代理</string>
+    <string name="source_proxy_summary">选择通过 HTTP 或 SOCKS5 代理访问的应用来源</string>
+    <string name="source_proxy_enable">为所选来源启用代理</string>
+    <string name="source_proxy_type">协议</string>
+    <string name="source_proxy_host">服务器域名或 IP</string>
+    <string name="source_proxy_port">端口</string>
+    <string name="source_proxy_invalid">请输入有效的主机和端口（1–65535），启用时至少选择一个来源。</string>
+    <string name="source_proxy_failure">无法读取或保存代理设置</string>
+    <string name="system_downloader">使用系统下载器</string>
+    <string name="system_downloader_summary">普通 APK 交给 Android 下载，暂停后需从头下载。其他任务仍使用内置下载器。</string>
+</resources>

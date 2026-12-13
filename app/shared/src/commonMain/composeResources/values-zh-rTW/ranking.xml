@@ -1,0 +1,4 @@
+<resources>
+    <string name="github_ranking_refresh">重新整理</string>
+    <string name="github_ranking_rate_limited">已達 GitHub 搜尋請求上限，請稍後再試。</string>
+</resources>

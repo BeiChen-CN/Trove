@@ -44,8 +44,15 @@ interface MarketSourceRepository {
     suspend fun browseCategory(source: AppSource, category: AppCategory, optionId: String?, page: Int = 0): SearchPage =
         SearchPage(emptyList(), hasMore = false)
 
-    suspend fun githubRanking(category: AppCategory, page: Int = 0, recentlyUpdated: Boolean = false, minStars: Long = 0): GithubRankingPage =
-        GithubRankingPage(emptyList(), hasMore = false)
+    /** 手动刷新时清除同一分区、排序和星标条件下的旧分页。 */
+    suspend fun githubRanking(
+        category: AppCategory, page: Int = 0, recentlyUpdated: Boolean = false, minStars: Long = 0, refresh: Boolean = false,
+    ): GithubRankingPage = GithubRankingPage(emptyList(), hasMore = false)
+
+    /** 仅预取仓库榜单，不检查 Release 或下载 APK。 */
+    suspend fun prefetchGithubRanking(category: AppCategory, page: Int, recentlyUpdated: Boolean, minStars: Long) {
+        githubRanking(category, page, recentlyUpdated, minStars)
+    }
 
     /**
      * GitHub 开发者（仓库 owner）名下的同主题开源应用，按星标排序。

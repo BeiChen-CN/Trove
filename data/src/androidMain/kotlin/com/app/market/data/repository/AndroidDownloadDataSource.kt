@@ -2,8 +2,12 @@ package com.app.market.data.repository
 
 import android.content.pm.PackageInstaller
 import com.app.market.data.download.DownloadConcurrencyGate
+import com.app.market.data.download.measureTransfer
 import com.app.market.data.download.PlatformDownloadDataSource
 import com.app.market.data.download.NetworkMetering
+import com.app.market.data.install.network.RangeObserver
+import com.app.market.data.install.network.SystemPackageDownloader
+import com.app.market.data.platform.ProxySource
 import com.app.market.data.install.DeltaFallbackBus
 import com.app.market.data.install.RemotePackageDownloader
 import com.app.market.data.install.platform.InstallResultHandler
@@ -77,6 +81,7 @@ internal class AndroidDownloadDataSource(
     private val scope: CoroutineScope,
     private val features: FeaturePreferencesRepository,
     private val network: NetworkMetering,
+    private val systemDownloader: SystemPackageDownloader,
 ) : PlatformDownloadDataSource, InstallTaskProcessor, InstallResultHandler, SavedPackageInstallLauncher {
     private val mutableStates = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     override val states: StateFlow<Map<String, DownloadState>> = mutableStates.asStateFlow()
@@ -314,8 +319,27 @@ internal class AndroidDownloadDataSource(
                 } else {
                     downloader.download(record.request)
                 }
-                events.collect { event ->
-                    handleEvent(taskId, record, event)
+                measureTransfer(publish = { speed ->
+                    recordMutex.withLock {
+                        val state = mutableTaskStates.value[record.taskKey]
+                        if (state?.phase == DownloadPhase.DOWNLOADING && state.bytesPerSecond != speed) {
+                            publishTransientState(state.copy(bytesPerSecond = speed))
+                        }
+                    }
+                }) { meter ->
+                    val observer = RangeObserver { ranges ->
+                        recordMutex.withLock {
+                            val state = mutableTaskStates.value[record.taskKey]
+                            if (state?.phase == DownloadPhase.DOWNLOADING) publishTransientState(state.copy(ranges = ranges))
+                        }
+                    }
+                    val context = record.request.marketSource?.let { observer + ProxySource(it) } ?: observer
+                    withContext(context) {
+                        events.collect { event ->
+                            if (event is InstallEvent.Progress) meter.observe(event.completed)
+                            handleEvent(taskId, record, event)
+                        }
+                    }
                 }
             } finally {
                 if (needsSlot) downloadSlots.release()
@@ -323,7 +347,9 @@ internal class AndroidDownloadDataSource(
             confirmInstall(taskId)
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
-                updateRecord(taskId) { it.copy(phase = DownloadPhase.PAUSED) }
+                updateRecord(taskId) {
+                    it.copy(phase = DownloadPhase.PAUSED, progress = mutableTaskStates.value[it.taskKey]?.progress ?: it.progress)
+                }
             }
             throw error
         } catch (error: Throwable) {
@@ -450,7 +476,8 @@ internal class AndroidDownloadDataSource(
 
     private suspend fun handleEvent(taskId: String, original: InstallTaskRecord, event: InstallEvent) {
         when (event) {
-            InstallEvent.Preparing -> updateRecord(taskId) { it.copy(phase = DownloadPhase.QUEUED) }
+            // 已取得并发槽位，准备事件不能把任务改回排队，否则后续进度会被过滤掉。
+            InstallEvent.Preparing -> Unit
             InstallEvent.Finalizing -> updateRecord(taskId) {
                 it.copy(phase = DownloadPhase.FINALIZING, progress = 100)
             }
@@ -526,7 +553,11 @@ internal class AndroidDownloadDataSource(
     }
 
     private fun publishState(record: InstallTaskRecord) {
-        publishTransientState(record.toDownloadState())
+        val state = record.toDownloadState()
+        val previous = mutableTaskStates.value[record.taskKey]
+        publishTransientState(if (state.phase == DownloadPhase.FAILED && previous != null) {
+            state.copy(ranges = previous.ranges, progress = previous.progress)
+        } else state)
     }
 
     private fun publishTransientState(state: DownloadState) {
@@ -679,6 +710,7 @@ internal class AndroidDownloadDataSource(
     }
 
     private suspend fun restoreTasks() {
+        systemDownloader.reclaim()
         val records = tasks.all()
         if (records.isEmpty()) {
             staging.retainOnly(emptyList())

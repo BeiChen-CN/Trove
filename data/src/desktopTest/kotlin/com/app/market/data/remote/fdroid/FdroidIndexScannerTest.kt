@@ -127,6 +127,8 @@ class FdroidIndexScannerTest {
         assertFailsWith<MarketException> { scan("""{"packages":{"org.x":}}}""") }
         assertFailsWith<MarketException> { scan("""{"packages":{"org.x":{""") }
         assertFailsWith<MarketException> { scan("""{"packages": 12}""") }
+        assertFailsWith<MarketException> { scan("""{"packages":{}}unexpected""") }
+        assertFailsWith<MarketException> { scan("""{"packages":{}""") }
     }
 
     /** 测试辅助：跳过 file 缺失等过滤，便于直接断言解码结果。 */

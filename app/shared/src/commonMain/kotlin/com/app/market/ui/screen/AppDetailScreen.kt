@@ -169,6 +169,7 @@ import com.app.market.resources.num_comments
 import com.app.market.resources.open
 import com.app.market.resources.open_in_other_app_store
 import com.app.market.resources.apkpure_open_website
+import com.app.market.resources.game4399_open_website
 import com.app.market.resources.app_package_source
 import com.app.market.resources.app_package_signature
 import com.app.market.resources.app_package_antifeatures
@@ -334,7 +335,7 @@ fun AppDetailScreen(
     val shareApp: () -> Unit = {
         val app = current?.app
         if (app != null) {
-            val link = app.openLink.takeIf { app.source == AppSource.APKPURE && it.startsWith("https://apkpure.com/") }
+            val link = app.storeWebsite()
                 ?: MarketLink(packageName = app.packageName, source = app.source).toUnifiedUri()
             when (uiPlatform.shareText("$collapsedTitle\n$link")) {
                 ShareResult.Shared -> Unit
@@ -747,16 +748,14 @@ private fun AppDetailContent(
                 }
             }
         }
-        val apkPureLink = current.app.openLink.takeIf {
-            current.app.source == AppSource.APKPURE && it.startsWith("https://apkpure.com/")
-        }
-        if (apkPureLink != null) {
-            item(key = "apkpure-website") {
+        val website = current.app.storeWebsite()
+        if (website != null) {
+            item(key = "store-website") {
                 val errorText = stringResource(Res.string.open_link_failed)
                 AppTextButton(
-                    text = stringResource(Res.string.apkpure_open_website),
+                    text = stringResource(if (current.app.source == AppSource.GAME4399) Res.string.game4399_open_website else Res.string.apkpure_open_website),
                     onClick = {
-                        runCatching { uriHandler.openUri(apkPureLink) }
+                        runCatching { uriHandler.openUri(website) }
                             .onFailure { uiPlatform.showToast(errorText) }
                     },
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -2165,6 +2164,12 @@ private fun DetailMetadataList(label: String, values: List<String>) {
             Text(values.joinToString("\n"), style = MiuixTheme.textStyles.body2)
         }
     }
+}
+
+private fun MarketAppInfo.storeWebsite(): String? = when (source) {
+    AppSource.APKPURE -> openLink.takeIf { it.startsWith("https://apkpure.com/") }
+    AppSource.GAME4399 -> if (appId > 0) "https://a.4399.cn/mobile/$appId.html" else null
+    else -> null
 }
 
 private fun formatRating(score: Double): String =

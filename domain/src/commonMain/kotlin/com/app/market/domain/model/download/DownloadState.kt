@@ -15,6 +15,8 @@ data class DownloadState(
     val versionCode: Long = 0L,
     val source: AppSource? = null,
     val waitingForUnmetered: Boolean = false,
+    val bytesPerSecond: Long = 0L,
+    val ranges: List<DownloadRange> = emptyList(),
 ) {
     val isComplete: Boolean get() = phase == DownloadPhase.DOWNLOADED && savedPackageId != null
     val isPaused: Boolean get() = phase == DownloadPhase.PAUSED
@@ -22,6 +24,10 @@ data class DownloadState(
         DownloadPhase.QUEUED, DownloadPhase.DOWNLOADING, DownloadPhase.FINALIZING, DownloadPhase.PAUSED,
         DownloadPhase.FAILED,
     )
+}
+
+data class DownloadRange(val completed: Long, val length: Long, val retrying: Boolean) {
+    val isComplete: Boolean get() = completed == length
 }
 
 enum class DownloadPhase {

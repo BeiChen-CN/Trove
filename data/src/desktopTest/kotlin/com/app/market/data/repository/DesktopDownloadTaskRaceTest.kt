@@ -50,6 +50,25 @@ class DesktopDownloadTaskRaceTest {
     }
 
     @Test
+    fun queueShowsTransferProgressAndRetainsItWhenPaused() = runTest {
+        val client = HttpClient(CIO)
+        try {
+            val source = source(client, { _, progress ->
+                progress(4L, 10L)
+                awaitCancellation()
+            })
+            source.start(meta, false)
+            runCurrent()
+            assertEquals(DownloadPhase.DOWNLOADING, source.taskStates.value.getValue(meta.taskKey).phase)
+            assertEquals(40, source.taskStates.value.getValue(meta.taskKey).progress)
+            source.cancel(meta.packageName, meta.versionCode)
+            runCurrent()
+            assertEquals(DownloadPhase.PAUSED, source.taskStates.value.getValue(meta.taskKey).phase)
+            assertEquals(40, source.taskStates.value.getValue(meta.taskKey).progress)
+        } finally { client.close() }
+    }
+
+    @Test
     fun immediatePauseAndClearSeeRegisteredTasks() = runTest {
         val client = HttpClient(CIO)
         try {

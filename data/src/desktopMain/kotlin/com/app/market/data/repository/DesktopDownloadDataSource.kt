@@ -1,7 +1,9 @@
 package com.app.market.data.repository
 
 import com.app.market.data.download.DownloadConcurrencyGate
+import com.app.market.data.download.measureTransfer
 import com.app.market.data.download.PlatformDownloadDataSource
+import com.app.market.data.platform.withProxySource
 import com.app.market.domain.repository.InstallerPreferencesRepository
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPhase
@@ -86,19 +88,26 @@ internal class DesktopDownloadDataSource(
                         it.copy(phase = DownloadPhase.DOWNLOADING, errorMessage = "")
                     }
                     var lastProgress = initialState.progress
-                    val directory = download(meta) { completed, total ->
-                        val progress = total.takeIf { it > 0L }
-                            ?.let { ((completed.coerceAtMost(it) * 100L) / it).toInt() }
-                        if (progress != lastProgress) {
-                            lastProgress = progress
-                            updateIfActive(taskKey, currentJob) { state ->
-                                state.copy(progress = progress, phase = DownloadPhase.DOWNLOADING)
+                    val directory = withProxySource(meta.source) { measureTransfer(publish = { speed ->
+                        if (mutableTaskStates.value[taskKey]?.bytesPerSecond != speed) {
+                            updateIfActive(taskKey, currentJob) { it.copy(bytesPerSecond = speed) }
+                        }
+                    }) { meter ->
+                        download(meta) { completed, total ->
+                            meter.observe(completed)
+                            val progress = total.takeIf { it > 0L }
+                                ?.let { ((completed.coerceAtMost(it) * 100L) / it).toInt() }
+                            if (progress != lastProgress) {
+                                lastProgress = progress
+                                updateIfActive(taskKey, currentJob) { state ->
+                                    state.copy(progress = progress, phase = DownloadPhase.DOWNLOADING)
+                                }
                             }
                         }
-                    }
+                    } }
                     coroutineContext.ensureActive()
                     updateIfActive(taskKey, currentJob) {
-                        it.copy(progress = 100, phase = DownloadPhase.DOWNLOADED, errorMessage = "")
+                        it.copy(progress = 100, phase = DownloadPhase.DOWNLOADED, errorMessage = "", bytesPerSecond = 0L)
                     }
                     val stillActive = synchronized(jobsLock) { activeJobs[taskKey] === currentJob }
                     if (stillActive) showDirectory(directory)
@@ -108,6 +117,7 @@ internal class DesktopDownloadDataSource(
                     updateIfActive(taskKey, currentJob) {
                         it.copy(
                             phase = DownloadPhase.FAILED,
+                            bytesPerSecond = 0L,
                             errorMessage = error.message ?: "Download failed",
                         )
                     }
@@ -121,7 +131,7 @@ internal class DesktopDownloadDataSource(
             job.invokeOnCompletion { cause ->
                 synchronized(jobsLock) {
                     if (cause is CancellationException) {
-                        updateIfActive(taskKey, job) { it.copy(phase = DownloadPhase.PAUSED, errorMessage = "") }
+                        updateIfActive(taskKey, job) { it.copy(phase = DownloadPhase.PAUSED, errorMessage = "", bytesPerSecond = 0L) }
                     }
                     if (activeJobs[taskKey] === job) activeJobs.remove(taskKey)
                     unfinishedJobs[taskKey]?.let { jobs ->

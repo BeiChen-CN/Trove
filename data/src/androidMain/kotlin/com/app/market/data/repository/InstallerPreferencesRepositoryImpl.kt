@@ -68,6 +68,9 @@ internal class InstallerPreferencesRepositoryImpl(
         preferences.put(InstallerPreferenceKeys.DownloadConcurrency, count.coerceIn(1, 8).toString())
     }
 
+    override suspend fun systemDownloadEnabled() = preferences.read(InstallerPreferenceKeys.SystemDownload)
+    override suspend fun setSystemDownloadEnabled(enabled: Boolean) = preferences.put(InstallerPreferenceKeys.SystemDownload, enabled)
+
     override fun parallelDownloadSupported(): Boolean = true
     override suspend fun parallelDownloadEnabled(): Boolean = preferences.read(InstallerPreferenceKeys.ParallelDownload)
     override suspend fun setParallelDownloadEnabled(enabled: Boolean) { preferences.put(InstallerPreferenceKeys.ParallelDownload, enabled) }

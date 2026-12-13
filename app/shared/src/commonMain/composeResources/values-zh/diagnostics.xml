@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostic_logs">诊断日志</string>
+    <string name="diagnostic_logs_summary">管理本地记录，清理已保存的日志</string>
+    <string name="diagnostic_logs_record">记录诊断日志</string>
+    <string name="diagnostic_logs_privacy">仅在本机保存时间、模块、事件类型和 HTTP 状态码。不记录网址或账号信息，也不会上传日志。</string>
+    <string name="diagnostic_logs_usage">已占用 %1$d 字节，上限 %2$d MiB</string>
+    <string name="diagnostic_logs_retention">单个文件最多 %1$d KiB。超过 %2$d 天或达到总容量上限时，自动清理较早的日志。关闭记录后，已有日志仍按此规则清理。</string>
+    <string name="diagnostic_logs_clear">清空日志</string>
+    <string name="diagnostic_logs_cleared">日志已清空</string>
+    <string name="diagnostic_logs_error">无法访问日志，请检查存储空间和权限。</string>
+</resources>

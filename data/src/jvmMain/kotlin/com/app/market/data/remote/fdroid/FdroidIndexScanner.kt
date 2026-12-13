@@ -1,7 +1,6 @@
 package com.app.market.data.remote.fdroid
 
 import com.app.market.domain.exception.MarketException
-import java.io.BufferedReader
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
@@ -16,15 +15,14 @@ import java.io.InputStreamReader
  * 字符串转义、嵌套对象/数组的深度配对、原始值（数字/布尔/null）。
  */
 internal class FdroidIndexScanner(input: InputStream) : Closeable {
-    private val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8), BUFFER_CHARS)
+    private val reader = InputStreamReader(input, Charsets.UTF_8)
     private val capture = StringBuilder(CAPTURE_CHARS)
     private val discard = StringBuilder(64)
 
-    /** 已读出的待还字符（peek 语义），-1 表示流结束。 */
-    private var pending: Int = -1
-
-    /** 是否已经通过 [peekChar] 预读过字符。 */
-    private var hasPending = false
+    // 整块读取，避免大索引的每个字符都经过一次同步的 Reader.read()。
+    private val buffer = CharArray(BUFFER_CHARS)
+    private var position = 0
+    private var end = 0
 
     /**
      * 遍历顶层 `packages` 映射，对每个包回调 `[包名, 该包对象的原始 JSON 文本]`。
@@ -46,7 +44,7 @@ internal class FdroidIndexScanner(input: InputStream) : Closeable {
                     readChar()
                     continue
                 }
-                -1 -> break
+                -1 -> throw indexFormatException()
                 '"'.code -> {}
                 else -> throw indexFormatException()
             }
@@ -63,7 +61,9 @@ internal class FdroidIndexScanner(input: InputStream) : Closeable {
                 readValueInto(discard)
             }
         }
-        if (!packagesSeen) throw indexFormatException()
+        // 读到流末尾，确保尾部空白也参与索引 SHA-256 校验并校验 gzip 尾部。
+        skipWhitespace()
+        if (!packagesSeen || peekChar() != -1) throw indexFormatException()
     }
 
     override fun close() {
@@ -218,21 +218,20 @@ internal class FdroidIndexScanner(input: InputStream) : Closeable {
     }
 
     private fun peekChar(): Int {
-        if (!hasPending) {
-            pending = try {
-                reader.read()
+        if (position == end) {
+            end = try {
+                reader.read(buffer)
             } catch (e: IOException) {
                 throw MarketException("读取 F-Droid 索引失败：${e.message}", e)
             }
-            hasPending = true
+            position = 0
         }
-        return pending
+        return if (end < 0) -1 else buffer[position].code
     }
 
     private fun readChar(): Int {
         val c = peekChar()
-        hasPending = false
-        pending = -1
+        if (c != -1) position++
         return c
     }
 

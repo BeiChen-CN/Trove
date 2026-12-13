@@ -19,6 +19,27 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class InstallerSettingsViewModelTest {
     @Test
+    fun systemDownloaderSelectionSurvivesReopeningSettings() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val preferences = CleanupPreferences()
+            val discovery = object : InstallerDiscoveryRepository {
+                override suspend fun listCandidates() = emptyList<com.app.market.domain.model.installer.InstallerCandidate>()
+            }
+            val vm = InstallerSettingsViewModel(preferences, discovery, InstallerTestPlatform)
+            advanceUntilIdle()
+            vm.setSystemDownloadEnabled(true)
+            advanceUntilIdle()
+            val reopened = InstallerSettingsViewModel(preferences, discovery, InstallerTestPlatform)
+            advanceUntilIdle()
+            assertTrue(reopened.uiState.value.systemDownloadEnabled)
+            reopened.setSystemDownloadEnabled(false)
+            advanceUntilIdle()
+            assertFalse(preferences.systemDownloadEnabled())
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test
     fun deletionSettingPersistsIndependentlyOfSaveToDownloads() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -52,6 +73,9 @@ class InstallerSettingsViewModelTest {
 
 private class CleanupPreferences : InstallerPreferencesRepository {
     private var save = true
+    private var system = false
+    override suspend fun systemDownloadEnabled() = system
+    override suspend fun setSystemDownloadEnabled(enabled: Boolean) { system = enabled }
     private var delete = false
     override suspend fun mode() = InstallerMode.STANDARD
     override suspend fun setMode(mode: InstallerMode) = Unit

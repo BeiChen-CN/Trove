@@ -50,6 +50,17 @@ class AppDetailCacheTest {
     }
 
     @Test
+    fun gameSearchIdentityResolvesToRealPackageOnlyForMatchingGameId() = runBlocking {
+        val cache = AppDetailCache(TestPageContentStore(), unusedProfiles(), { FdroidMirror.OFFICIAL }, true)
+        val source = AppSource.GAME4399
+        val game = detail(source)
+        cache.fetch(source, 7, "com.game4399.app7", null) { game }
+        assertEquals(PACKAGE, cache.read(source, 7, "com.game4399.app7", null)?.app?.packageName)
+        cache.fetch(source, 8, "com.game4399.app8", null) { game }
+        assertNull(cache.read(source, 8, "com.game4399.app8", null))
+    }
+
+    @Test
     fun pinsProfileRegionAndMirrorDuringRequestsAndIsolatesReads() = runBlocking {
         val store = TestPageContentStore()
         var profile = profile("CN")

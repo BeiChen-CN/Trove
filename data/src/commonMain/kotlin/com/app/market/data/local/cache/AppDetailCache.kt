@@ -50,14 +50,15 @@ internal class AppDetailCache(
             AppDetailRequestScope(source, profile = profile, oppoRegion = region, oppoContext = profiles.oppoRequestContext(region))
         }
         AppSource.FDROID -> AppDetailRequestScope(source, mirror = fdroidMirror())
-        AppSource.WANDOUJIA, AppSource.TAPTAP, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723,
+        AppSource.WANDOUJIA, AppSource.TAPTAP, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.GAME4399,
         AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.FDROID_TUNA, AppSource.LSPOSED,
         AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE -> AppDetailRequestScope(source)
     }
 
     private fun AppDetail.matches(source: AppSource, appId: Long, packageName: String): Boolean {
         if (app.source != source) return false
-        // 7723 搜索以站内 ID 生成临时包名，详情再解析实际包名。
+        // 游戏盒搜索以站内 ID 生成临时包名，详情再解析实际包名。
+        if (source == AppSource.GAME4399 && packageName == "com.game4399.app$appId") return appId > 0 && app.appId == appId
         if (source == AppSource.BOX7723 && packageName == "com.box7723.app$appId") return appId > 0 && app.appId == appId
         if (packageName.isBlank()) return appId > 0 && app.appId == appId
         return app.packageName.equals(packageName, ignoreCase = true)

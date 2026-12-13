@@ -18,6 +18,8 @@ import com.app.market.data.remote.xiaomi.platform.DesktopXiaomiDeviceIdentityDat
 import com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource
 import com.app.market.data.remote.xiaomi.platform.XiaomiDeviceIdentityDataSource
 import com.app.market.data.repository.DesktopDownloadDataSource
+import com.app.market.data.repository.DiagnosticLogRepositoryImpl
+import com.app.market.domain.repository.DiagnosticLogRepository
 import com.app.market.data.repository.DesktopInstalledApkHashRepositoryImpl
 import com.app.market.data.repository.DesktopInstalledPackagesRepositoryImpl
 import com.app.market.data.repository.DesktopInstallerDiscoveryRepositoryImpl
@@ -59,7 +61,10 @@ internal actual val platformDataModule: Module = module {
     }
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }
     single<FdroidIndexCache>(named("izzy")) { JvmFdroidIndexCache(File(File(System.getProperty("user.home"), ".app-market"), "cache/izzyondroid"), get(), IzzyApiConfig) }
-    single { createHttpClient() }
+    single { createHttpClient(get()) }
+    single<DiagnosticLogRepository>(createdAtStart = true) {
+        DiagnosticLogRepositoryImpl(get()) { File(System.getProperty("user.home"), ".app-market/diagnostics") }
+    }
     single<CustomFdroidApiFactory> { JvmCustomFdroidApiFactory(get(), fdroidCacheDir("fdroid-custom")) }
     // 与桌面端偏好设置同一根目录（~/.app-market），缓存目录由系统/用户清理策略管理
     single<FdroidIndexCache> { JvmFdroidIndexCache(fdroidCacheDir("fdroid"), get(), get()) }

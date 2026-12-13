@@ -280,7 +280,7 @@ class AppDetailViewModel(
             try {
                 runCatchingCancellable { downloadMeta(app, app.actionKind() == AppActionKind.UPDATE) }
                     .onSuccess { downloads.start(it) }
-                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(strings.downloadErrorMessage(it)) }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }
@@ -295,7 +295,7 @@ class AppDetailViewModel(
             try {
                 runCatchingCancellable { downloadMeta(app, update = false) }
                     .onSuccess { downloads.start(it, installAfterDownload = false) }
-                    .onFailure { uiPlatform.showToast(if (it is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else it.message ?: "Download failed") }
+                    .onFailure { uiPlatform.showToast(strings.downloadErrorMessage(it)) }
             } finally {
                 pendingDownloads.remove(app.packageName)
             }

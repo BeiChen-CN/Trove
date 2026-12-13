@@ -3,6 +3,7 @@ package com.app.market.viewmodel
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.app.market.domain.exception.GithubRankingRateLimitException
 import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.AppCategory
 import com.app.market.domain.model.market.AppSource
@@ -22,6 +23,7 @@ import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.model.SearchResultItem
 import com.app.market.ui.model.resolveActionKind
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +52,7 @@ data class CategoryUiState(
     val selectedOptionId: String? = null,
     val optionsLoaded: Boolean = false,
     val failed: Boolean = false,
+    val rankingRateLimited: Boolean = false,
 ) {
     val isEmpty: Boolean get() = items.isEmpty() && ranking.isEmpty()
 }
@@ -84,6 +87,7 @@ class CategoryViewModel(
 
     val downloadStates: StateFlow<Map<String, DownloadState>> = downloads.states
     private val jobs = mutableMapOf<AppCategory, Job>()
+    private val prefetchJobs = mutableMapOf<AppCategory, Job>()
     private val pages = mutableMapOf<AppCategory, Int>()
     private val pendingDownloads = mutableSetOf<String>()
     private val requested = mutableSetOf<AppCategory>()
@@ -129,10 +133,26 @@ class CategoryViewModel(
 
     private fun changeSource(category: AppCategory, source: AppSource) {
         jobs[category]?.cancel()
+        prefetchJobs.remove(category)?.cancel()
         generations[category] = (generations[category] ?: 0) + 1
         pages[category] = 0
-        update(category) { CategoryUiState(source = source) }
+        val state = CategoryUiState(source = source)
+        update(category) { state }
         if (category in requested) load(category, replace = true)
+        else if (source == AppSource.GITHUB) prefetch(category, 0, state)
+    }
+
+    private fun prefetch(category: AppCategory, page: Int, state: CategoryUiState) {
+        val generation = generations[category]
+        prefetchJobs.remove(category)?.cancel()
+        prefetchJobs[category] = viewModelScope.launch {
+            // 留出快速切换筛选条件的时间；若前台已开始加载该页，则无需再预取。
+            delay(500)
+            if (generation != generations[category]) return@launch
+            runCatchingCancellable {
+                sources.prefetchGithubRanking(category, page, state.recentlyUpdated, state.minStars)
+            }
+        }
     }
 
     fun sortGithubRanking(category: AppCategory, recentlyUpdated: Boolean, minStars: Long = 0) {
@@ -169,7 +189,10 @@ class CategoryViewModel(
         load(category, replace = true)
     }
 
-    fun refresh(category: AppCategory) = load(category, replace = true)
+    fun refresh(category: AppCategory) {
+        prefetchJobs.remove(category)?.cancel()
+        load(category, replace = true, refresh = true)
+    }
 
     fun retry(category: AppCategory) {
         val state = _states.value[category] ?: return
@@ -183,12 +206,13 @@ class CategoryViewModel(
     }
 
     private fun reload(category: AppCategory) {
+        prefetchJobs.remove(category)?.cancel()
         pages[category] = 0
         update(category) { it.copy(items = emptyList(), ranking = emptyList(), hasMore = true, errorMessage = "", failed = false) }
         load(category, replace = true)
     }
 
-    private fun load(category: AppCategory, replace: Boolean) {
+    private fun load(category: AppCategory, replace: Boolean, refresh: Boolean = false) {
         if (jobs[category]?.isActive == true) {
             if (!replace) return
             jobs[category]?.cancel()
@@ -200,16 +224,19 @@ class CategoryViewModel(
         val page = pages[category] ?: 0
         val generation = (generations[category] ?: 0) + 1
         generations[category] = generation
-        update(category) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "", failed = false) }
+        update(category) { it.copy(loading = replace, loadingMore = !replace, errorMessage = "", failed = false, rankingRateLimited = false) }
         jobs[category] = viewModelScope.launch {
             if (source == AppSource.GITHUB) {
-                val result = runCatchingCancellable { sources.githubRanking(category, page, state.recentlyUpdated, state.minStars) }
+                val result = runCatchingCancellable {
+                    sources.githubRanking(category, page, state.recentlyUpdated, state.minStars, refresh)
+                }
                 coroutineContext.ensureActive()
                 if (generations[category] != generation) return@launch
                 val fetched = result.getOrNull()
                 if (fetched == null) {
+                    val error = result.exceptionOrNull()
                     update(category) { it.copy(loading = false, loadingMore = false, failed = true,
-                        errorMessage = result.exceptionOrNull()?.message.orEmpty()) }
+                        errorMessage = error?.message.orEmpty(), rankingRateLimited = error is GithubRankingRateLimitException) }
                     return@launch
                 }
                 val existing = if (replace) emptyList() else _states.value[category]?.ranking.orEmpty()
@@ -217,6 +244,7 @@ class CategoryViewModel(
                 pages[category] = page + 1
                 update(category) { it.copy(ranking = combined, loading = false, loadingMore = false,
                     hasMore = fetched.hasMore, optionsLoaded = true) }
+                if (fetched.hasMore && combined.isNotEmpty()) prefetch(category, page + 1, state)
                 return@launch
             }
             val result = runCatchingCancellable {

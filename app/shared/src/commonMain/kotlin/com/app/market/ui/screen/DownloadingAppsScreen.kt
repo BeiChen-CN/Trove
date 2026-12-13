@@ -1,5 +1,12 @@
 package com.app.market.ui.screen
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.app.market.resources.download_ranges
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +40,9 @@ import com.app.market.resources.cancel
 import com.app.market.resources.waiting_unmetered
 import com.app.market.resources.download
 import com.app.market.resources.download_failed
+import com.app.market.resources.download_speed_bytes
+import com.app.market.resources.download_speed_kb
+import com.app.market.resources.download_speed_mb
 import com.app.market.resources.download_finished
 import com.app.market.resources.download_group_active
 import com.app.market.resources.download_group_finished
@@ -51,6 +61,8 @@ import com.app.market.resources.source_version_build
 import com.app.market.resources.manual_update_version_code
 import com.app.market.ui.component.AppActionButton
 import com.app.market.ui.component.AppIcon
+import com.app.market.ui.component.AppTag
+import com.app.market.ui.util.appSourceLabel
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.MainTabScaffold
@@ -246,86 +258,97 @@ private fun DownloadingAppRow(
     onPause: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenDetail)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val name = appDisplayName(state.displayName, state.source)
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onOpenDetail).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AppIcon(
-            url = state.icon,
-            contentDescription = appDisplayName(state.displayName, state.source),
-            size = 48.dp,
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = appDisplayName(state.displayName, state.source),
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
-            )
-            Text(
-                text = if (state.versionName.isBlank()) {
-                    "${stringResource(Res.string.manual_update_version_code)} ${state.versionCode}"
-                } else {
-                    stringResource(Res.string.source_version_build, state.versionName, state.versionCode)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Text(
-                text = statusText(state),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            val progress = state.progress?.coerceIn(0, 100)?.div(100f)
-            if (state.phase == DownloadPhase.DOWNLOADING || state.phase == DownloadPhase.FINALIZING ||
-                (state.isPaused && progress != null)
-            ) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    progress = progress,
-                    height = 4.dp,
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AppIcon(url = state.icon, contentDescription = name, size = 48.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium))
+                Text(
+                    text = if (state.versionName.isBlank()) {
+                        "${stringResource(Res.string.manual_update_version_code)} ${state.versionCode}"
+                    } else stringResource(Res.string.source_version_build, state.versionName, state.versionCode),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
+            state.source?.let { AppTag(appSourceLabel(it)) }
         }
-        AppActionButton(
-            packageName = state.packageName,
-            actionText = actionText,
-            actionKind = AppActionKind.INSTALL,
-            downloadState = state,
-            enabled = !state.isComplete || canInstall,
-            onAction = onResume,
-            onResumeDownload = onResume,
-            onInstallDownloaded = { onInstallDownloaded() },
-            onCancel = { onPause() },
-            minHeight = 34.dp,
-            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            modifier = Modifier.width(70.dp),
-        )
-        if (state.isClearableTask) {
-            AppTextButton(
-                text = stringResource(Res.string.cancel),
-                onClick = onCancel,
-                minHeight = 34.dp,
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        val progress = state.progress?.coerceIn(0, 100)?.div(100f)
+        if (state.ranges.isNotEmpty()) {
+            RangeProgress(state)
+        } else if (state.phase == DownloadPhase.DOWNLOADING || state.phase == DownloadPhase.FINALIZING ||
+            (state.isPaused && progress != null)
+        ) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = progress, height = 4.dp)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = statusText(state), modifier = Modifier.weight(1f), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            if (state.isClearableTask) {
+                AppTextButton(
+                    text = stringResource(Res.string.cancel), onClick = onCancel,
+                    minHeight = 34.dp, minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            AppActionButton(
+                packageName = state.packageName, actionText = actionText, actionKind = AppActionKind.INSTALL,
+                downloadState = state, enabled = !state.isComplete || canInstall,
+                onAction = onResume, onResumeDownload = onResume, onInstallDownloaded = { onInstallDownloaded() },
+                onCancel = { onPause() }, minHeight = 34.dp,
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp), modifier = Modifier.width(70.dp),
             )
         }
     }
 }
 
 @Composable
+private fun RangeProgress(state: DownloadState) {
+    val ranges = state.ranges
+    val label = stringResource(Res.string.download_ranges, ranges.count { it.isComplete }, ranges.size, ranges.count { it.retrying })
+    val colors = MiuixTheme.colorScheme
+    Canvas(Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = label }) {
+        val gap = 2.dp.toPx()
+        val width = ((size.width - gap * (ranges.size - 1)) / ranges.size).coerceAtLeast(0f)
+        ranges.forEachIndexed { i, part ->
+            val start = Offset(i * (width + gap), 0f)
+            val tint = when {
+                part.retrying -> colors.error
+                part.isComplete -> colors.primary
+                else -> colors.primary.copy(alpha = 0.78f)
+            }
+            drawRect(if (part.retrying) colors.error.copy(alpha = 0.5f) else colors.primary.copy(alpha = 0.14f),
+                start, Size(width, size.height))
+            drawRect(tint, start, Size(width * part.completed / part.length, size.height))
+        }
+    }
+    if (ranges.any { it.retrying }) Text(label, color = colors.error, style = MiuixTheme.textStyles.body2)
+}
+
+@Composable
 private fun statusText(state: DownloadState): String = when (state.phase) {
     DownloadPhase.QUEUED -> stringResource(Res.string.downloading_short)
-    DownloadPhase.DOWNLOADING -> state.progress?.let { "$it%" }
-        ?: stringResource(Res.string.downloading_short)
+    DownloadPhase.DOWNLOADING -> {
+        val rate = state.bytesPerSecond
+        when {
+            rate < 1024 -> stringResource(Res.string.download_speed_bytes, rate)
+            rate < 1024 * 1024 -> stringResource(Res.string.download_speed_kb, rate / 1024)
+            else -> {
+                val tenths = rate * 10 / 1048576
+                stringResource(Res.string.download_speed_mb, "${tenths / 10}.${tenths % 10}")
+            }
+        }
+    }
 
     DownloadPhase.PAUSED -> if (state.waitingForUnmetered) stringResource(Res.string.waiting_unmetered) else state.progress
         ?.let { "${stringResource(Res.string.download_paused)} · $it%" }

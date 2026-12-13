@@ -1,6 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="content_translate">使用 Google 翻譯</string>
+    <string name="translation_settings">翻譯服務</string>
+    <string name="translation_settings_summary">選擇 Google、微軟翻譯或兼容 OpenAI 的 AI 服務</string>
+    <string name="translation_google">Google</string>
+    <string name="translation_microsoft">微軟</string>
+    <string name="translation_ai">AI</string>
+    <string name="translation_google_hint">點按翻譯時，內文會傳送至 Google。無需 API 金鑰。</string>
+    <string name="translation_microsoft_hint">點按翻譯時，內文會傳送至微軟翻譯。請填寫 Azure 資源所在區域，例如 eastus。使用全球翻譯資源時可留空。</string>
+    <string name="translation_ai_hint">點按翻譯時，內文和 API 金鑰會傳送至你選擇的服務。請填寫可信任且兼容 OpenAI 的 API 網址，例如 https://api.openai.com/v1，或以 /chat/completions 結尾的完整網址。更改網址後須重新輸入金鑰。</string>
+    <string name="translation_region">Azure 區域</string>
+    <string name="translation_endpoint">HTTPS API 網址</string>
+    <string name="translation_endpoint_invalid">請輸入 HTTPS 網址，不得包含認證資料、查詢參數或片段。</string>
+    <string name="translation_model">模型 ID</string>
+    <string name="translation_key">API 金鑰</string>
+    <string name="translation_key_saved">留空以使用已儲存的金鑰</string>
+    <string name="translation_key_hint">金鑰儲存於本機偏好設定中，不會匯出至設定備份。</string>
+    <string name="translation_forget">刪除已儲存的金鑰和設定</string>
+    <string name="translation_forget_hint">刪除此服務的金鑰和設定？如果目前正在使用此服務，將切換至 Google 翻譯。</string>
+    <string name="translation_saved">已儲存翻譯設定</string>
+    <string name="translation_save_failed">無法儲存翻譯設定，請檢查輸入後重試。</string>
+    <string name="content_translate">使用 %1$s 翻譯</string>
     <string name="content_translating">正在翻譯…</string>
     <string name="content_show_original">顯示原文</string>
     <string name="content_show_translation">顯示譯文</string>

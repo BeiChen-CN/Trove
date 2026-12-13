@@ -13,6 +13,7 @@ internal object InstallerPreferenceKeys {
     val SaveToDownloadsMigrated = BooleanPreferenceKey(Namespace, "save_to_downloads_migrated")
     val LegacyDeleteAfterInstall = BooleanPreferenceKey(Namespace, "delete_after_install")
     val UserActionNotRequired = BooleanPreferenceKey(Namespace, "user_action_not_required", default = false)
+    val SystemDownload = BooleanPreferenceKey(Namespace, "system_download")
     val ParallelDownload = BooleanPreferenceKey(Namespace, "parallel_download", default = false)
     val ParallelConnections = StringPreferenceKey(Namespace, "parallel_connections")
     val DownloadConcurrency = StringPreferenceKey(Namespace, "download_concurrency")

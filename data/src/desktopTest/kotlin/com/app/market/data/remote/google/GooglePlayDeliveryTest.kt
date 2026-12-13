@@ -1,5 +1,8 @@
 package com.app.market.data.remote.google
 
+import com.aurora.gplayapi.model.AppFile
+import com.aurora.gplayapi.model.Delivery
+import com.aurora.gplayapi.model.DeliveryEncryption
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -57,8 +60,33 @@ class GooglePlayDeliveryTest {
     }
 
     @Test
-    fun rejectsChangedOrUnknownVersionSizeAndId() {
-        assertFailsWith<IllegalArgumentException> { verify(actualVersion = 0) }
+    fun splitDeliveryWithoutServedVersionKeepsTheRequestedVersion() {
+        val snapshot = desktopGooglePlaySnapshot()
+        val base = AppFile(name = "base.apk", size = 200, sha256 = sha256)
+        val split = AppFile(name = "config.en.apk", type = AppFile.Type.SPLIT, size = 123, sha1 = sha1)
+        val delivery = Delivery(files = listOf(base, split))
+        fun release(response: Delivery) = response.toGooglePlayRelease("com.example.app", 42, 1, snapshot)
+
+        val result = release(delivery)
+        assertEquals(42L, result.versionCode)
+        assertEquals(listOf("base", "split:config.en"), result.files.map { it.splitId })
+        assertEquals(result, release(delivery.copy(versionCode = 42)))
+        assertFailsWith<IllegalArgumentException> { release(delivery.copy(versionCode = 43)) }
+        assertFailsWith<IllegalArgumentException> { release(delivery.copy(encryption = DeliveryEncryption())) }
+        assertFailsWith<IllegalArgumentException> { release(delivery.copy(files = listOf(split))) }
+    }
+
+    @Test
+    fun omittedServedVersionStillRequiresThePinnedFileIdentity() {
+        assertEquals(0, verify(actualVersion = 0))
+        assertFailsWith<IllegalArgumentException> { verify(actualVersion = 0, checksum = "0".repeat(64)) }
+        assertFailsWith<IllegalArgumentException> { verify(actualVersion = 0, size = 124) }
+        assertFailsWith<IllegalArgumentException> { verify(actualVersion = 0, splitId = "base") }
+    }
+
+    @Test
+    fun rejectsChangedVersionInvalidRequestSizeAndId() {
+        assertFailsWith<IllegalArgumentException> { verify(actualVersion = -1) }
         assertFailsWith<IllegalArgumentException> { verify(actualVersion = 43) }
         assertFailsWith<IllegalArgumentException> { verify(version = 0, actualVersion = 0) }
         assertFailsWith<IllegalArgumentException> { verify(size = 0) }

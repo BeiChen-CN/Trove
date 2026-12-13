@@ -2,7 +2,6 @@ package com.app.market.data.install.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
@@ -65,7 +64,7 @@ internal class SingleArtifactDownload(private val http: HttpClient) {
         }
         val resume = saved
         if (offset > 0) onBytes(offset)
-        return http.prepareGet(url) {
+        return http.getPackage(url, {
             headers.forEach { (name, value) ->
                 if (listOf(HttpHeaders.Host, HttpHeaders.ContentLength, HttpHeaders.Range, HttpHeaders.IfRange, HttpHeaders.AcceptEncoding)
                         .none { name.equals(it, ignoreCase = true) }) header(name, value)
@@ -75,11 +74,11 @@ internal class SingleArtifactDownload(private val http: HttpClient) {
                 header(HttpHeaders.Range, "bytes=$offset-")
                 header(HttpHeaders.IfRange, requireNotNull(resume).etag)
             }
-        }.execute { response ->
+        }) { response ->
             if (response.request.url.protocol != URLProtocol.HTTPS) throw IOException("Package redirect left HTTPS")
             val encoding = response.headers[HttpHeaders.ContentEncoding]
             if (encoding != null && !encoding.equals("identity", true)) throw StaleSingleArtifact()
-            val resolvedUrl = response.request.url.toString()
+            val resolvedUrl = packageResourceIdentity(url, response.request.url.toString())
             val responseTag = response.headers[HttpHeaders.ETag]
             val total: Long?
             if (offset > 0) {

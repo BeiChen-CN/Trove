@@ -2,8 +2,13 @@ package com.app.market.data.remote.fdroid
 
 import com.app.market.domain.exception.MarketException
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.retry
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.Dispatchers
@@ -13,10 +18,20 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.jar.JarFile
 
-internal suspend fun signedFdroidEntry(client: HttpClient, base: String, fingerprint: String): String = withContext(Dispatchers.IO) {
+internal suspend fun signedFdroidEntry(
+    client: HttpClient,
+    base: String,
+    fingerprint: String,
+    mirrorFallback: Boolean = false,
+): String = withContext(Dispatchers.IO) {
     val file = File.createTempFile("trove-fdroid-entry", ".jar")
     try {
-        file.outputStream().use { client.readFdroidFile("$base/entry.jar", it, 1024 * 1024L) }
+        file.outputStream().use { output ->
+            client.readFdroidFile("$base/entry.jar", output, 1024 * 1024L) {
+                fdroidEntryRequest()
+                if (mirrorFallback) retry { noRetry() }
+            }
+        }
         verifyFdroidEntry(file, fingerprint)
     } finally {
         file.delete()
@@ -42,8 +57,23 @@ internal fun verifyFdroidEntry(file: File, fingerprint: String): String = JarFil
     buffer.decodeToString(endIndex = size, throwOnInvalidSequence = true)
 }
 
-internal suspend fun HttpClient.readFdroidFile(url: String, output: OutputStream, limit: Long) {
-    prepareGet(url).execute { response ->
+/** 入口文件仅几 KB，尽早为不可达站点留出切换镜像或使用缓存的时间。 */
+internal fun HttpRequestBuilder.fdroidEntryRequest() {
+    header(HttpHeaders.UserAgent, FdroidApiUserAgent)
+    timeout {
+        connectTimeoutMillis = 5_000
+        requestTimeoutMillis = 8_000
+        socketTimeoutMillis = 8_000
+    }
+}
+
+internal suspend fun HttpClient.readFdroidFile(
+    url: String,
+    output: OutputStream,
+    limit: Long,
+    configure: HttpRequestBuilder.() -> Unit,
+) {
+    prepareGet(url, configure).execute { response ->
         if (!response.status.isSuccess()) throw MarketException("F-Droid repository request failed: HTTP ${response.status.value}")
         val channel = response.bodyAsChannel()
         val buffer = ByteArray(64 * 1024)

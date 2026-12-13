@@ -21,6 +21,7 @@ import com.app.market.data.install.backend.StandardInstallerBackend
 import com.app.market.data.install.backend.root.RootBinderBridge
 import com.app.market.data.install.network.ArtifactSourceReader
 import com.app.market.data.install.network.InstallHttpClient
+import com.app.market.data.install.network.SystemPackageDownloader
 import com.app.market.data.install.platform.InstallResultHandler
 import com.app.market.data.install.platform.InstallTaskProcessor
 import com.app.market.data.install.platform.PackageChangeHandler
@@ -45,6 +46,8 @@ import com.app.market.data.remote.xiaomi.platform.XiaomiDeviceIdentityDataSource
 import com.app.market.data.repository.AndroidDownloadDataSource
 import com.app.market.data.repository.AndroidInstallerDiscoveryRepositoryImpl
 import com.app.market.data.repository.InstallerPreferencesRepositoryImpl
+import com.app.market.data.repository.DiagnosticLogRepositoryImpl
+import com.app.market.domain.repository.DiagnosticLogRepository
 import com.app.market.data.repository.PackageRepositoryImpl
 import com.app.market.data.repository.SavedPackageRepositoryImpl
 import com.app.market.domain.repository.InstallRepository
@@ -81,7 +84,11 @@ internal actual val platformDataModule: Module = module {
     }
     single<ReleaseApkInspector> { JvmReleaseApkInspector(get()) }
     single<FdroidIndexCache>(named("izzy")) { JvmFdroidIndexCache(File(get<Context>().cacheDir, "izzyondroid"), get(), IzzyApiConfig) }
-    single { createAndroidHttpClient() }
+    single { createAndroidHttpClient(get()) }
+    single<DiagnosticLogRepository>(createdAtStart = true) {
+        val context = get<Context>()
+        DiagnosticLogRepositoryImpl(get()) { File(context.noBackupFilesDir, "diagnostics") }
+    }
     single<CustomFdroidApiFactory> { JvmCustomFdroidApiFactory(get(), File(get<Context>().cacheDir, "fdroid-custom")) }
     single<FdroidIndexCache> { JvmFdroidIndexCache(File(get<Context>().cacheDir, "fdroid"), get(), get()) }
     singleOf(::PreferencesDataSourceImpl) {
@@ -106,6 +113,7 @@ internal actual val platformDataModule: Module = module {
     singleOf(::MediaStorePackageStore)
     singleOf(::ArtifactStagingStore)
     singleOf(::InstallHttpClient)
+    singleOf(::SystemPackageDownloader)
     singleOf(::DeltaFallbackBus)
     singleOf(::ArtifactSourceReader)
     singleOf(::PackageStagingDownloader)

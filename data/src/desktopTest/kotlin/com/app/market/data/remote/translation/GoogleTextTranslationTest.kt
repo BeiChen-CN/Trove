@@ -1,6 +1,7 @@
 package com.app.market.data.remote.translation
 
 import com.app.market.domain.exception.MarketException
+import com.app.market.domain.repository.TranslationSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -43,7 +44,7 @@ class GoogleTextTranslationTest {
             }
         }.use { client ->
             withTranslation(client) { service ->
-                assertEquals(original.replace("Hello", "您好").replace("Use", "請使用"), service.translate(original, "zh-TW"))
+                assertEquals(original.replace("Hello", "您好").replace("Use", "請使用"), service.translate(original, "zh-TW", TranslationSettings()))
             }
         }
         assertEquals(1, calls)
@@ -60,12 +61,12 @@ class GoogleTextTranslationTest {
         }).use { client ->
             withTranslation(client) { service ->
                 val code = "~~~text\nDo not translate\n~~~"
-                assertEquals(code, service.translate(code, "en"))
+                assertEquals(code, service.translate(code, "en", TranslationSettings()))
                 assertEquals(0, calls)
                 val original = "Sentence with an emoji 👋 and a link [docs](https://example.org/guide).\n".repeat(55)
-                assertEquals(original, service.translate(original, "en"))
+                assertEquals(original, service.translate(original, "en", TranslationSettings()))
                 assertTrue(calls > 1)
-                assertFailsWith<MarketException> { service.translate("x".repeat(24_001), "en") }
+                assertFailsWith<MarketException> { service.translate("x".repeat(24_001), "en", TranslationSettings()) }
             }
         }
     }
@@ -81,21 +82,12 @@ class GoogleTextTranslationTest {
             }
         }).use { client ->
             withTranslation(client) { service ->
-                assertFailsWith<MarketException> { service.translate("Use `run()`", "en") }
-                assertFailsWith<MarketException> { service.translate("Hello", "en") }
-                assertFailsWith<CancellationException> { service.translate("Hello", "en") }
+                assertFailsWith<MarketException> { service.translate("Use `run()`", "en", TranslationSettings()) }
+                assertFailsWith<MarketException> { service.translate("Hello", "en", TranslationSettings()) }
+                assertFailsWith<CancellationException> { service.translate("Hello", "en", TranslationSettings()) }
             }
         }
         assertEquals(3, calls)
-    }
-
-    private suspend fun withTranslation(client: HttpClient, block: suspend (GoogleTextTranslation) -> Unit) {
-        val service = GoogleTextTranslation(client)
-        try {
-            block(service)
-        } finally {
-            service.close()
-        }
     }
 
     private fun result(text: String): String = "[[[${JsonPrimitive(text)}]]]"

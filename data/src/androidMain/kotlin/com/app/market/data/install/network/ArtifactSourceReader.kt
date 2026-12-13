@@ -6,6 +6,7 @@ import com.app.market.data.install.patch.DeltaPatchEngine
 import com.app.market.data.install.storage.MediaStorePackageStore
 import com.app.market.data.platform.debugLog
 import com.app.market.domain.model.install.InstallArtifact
+import com.app.market.domain.model.install.InstallRequest
 import com.app.market.domain.model.install.InstallFailureCode
 import com.app.market.domain.model.install.InstallSource
 import com.app.market.domain.repository.InstallerPreferencesRepository
@@ -25,22 +26,31 @@ internal class ArtifactSourceReader(
     private val packageStore: MediaStorePackageStore,
     private val deltaFallbacks: DeltaFallbackBus,
     private val preferences: InstallerPreferencesRepository,
+    private val system: SystemPackageDownloader,
 ) {
     private val parallelDownload = ParallelArtifactDownload(http.client)
     private val singleDownload = SingleArtifactDownload(http.client)
-    private val googlePlayDownload = GooglePlayArtifactDownloader()
+    private val googlePlayDownload = GooglePlayArtifactDownloader(http.client)
     /**
      * 确保 [artifact] 完整落在 [target]（增量补丁暂存在 [patchTarget]）；已有字节走 Range 续传。
      * [onProgress] 同时回调已传输字节与当前分母——增量降级为全量时分母会从补丁大小切到整包大小。
      */
     suspend fun stage(
+        request: InstallRequest,
         artifact: InstallArtifact,
         target: File,
         patchTarget: File,
         onProgress: suspend (transferred: Long, total: Long) -> Unit,
     ) {
         when (val source = artifact.source) {
-            is InstallSource.Remote -> stageRemote(source, target, artifact.size, artifact.checksum) { bytes ->
+            is InstallSource.Remote -> if (system.stageIfEligible(request, target, onProgress)) {
+                try {
+                    verifyStaged(target, artifact)
+                } catch (error: InstallPipelineException) {
+                    target.delete()
+                    throw error
+                }
+            } else stageRemote(source, target, artifact.size, artifact.checksum) { bytes ->
                 onProgress(bytes, artifact.size)
             }
 
@@ -220,7 +230,7 @@ internal class ArtifactSourceReader(
         val synthesized = File(target.parentFile, "${target.name}.delta.tmp")
         try {
             DeltaPatchEngine.synthesize(source, patchTarget, synthesized)
-            verifySynthesized(synthesized, artifact)
+            verifyStaged(synthesized, artifact)
             target.delete()
             if (!synthesized.renameTo(target)) {
                 throw InstallPipelineException(InstallFailureCode.STORAGE, "Unable to finalize synthesized APK")
@@ -238,7 +248,7 @@ internal class ArtifactSourceReader(
         return digestMatches(digest, checksum)
     }
 
-    private suspend fun verifySynthesized(file: File, artifact: InstallArtifact) {
+    private suspend fun verifyStaged(file: File, artifact: InstallArtifact) {
         if (artifact.size > 0L && file.length() != artifact.size) {
             throw InstallPipelineException(
                 InstallFailureCode.INTEGRITY,

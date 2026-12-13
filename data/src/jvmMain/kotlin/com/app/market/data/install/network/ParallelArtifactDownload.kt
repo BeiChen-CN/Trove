@@ -1,8 +1,9 @@
 package com.app.market.data.install.network
 
+import com.app.market.domain.model.download.DownloadRange
+import kotlin.coroutines.coroutineContext
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
@@ -114,6 +115,17 @@ internal class ParallelArtifactDownload(private val http: HttpClient) {
         val restoredBytes = progress.sum()
         if (restoredBytes > 0) onBytes(restoredBytes)
         val lock = Mutex()
+        val observer = coroutineContext[RangeObserver]
+        val retries = BooleanArray(count)
+        var lastReport = 0L
+        suspend fun report(force: Boolean) {
+            if (observer == null) return
+            val now = System.nanoTime()
+            if (!force && now - lastReport < 200_000_000L) return
+            lastReport = now
+            observer.report(parts.mapIndexed { i, part -> DownloadRange(progress[i], part.length, retries[i]) })
+        }
+        report(true)
         try {
             coroutineScope {
                 parts.mapIndexed { index, part -> async {
@@ -129,6 +141,9 @@ internal class ParallelArtifactDownload(private val http: HttpClient) {
                                     updated[index] += written
                                     saveCheckpoint(dir, fingerprint, updated)
                                     updated.copyInto(progress)
+                                    val recovered = retries[index]
+                                    retries[index] = false
+                                    report(recovered || progress[index] == part.length)
                                     onBytes(progress.sum())
                                 }
                             }
@@ -140,6 +155,10 @@ internal class ParallelArtifactDownload(private val http: HttpClient) {
                         } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
                             throw e
                         } catch (e: Exception) {
+                            lock.withLock {
+                                retries[index] = true
+                                report(true)
+                            }
                             if (++failures >= 3) throw e
                         }
                     }
@@ -151,11 +170,15 @@ internal class ParallelArtifactDownload(private val http: HttpClient) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: RangeUnsupported) {
+            retries.fill(false)
             clear(target)
             return false
         } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            retries.fill(false)
             clear(target)
             return false
+        } finally {
+            if (!retries.any { it }) observer?.report(emptyList())
         }
     }
 
@@ -184,31 +207,31 @@ internal class ParallelArtifactDownload(private val http: HttpClient) {
     }
 
     private suspend fun probe(url: String, headers: Map<String, String>): Probe? =
-        http.prepareGet(url) {
+        http.getPackage(url, {
             headers.forEach { (k, v) -> if (k.lowercase() !in EXCLUDED_HEADERS) header(k, v) }
             header(HttpHeaders.AcceptEncoding, "identity")
             header(HttpHeaders.Range, "bytes=0-0")
-        }.execute { response ->
+        }) { response ->
             if (response.request.url.protocol != URLProtocol.HTTPS || response.status != HttpStatusCode.PartialContent ||
-                response.headers[HttpHeaders.ContentEncoding]?.let { !it.equals("identity", ignoreCase = true) } == true) return@execute null
-            val match = RANGE.matchEntire(response.headers[HttpHeaders.ContentRange].orEmpty()) ?: return@execute null
-            if (match.groupValues[1] != "0" || match.groupValues[2] != "0") return@execute null
-            val size = match.groupValues[3].toLongOrNull() ?: return@execute null
-            Probe(size, response.headers[HttpHeaders.ETag], response.request.url.toString())
+                response.headers[HttpHeaders.ContentEncoding]?.let { !it.equals("identity", ignoreCase = true) } == true) return@getPackage null
+            val match = RANGE.matchEntire(response.headers[HttpHeaders.ContentRange].orEmpty()) ?: return@getPackage null
+            if (match.groupValues[1] != "0" || match.groupValues[2] != "0") return@getPackage null
+            val size = match.groupValues[3].toLongOrNull() ?: return@getPackage null
+            Probe(size, response.headers[HttpHeaders.ETag], packageResourceIdentity(url, response.request.url.toString()))
         }
 
     private suspend fun fetch(
         url: String, headers: Map<String, String>, probe: Probe, data: File,
         start: Long, end: Long, etag: String, onProgress: suspend (RandomAccessFile, Long) -> Unit,
     ) {
-        http.prepareGet(url) {
+        http.getPackage(url, {
             headers.forEach { (k, v) -> if (k.lowercase() !in EXCLUDED_HEADERS) header(k, v) }
             header(HttpHeaders.AcceptEncoding, "identity")
             header(HttpHeaders.Range, "bytes=$start-$end")
             header(HttpHeaders.IfRange, etag)
-        }.execute { response ->
+        }) { response ->
             // 强 ETag 只在同一资源范围内有效，重定向到另一资源时不能据此拼接分片。
-            if (response.request.url.protocol != URLProtocol.HTTPS || response.request.url.toString() != probe.resolvedUrl ||
+            if (response.request.url.protocol != URLProtocol.HTTPS || packageResourceIdentity(url, response.request.url.toString()) != probe.resolvedUrl ||
                 response.status != HttpStatusCode.PartialContent ||
                 response.headers[HttpHeaders.ContentEncoding]?.let { !it.equals("identity", ignoreCase = true) } == true) throw RangeUnsupported()
             val match = RANGE.matchEntire(response.headers[HttpHeaders.ContentRange].orEmpty()) ?: throw RangeUnsupported()
