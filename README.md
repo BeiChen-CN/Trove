@@ -4,7 +4,6 @@
 
 当前版本 **3.1.0（249）**。[更新日志](.github/release-notes/v3.1.0.md)
 
-> [!NOTE]
 >
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.12.0-blue?logo=jetpackcompose)](https://github.com/JetBrains/compose-multiplatform)
