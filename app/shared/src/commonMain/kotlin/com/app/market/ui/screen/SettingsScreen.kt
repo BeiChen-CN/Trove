@@ -156,12 +156,19 @@ internal fun SettingsTab(
         onClick = { backgroundUpdatesDialog = true },
     ).takeIf { backgroundUpdateSettings != null }
 
+    val githubAccountSetting = SettingsSearchEntry.Link(
+        title = stringResource(Res.string.github_login),
+        summary = if (releaseTokenState.loggedIn) {
+            stringResource(Res.string.github_login_signed_in, releaseTokenState.login.ifBlank { "-" })
+        } else stringResource(Res.string.github_login_summary),
+        onClick = { githubLogin = true },
+    )
     val engineSetting = if (appManagementSupported) SettingsSearchEntry.Switch(
         stringResource(Res.string.system_downloader), stringResource(Res.string.system_downloader_summary),
         installerState.systemDownloadEnabled, installerSettingsViewModel::setSystemDownloadEnabled,
     ) else null
     val searchEntries = listOfNotNull(searchSourcesSetting, proxySetting, engineSetting, favoritesSetting, customRepositoriesSetting,
-        translationSetting, logSetting, backupSetting, backgroundUpdatesSetting, languageSetting) + settingsSearchEntries(
+        translationSetting, logSetting, backupSetting, backgroundUpdatesSetting, languageSetting, githubAccountSetting) + settingsSearchEntries(
         features = features,
         updatesState = updatesState,
         installerState = installerState,
@@ -173,8 +180,6 @@ internal fun SettingsTab(
         searchDiagnostics = searchDiagnostics,
         onOpenDiagnostics = { showDiagnostics = true },
         updatesViewModel = updatesViewModel,
-        githubLoggedIn = releaseTokenState.loggedIn,
-        githubLoginName = releaseTokenState.login,
         onNavigateTheme = onNavigateTheme,
         onNavigateDeviceProfile = onNavigateDeviceProfile,
         onNavigateInstaller = onNavigateInstaller,
@@ -184,7 +189,6 @@ internal fun SettingsTab(
         onNavigateIgnored = onNavigateIgnored,
         onNavigateManualUpdate = onNavigateManualUpdate,
         onNavigateAbout = onNavigateAbout,
-        onOpenGithubLogin = { githubLogin = true },
         onOpenGithubMirror = { githubMirrorDialog = true },
     )
 
@@ -299,17 +303,7 @@ internal fun SettingsTab(
                         ArrowPreference(title = stringResource(Res.string.device_profile), summary = stringResource(Res.string.device_profile_summary),
                             onClick = onNavigateDeviceProfile)
                     })
-                    add(SettingsRow("github-login") {
-                        ArrowPreference(
-                            title = stringResource(Res.string.github_login),
-                            summary = if (releaseTokenState.loggedIn) {
-                                stringResource(Res.string.github_login_signed_in, releaseTokenState.login.ifBlank { "-" })
-                            } else {
-                                stringResource(Res.string.github_login_summary)
-                            },
-                            onClick = { githubLogin = true },
-                        )
-                    })
+                    add(SettingsRow("github-login") { SettingsSearchRow(githubAccountSetting) })
                 })
                 SettingsCategory.UPDATES -> settingsRows(buildList {
                     backgroundUpdatesSetting?.let { setting ->
@@ -597,7 +591,7 @@ internal fun SettingsTab(
     }
     if (pinsPicker) PinnedSourcesDialog(features.preferredUpdateSources, updatesViewModel::setPreferredUpdateSource, { pinsPicker = false })
     if (githubLogin) {
-        GitHubLoginDialog(show = true, repository = releaseToken, onDismissRequest = { githubLogin = false })
+        GitHubLoginDialog(repository = releaseToken, onDismissRequest = { githubLogin = false })
     }
     if (githubMirrorDialog) {
         GithubMirrorDialog(features.githubReleaseMirror, updatesViewModel::setGithubReleaseMirror) { githubMirrorDialog = false }
@@ -692,8 +686,6 @@ private fun settingsSearchEntries(
     searchDiagnostics: Boolean,
     onOpenDiagnostics: () -> Unit,
     updatesViewModel: UpdatesViewModel,
-    githubLoggedIn: Boolean,
-    githubLoginName: String,
     onNavigateTheme: () -> Unit,
     onNavigateDeviceProfile: () -> Unit,
     onNavigateInstaller: () -> Unit,
@@ -703,7 +695,6 @@ private fun settingsSearchEntries(
     onNavigateIgnored: () -> Unit,
     onNavigateManualUpdate: () -> Unit,
     onNavigateAbout: () -> Unit,
-    onOpenGithubLogin: () -> Unit,
     onOpenGithubMirror: () -> Unit,
 ): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry.Dropdown(
@@ -725,12 +716,6 @@ private fun settingsSearchEntries(
     SettingsSearchEntry.Link(stringResource(Res.string.ignored_apps), stringResource(Res.string.ignored_apps_summary), onNavigateIgnored),
     SettingsSearchEntry.Link(stringResource(Res.string.manual_update), stringResource(Res.string.manual_update_summary), onNavigateManualUpdate),
     SettingsSearchEntry.Link(stringResource(Res.string.about), stringResource(Res.string.about_summary), onNavigateAbout),
-    SettingsSearchEntry.Link(
-        stringResource(Res.string.github_login),
-        if (githubLoggedIn) stringResource(Res.string.github_login_signed_in, githubLoginName.ifBlank { "-" })
-        else stringResource(Res.string.github_login_summary),
-        onOpenGithubLogin,
-    ),
     SettingsSearchEntry.Switch(
         stringResource(Res.string.recommendation_updates),
         stringResource(Res.string.recommendation_updates_summary),

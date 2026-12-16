@@ -6,11 +6,13 @@ import com.app.market.domain.exception.MarketException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
+import io.ktor.client.request.forms.submitForm
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import io.ktor.http.Parameters
+import io.ktor.http.ParametersBuilder
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,15 +35,21 @@ internal class GithubDeviceFlow(private val client: HttpClient) {
     /** 第一步：申请设备码。 */
     suspend fun start(): DeviceCodeStart {
         val response = postForm("$GITHUB_WEB/login/device/code") {
-            setBody("client_id=$CLIENT_ID&scope=read%3Auser")
+            append("scope", "read:user")
         }
         val body = parse(response, "申请设备码")
+        val userCode = body.fdjString("user_code")
+        val deviceCode = body.fdjString("device_code")
+        val expiresIn = body.fdjLong("expires_in", DEFAULT_EXPIRES_IN.toLong()).toInt()
+        if (userCode.isBlank() || deviceCode.isBlank() || expiresIn <= 0) {
+            throw MarketException("GitHub did not return a valid device code")
+        }
         return DeviceCodeStart(
-            userCode = body.fdjString("user_code"),
-            deviceCode = body.fdjString("device_code"),
-            verifyUrl = body.fdjString("verification_uri").ifBlank { VERIFY_URL },
+            userCode = userCode,
+            deviceCode = deviceCode,
+            verifyUrl = VERIFY_URL,
             intervalSeconds = body.fdjLong("interval", DEFAULT_INTERVAL.toLong()).toInt().coerceAtLeast(1),
-            expiresIn = body.fdjLong("expires_in", DEFAULT_EXPIRES_IN.toLong()).toInt(),
+            expiresIn = expiresIn,
         )
     }
 
@@ -50,19 +58,19 @@ internal class GithubDeviceFlow(private val client: HttpClient) {
      *
      * @return (access_token, 登录名)；过期或被拒绝时抛 [MarketException]。
      */
-    suspend fun awaitToken(start: DeviceCodeStart, onPoll: (attempt: Int) -> Unit = {}): Pair<String, String> {
+    suspend fun awaitToken(start: DeviceCodeStart, onWaiting: (seconds: Int) -> Unit = {}): Pair<String, String> {
         var interval = start.intervalSeconds
-        var attempt = 0
-        val deadline = start.expiresIn.coerceAtLeast(1)
-        while (attempt * interval < deadline) {
-            onPoll(attempt)
-            delay(interval * 1000L)
-            attempt++
+        var waited = 0
+        while (waited < start.expiresIn) {
+            // slow_down 只延长后续轮询间隔，已等待的时间不能按新间隔重新计算。
+            repeat(minOf(interval, start.expiresIn - waited)) {
+                delay(1000L)
+                onWaiting(++waited)
+            }
+            if (waited >= start.expiresIn) break
             val response = postForm("$GITHUB_WEB/login/oauth/access_token") {
-                setBody(
-                    "client_id=$CLIENT_ID&device_code=${start.deviceCode}" +
-                        "&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code",
-                )
+                append("device_code", start.deviceCode)
+                append("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
             }
             val body = parse(response, "换取令牌")
             val token = body.fdjString("access_token")
@@ -91,13 +99,18 @@ internal class GithubDeviceFlow(private val client: HttpClient) {
         return login
     }
 
-    private suspend fun postForm(url: String, configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit): HttpResponse {
-        val response = runCatching { client.post(url) { header(HttpHeaders.UserAgent, "Trove"); configure() } }
-            .getOrElse { throw MarketException("GitHub 登录请求失败：${it.message}") }
-        return response
-    }
+    // GitHub 默认可返回表单编码，显式要求 JSON，避免把成功响应当成解析错误。
+    private suspend fun postForm(url: String, configure: ParametersBuilder.() -> Unit): HttpResponse =
+        client.submitForm(url, Parameters.build {
+            append("client_id", CLIENT_ID)
+            configure()
+        }) {
+            header(HttpHeaders.UserAgent, "Trove")
+            header(HttpHeaders.Accept, "application/json")
+        }
 
     private suspend fun parse(response: HttpResponse, step: String): JsonObject {
+        if (!response.status.isSuccess()) throw MarketException("GitHub HTTP ${response.status.value}")
         val text = response.bodyAsText()
         val element = runCatching { json.parseToJsonElement(text) }
             .getOrElse { throw MarketException("$step 响应格式无效") }

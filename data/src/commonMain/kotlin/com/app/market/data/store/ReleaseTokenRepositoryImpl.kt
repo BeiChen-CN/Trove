@@ -82,7 +82,7 @@ internal class ReleaseTokenRepositoryImpl(
                 intervalSeconds = start.intervalSeconds,
                 expiresIn = start.expiresIn,
             ),
-            onPoll = { attempt -> onWaiting(attempt * start.intervalSeconds) },
+            onWaiting = onWaiting,
         )
         // 复用手动登录的校验 + 落盘路径；awaitToken 已用 /user 校验过令牌，这里直接保存。
         preferences.put(Token, token)

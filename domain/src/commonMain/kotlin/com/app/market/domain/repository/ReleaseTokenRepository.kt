@@ -62,7 +62,7 @@ interface ReleaseTokenRepository {
     /**
      * 设备码登录的第二步：轮询等待用户授权，成功后校验并保存令牌。
      *
-     * 每次轮询前回调 [onWaiting]，参数为已等待的秒数，UI 可用于进度展示。
+     * 轮询间隔内每秒回调 [onWaiting]，参数为累计等待秒数。
      *
      * @return 授权完成后的 GitHub 登录名。
      * @throws MarketException 设备码过期、授权被拒绝或网络异常时抛出。
