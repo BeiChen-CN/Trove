@@ -300,6 +300,24 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
         supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
         reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = true,
         supportsHistoricalVersions = true,
+    )),
+
+    // 葫芦侠：游戏与 MOD/折扣版为主，搜索响应直带下载链；无更新协议
+    HULUXIA("huluxia", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
+    )),
+
+    // 虫虫助手：App 网关搜索，下载直链在响应内；无更新协议
+    CCPLAY("ccplay", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
+    )),
+
+    // 光环助手：公开搜索 JSON，下载直链在响应内；无更新协议
+    GHZS("ghzs", SourceCapabilities(
+        supportsComments = false, supportsSameDeveloperApps = false, prefersOpenLinkLaunch = false,
+        reportsDeltaSize = false, supportsTodayFeed = false, todayFullCoverOverlay = false, supportsUpdates = false,
     ));
 
     companion object {

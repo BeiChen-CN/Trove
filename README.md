@@ -2,7 +2,7 @@
 
 **Trove** 是基于 **Kotlin Multiplatform** 的现代化跨平台应用商店，支持 **Android** 与 **Desktop (JVM)**。采用 **miuix** 设计语言，拥有流畅优雅的视觉交互，聚合多家主流应用源。
 
-当前版本 **3.1.1（250）**。[更新日志](.github/release-notes/v3.1.1.md)
+当前版本 **3.1.0（249）**。[更新日志](.github/release-notes/v3.1.0.md)
 
 >
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.10-blue.svg?logo=kotlin)](https://kotlinlang.org)
@@ -121,6 +121,9 @@
 | **Google Play**            |  `google`   |     ✅      |    ✅    |    ❌    |    ✅    |     ❌      |    ❌    |    —     |    —     |
 | **Aptoide**                |  `aptoide`  |     ✅      |    ❌    |    ❌    |    ❌    |     ❌      |    ❌    |    —     |    —     |
 | **APKPure**                |  `apkpure`  | 网页来源，受站点访问验证影响 | ❌ | ❌ | ❌ | ❌ | ❌ | — | — |
+| **葫芦侠** (Huluxia)       |  `huluxia`  |     ✅      |    ❌    |    ❌    |    ❌    |     ❌      |    ❌    |    —     |    —     |
+| **虫虫助手** (Ccplay)      |  `ccplay`   |     ✅      |    ❌    |    ❌    |    ❌    |     ❌      |    ❌    |    —     |    —     |
+| **光环助手** (Ghzs)        |   `ghzs`    |     ✅      |    ❌    |    ❌    |    ❌    |     ❌      |    ❌    |    —     |    —     |
 
 ---
 

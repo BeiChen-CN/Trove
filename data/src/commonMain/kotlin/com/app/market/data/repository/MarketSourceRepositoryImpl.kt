@@ -5,6 +5,9 @@ import com.app.market.data.platform.ProxySource
 import com.app.market.data.platform.withProxySource
 import kotlinx.coroutines.flow.flowOn
 import com.app.market.data.remote.apkpure.ApkPureApi
+import com.app.market.data.remote.ccplay.CcplayApi
+import com.app.market.data.remote.ghzs.GhzsApi
+import com.app.market.data.remote.huluxia.HuluxiaApi
 import com.app.market.data.remote.game4399.Game4399Api
 import com.app.market.data.remote.aptoide.AptoideApi
 import com.app.market.data.remote.google.GooglePlayHistory
@@ -86,6 +89,9 @@ internal class MarketSourceRepositoryImpl(
     private val googleHistory: GooglePlayHistory,
     private val aptoide: AptoideApi,
     private val apkPure: ApkPureApi,
+    private val huluxia: HuluxiaApi,
+    private val ccplay: CcplayApi,
+    private val ghzs: GhzsApi,
     private val detailCache: AppDetailCache,
     private val githubCatalog: GithubRankingCatalog,
     private val customFdroid: com.app.market.data.remote.fdroid.CustomFdroidSource,
@@ -121,6 +127,9 @@ internal class MarketSourceRepositoryImpl(
         AppSource.GOOGLE -> google.search(keyword, page)
         AppSource.APTOIDE -> aptoide.search(keyword, page)
         AppSource.APKPURE -> apkPure.search(keyword, page)
+        AppSource.HULUXIA -> huluxia.search(keyword, page)
+        AppSource.CCPLAY -> ccplay.search(keyword, page)
+        AppSource.GHZS -> ghzs.search(keyword, page)
     }
 
     override suspend fun categoryApps(
@@ -237,6 +246,9 @@ internal class MarketSourceRepositoryImpl(
         AppSource.GOOGLE -> googleDetailWithVersion(packageName, google.detail(packageName), googleDelivery::queryVersion)
         AppSource.APTOIDE -> aptoide.detail(packageName)
         AppSource.APKPURE -> apkPure.detail(packageName, externalQuery.orEmpty())
+        AppSource.HULUXIA -> huluxia.detail(appId, packageName)
+        AppSource.CCPLAY -> ccplay.detail(appId, packageName)
+        AppSource.GHZS -> ghzs.detail(appId, packageName)
     }
 
     override suspend fun appComments(source: AppSource, app: MarketAppInfo): AppComments = withProxySource(source) {
@@ -324,6 +336,9 @@ internal class MarketSourceRepositoryImpl(
         AppSource.GOOGLE -> googleDelivery.downloadMeta(app)
         AppSource.APTOIDE -> aptoide.downloadMeta(app)
         AppSource.APKPURE -> apkPure.downloadMeta(app)
+        AppSource.HULUXIA -> huluxia.downloadMeta(app)
+        AppSource.CCPLAY -> ccplay.downloadMeta(app)
+        AppSource.GHZS -> ghzs.downloadMeta(app)
     }
 
     override suspend fun downloadUpdateMeta(source: AppSource, app: MarketAppInfo): DownloadMeta =
@@ -360,6 +375,8 @@ internal class MarketSourceRepositoryImpl(
         AppSource.GOOGLE -> googleDelivery.downloadMeta(app)
         AppSource.APTOIDE -> aptoide.downloadMeta(app)
         AppSource.APKPURE -> apkPure.downloadMeta(app)
+        // 三个新源无更新协议，更新元数据回退小米解析。
+        AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS -> market.downloadUpdateMeta(app.onXiaomi())
     }
 
     override suspend fun loadReconciledCachedUpdates(): List<MarketAppInfo> =
@@ -388,7 +405,7 @@ internal class MarketSourceRepositoryImpl(
         AppSource.GITHUB, AppSource.GITLAB -> flow { emit(releases.checkUpdates(source)) }
         AppSource.LSPOSED -> flow { emit(lsposed.checkUpdates()) }
         // 无更新协议，能力位已保证不会被选为更新来源。
-        AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE -> flow { emit(emptyList()) }
+        AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE, AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS -> flow { emit(emptyList()) }
         AppSource.GOOGLE -> flow { emit(googleDelivery.checkUpdates()) }
     }.flowOn(ProxySource(source))
 
@@ -416,7 +433,7 @@ internal class MarketSourceRepositoryImpl(
             AppSource.LSPOSED -> lsposed.checkManualUpdate(request)
             AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS -> market.checkManualUpdate(request)
             AppSource.GOOGLE -> googleDelivery.checkManualUpdate(request)
-            AppSource.GAME4399, AppSource.APTOIDE, AppSource.APKPURE -> ManualUpdateResult(ManualUpdateStatus.NOT_FOUND)
+            AppSource.GAME4399, AppSource.APTOIDE, AppSource.APKPURE, AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS -> ManualUpdateResult(ManualUpdateStatus.NOT_FOUND)
         }
     }
 
@@ -424,7 +441,7 @@ internal class MarketSourceRepositoryImpl(
         when (source) {
             AppSource.OPPO -> oppo.beautyFeed(page, pageSize)
             // 无独立今日内容的来源回退小米商店今日。
-            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
+            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE, AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS ->
                 today.goldMiFeed(page, pageSize)
             AppSource.FDROID_CUSTOM, AppSource.GAME4399 -> today.goldMiFeed(page, pageSize)
 
@@ -436,7 +453,7 @@ internal class MarketSourceRepositoryImpl(
     override suspend fun todayArticle(source: AppSource, rId: String): TodayArticle = withProxySource(source) {
         when (source) {
             AppSource.OPPO -> oppo.beautyArticle(rId)
-            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE ->
+            AppSource.XIAOMI, AppSource.WANDOUJIA, AppSource.SAMSUNG, AppSource.HUAWEI, AppSource.HONOR, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.FDROID, AppSource.FDROID_TUNA, AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.GITHUB, AppSource.GITLAB, AppSource.LSPOSED, AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.GOOGLE, AppSource.APTOIDE, AppSource.APKPURE, AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS ->
                 today.todayArticle(rId)
             AppSource.FDROID_CUSTOM, AppSource.GAME4399 -> today.todayArticle(rId)
 

@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import com.app.market.domain.model.market.AppSource
 import com.app.market.resources.Res
 import com.app.market.resources.source_apkpure
+import com.app.market.resources.source_ccplay
+import com.app.market.resources.source_ghzs
+import com.app.market.resources.source_huluxia
 import com.app.market.resources.source_aptoide
 import com.app.market.resources.source_google
 import com.app.market.resources.source_fdroid
@@ -61,4 +64,7 @@ fun appSourceLabel(source: AppSource): String = when (source) {
     AppSource.GOOGLE -> stringResource(Res.string.source_google)
     AppSource.APTOIDE -> stringResource(Res.string.source_aptoide)
     AppSource.APKPURE -> stringResource(Res.string.source_apkpure)
+    AppSource.HULUXIA -> stringResource(Res.string.source_huluxia)
+    AppSource.CCPLAY -> stringResource(Res.string.source_ccplay)
+    AppSource.GHZS -> stringResource(Res.string.source_ghzs)
 }

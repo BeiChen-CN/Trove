@@ -35,6 +35,9 @@
     <string name="source_google">Google Play</string>
     <string name="source_aptoide">Aptoide</string>
     <string name="source_apkpure">APKPure</string>
+    <string name="source_huluxia">Huluxia</string>
+    <string name="source_ccplay">Ccplay</string>
+    <string name="source_ghzs">Ghzs</string>
     <string name="apkpure_open_website">Open APKPure website</string>
     <string name="search_diagnostics">Search diagnostics</string>
     <string name="search_diagnostics_summary">Keep the last 100 search events in memory. Search terms and request details are excluded.</string>
@@ -282,10 +285,7 @@
     <string name="github_device_login">Sign in via browser</string>
     <string name="github_device_step_input">Open %1$s and enter the code below.</string>
     <string name="github_device_step_waiting">Waiting for authorization… %1$ds</string>
-    <string name="github_open_browser">Open browser</string>
-    <string name="github_device_failed">GitHub authorization failed or expired. Check your connection and try again.</string>
-    <string name="github_token_failed">Could not sign in. Check the token and your connection.</string>
-    <string name="github_logout_failed">Could not sign out. Please try again.</string>
+    <string name="github_open_browser">Open browser and confirm</string>
     <string name="github_token_placeholder">Token</string>
     <string name="github_token_remaining">%1$d / %2$d requests left this hour</string>
     <string name="github_logout">Sign out</string>

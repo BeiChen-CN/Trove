@@ -35,6 +35,9 @@
     <string name="source_google">Google Play</string>
     <string name="source_aptoide">Aptoide</string>
     <string name="source_apkpure">APKPure</string>
+    <string name="source_huluxia">葫蘆俠</string>
+    <string name="source_ccplay">蟲蟲助手</string>
+    <string name="source_ghzs">光環助手</string>
     <string name="apkpure_open_website">在 APKPure 官方網站開啟</string>
     <string name="search_diagnostics">搜尋診斷</string>
     <string name="search_diagnostics_summary">在記憶體中保留最近 100 個搜尋事件，不記錄搜尋字詞或請求詳情。</string>
@@ -282,10 +285,7 @@
     <string name="github_device_login">透過瀏覽器登入</string>
     <string name="github_device_step_input">開啟 %1$s，輸入下方代碼。</string>
     <string name="github_device_step_waiting">等待授權中… %1$d 秒</string>
-    <string name="github_open_browser">開啟瀏覽器</string>
-    <string name="github_device_failed">GitHub 授權失敗或已過期，請檢查網絡後重新登入。</string>
-    <string name="github_token_failed">登入失敗，請檢查權杖及網絡連線。</string>
-    <string name="github_logout_failed">登出失敗，請重試。</string>
+    <string name="github_open_browser">開啟瀏覽器並確認</string>
     <string name="github_token_placeholder">權杖</string>
     <string name="github_token_remaining">本小時剩餘 %1$d / %2$d 次</string>
     <string name="github_logout">登出</string>

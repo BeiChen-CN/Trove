@@ -12,6 +12,9 @@ import com.app.market.data.remote.fdroid.FdroidApi
 import com.app.market.data.remote.appchina.AppchinaApi
 import com.app.market.data.remote.appchina.AppchinaApiConfig
 import com.app.market.data.remote.box7723.Box7723Api
+import com.app.market.data.remote.ccplay.CcplayApi
+import com.app.market.data.remote.ghzs.GhzsApi
+import com.app.market.data.remote.huluxia.HuluxiaApi
 import com.app.market.data.remote.box7723.Box7723ApiConfig
 import com.app.market.data.remote.game4399.Game4399Api
 import com.app.market.data.repository.AppchinaRepositoryImpl
@@ -274,6 +277,9 @@ private val commonDataModule = module {
     singleOf(::GooglePlayWebApi)
     single { com.app.market.data.remote.aptoide.AptoideApi(get()) }
     single { com.app.market.data.remote.apkpure.ApkPureApi(get()) }
+    singleOf(::HuluxiaApi)
+    singleOf(::CcplayApi)
+    singleOf(::GhzsApi)
     single { com.app.market.data.remote.google.GooglePlayHistory(get()) } onClose { it?.close() }
     single<GooglePlayRepository> { createGooglePlayRepository(get(), get(), get()) { get() } } onClose { it?.close() }
     single { HaisApiConfig() }
@@ -295,7 +301,7 @@ private val commonDataModule = module {
             lsposed = get(), tuna = get(named("tuna")),
             x360 = get(), shoudji = get(), hais = get(), google = get(), googleDelivery = get(), detailCache = get(),
             githubCatalog = get(), googleHistory = get(), aptoide = get(), apkPure = get(),
-            customFdroid = get(), game4399 = get(),
+            customFdroid = get(), game4399 = get(), huluxia = get(), ccplay = get(), ghzs = get(),
         )
     }
 
