@@ -285,7 +285,10 @@
     <string name="github_device_login">通过浏览器登录</string>
     <string name="github_device_step_input">打开 %1$s，输入下方代码。</string>
     <string name="github_device_step_waiting">等待授权中… %1$d 秒</string>
-    <string name="github_open_browser">打开浏览器并确认</string>
+    <string name="github_open_browser">打开浏览器</string>
+    <string name="github_device_failed">GitHub 授权失败或已过期，请检查网络后重新登录。</string>
+    <string name="github_token_failed">登录失败，请检查令牌和网络连接。</string>
+    <string name="github_logout_failed">退出登录失败，请重试。</string>
     <string name="github_token_placeholder">令牌</string>
     <string name="github_token_remaining">本小时剩余 %1$d / %2$d 次</string>
     <string name="github_logout">退出登录</string>

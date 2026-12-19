@@ -14,38 +14,47 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 private const val PageSize = 20
+private const val CacheCapacity = 256
 private const val UserAgentMobile =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
 /** 光环助手匿名只读接入：公开搜索 JSON，下载直链在响应内，无签名无登录。 */
 internal class GhzsApi(private val client: HttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val cache = mutableMapOf<Long, Pair<MarketAppInfo, String>>()
+    private val cacheMutex = Mutex()
+    private val cache = linkedMapOf<Long, Pair<MarketAppInfo, String>>()
 
     suspend fun search(keyword: String, page: Int): SearchPage {
+        val (entries, hasMore) = searchEntries(keyword, page)
+        return SearchPage(entries.map { it.first }, hasMore = hasMore)
+    }
+
+    private suspend fun searchEntries(keyword: String, page: Int): Pair<List<Pair<MarketAppInfo, String>>, Boolean> {
         val query = keyword.trim()
-        if (query.isBlank() || page > 0) return SearchPage(emptyList(), hasMore = false)
+        if (query.isBlank() || page != 0) return emptyList<Pair<MarketAppInfo, String>>() to false
         val response = client.get(
             "https://and-api.ghzs.com/v4d3d0/games:search?keyword=${query.encodeURLParameter()}&page_size=$PageSize",
         ) { header(HttpHeaders.UserAgent, UserAgentMobile) }
         if (!response.status.isSuccess()) {
             throw MarketException("光环助手搜索失败：HTTP ${response.status.value}")
         }
-        val rows = runCatching { json.parseToJsonElement(response.bodyAsText()).jsonArray }.getOrNull()
+        val rows = runCatching { json.parseToJsonElement(response.bodyAsText()) as? JsonArray }.getOrNull()
             ?: throw MarketException("光环助手搜索结果解析失败")
-        val items = rows.mapNotNull { (it as? JsonObject)?.toMarketApp() }
-            .sortedBy { rank(it.displayName, query) }
-        return SearchPage(items, hasMore = false)
+        val entries = rows.mapNotNull { (it as? JsonObject)?.toEntry() }
+            .sortedBy { rank(it.first.displayName, query) }
+        remember(entries)
+        return entries to false
     }
 
     suspend fun detail(appId: Long, packageName: String): AppDetail {
@@ -72,20 +81,38 @@ internal class GhzsApi(private val client: HttpClient) {
     }
 
     private suspend fun resolve(appId: Long, packageName: String): Pair<MarketAppInfo, String> {
-        cache[appId]?.let { return it }
+        readCache(appId)?.let { return it }
         if (packageName.isNotBlank()) {
-            search(packageName, 0).items.firstOrNull { it.packageName.equals(packageName, true) }
-                ?.let { return cache.getValue(it.appId) }
+            searchEntries(packageName, 0).first
+                .firstOrNull { it.first.packageName.equals(packageName, true) }
+                ?.let { return it }
         }
         throw MarketException("光环助手未收录该应用")
     }
 
-    private fun JsonObject.toMarketApp(): MarketAppInfo? {
+    private suspend fun readCache(appId: Long): Pair<MarketAppInfo, String>? = cacheMutex.withLock {
+        val entry = cache.remove(appId) ?: return@withLock null
+        cache[appId] = entry
+        entry
+    }
+
+    private suspend fun remember(entries: List<Pair<MarketAppInfo, String>>) = cacheMutex.withLock {
+        for (entry in entries) {
+            val id = entry.first.appId
+            cache.remove(id)
+            cache[id] = entry
+        }
+        while (cache.size > CacheCapacity) {
+            cache.remove(cache.keys.first())
+        }
+    }
+
+    private fun JsonObject.toEntry(): Pair<MarketAppInfo, String>? {
         val name = text("name") ?: return null
-        val apk = this["apk"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+        val apk = (this["apk"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         val packageName = apk.text("package") ?: return null
-        // 站内 id 为 ObjectId 字符串，折叠为稳定的 Long 键供详情/下载回查。
-        val appId = text("_id")?.hashCode()?.toLong()?.let { if (it < 0) -it else it } ?: return null
+        val rawId = text("_id") ?: return null
+        val appId = stableAppId(rawId)
         val app = MarketAppInfo(
             appId = appId,
             packageName = packageName,
@@ -95,15 +122,14 @@ internal class GhzsApi(private val client: HttpClient) {
             versionCode = apk.number("version_code") ?: 0L,
             icon = text("icon").orEmpty(),
             apkSize = parseDisplaySize(apk.text("size").orEmpty()),
-            ratingScore = this["new_star"]?.jsonPrimitive?.doubleOrNull?.div(2) ?: 0.0,
+            ratingScore = (this["new_star"] as? JsonPrimitive)?.doubleOrNull?.div(2) ?: 0.0,
             changeLog = text("brief").orEmpty(),
             openLink = (this["zone_setting"] as? JsonObject)
                 ?.takeIf { it.text("status") == "on" }?.text("link").orEmpty(),
             source = AppSource.GHZS,
             downloadCount = number("download") ?: 0L,
         )
-        cache[appId] = app to apk.text("url").orEmpty()
-        return app
+        return app to apk.text("url").orEmpty()
     }
 
     private fun rank(title: String, query: String): Int {
@@ -115,6 +141,16 @@ internal class GhzsApi(private val client: HttpClient) {
             else -> 2
         }
     }
+}
+
+// 站内 _id 为 ObjectId 字符串，用 63 位 FNV-1a 折叠为稳定的正 Long 键，降低碰撞风险。
+private fun stableAppId(rawId: String): Long {
+    var hash = -0x340d631b7bdddcdbL
+    for (byte in rawId.encodeToByteArray()) {
+        hash = hash xor (byte.toLong() and 0xffL)
+        hash *= 0x100000001b3L
+    }
+    return (hash and Long.MAX_VALUE).let { if (it == 0L) 1L else it }
 }
 
 private fun parseDisplaySize(raw: String): Long {
@@ -129,6 +165,6 @@ private fun parseDisplaySize(raw: String): Long {
 }
 
 private fun JsonObject.text(key: String): String? =
-    this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+    (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
-private fun JsonObject.number(key: String): Long? = this[key]?.jsonPrimitive?.longOrNull
+private fun JsonObject.number(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull

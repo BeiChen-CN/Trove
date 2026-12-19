@@ -17,34 +17,52 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
+private const val DefaultPageSize = 10L
+private const val CacheCapacity = 256
 private const val UserAgentMobile =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
 /** 虫虫助手匿名只读接入：App 网关 `v3.search.appList`，无签名无登录，下载直链在响应内。 */
 internal class CcplayApi(private val client: HttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val cache = mutableMapOf<Long, Pair<MarketAppInfo, String>>()
+    private val cacheMutex = Mutex()
+    private val cache = linkedMapOf<Long, Pair<MarketAppInfo, String>>()
 
     suspend fun search(keyword: String, page: Int): SearchPage {
+        val (entries, hasMore) = searchEntries(keyword, page)
+        return SearchPage(entries.map { it.first }, hasMore = hasMore)
+    }
+
+    private suspend fun searchEntries(keyword: String, page: Int): Pair<List<Pair<MarketAppInfo, String>>, Boolean> {
         val query = keyword.trim()
-        if (query.isBlank()) return SearchPage(emptyList(), hasMore = false)
-        val envelope = searchPage(query, page.coerceAtLeast(0) + 1)
-        val rows = envelope["results"]?.jsonArray ?: throw MarketException("虫虫助手搜索结果解析失败")
-        val total = envelope["count"]?.jsonPrimitive?.longOrNull ?: rows.size.toLong()
-        val items = rows.mapNotNull { (it as? JsonObject)?.toMarketApp() }
-            .sortedBy { rank(it.displayName, query) }
-        return SearchPage(items, hasMore = (page + 1) * rows.size < total && rows.isNotEmpty())
+        if (query.isBlank()) return emptyList<Pair<MarketAppInfo, String>>() to false
+        val safePage = page.coerceAtLeast(0)
+        val envelope = searchPage(query, safePage + 1)
+        val rows = envelope["results"] as? JsonArray ?: throw MarketException("虫虫助手搜索结果解析失败")
+        val entries = rows.mapNotNull { (it as? JsonObject)?.toEntry() }
+            .sortedBy { rank(it.first.displayName, query) }
+        remember(entries)
+        val totalPages = envelope.number("totalPages")
+        val curPage = envelope.number("curPage") ?: (safePage + 1L)
+        val pageSize = envelope.number("pageSize")?.takeIf { it > 0 } ?: DefaultPageSize
+        val total = envelope.number("count") ?: rows.size.toLong()
+        val hasMore = rows.isNotEmpty() && if (totalPages != null && totalPages > 0) {
+            curPage < totalPages
+        } else {
+            (safePage + 1L) * pageSize < total
+        }
+        return entries to hasMore
     }
 
     suspend fun detail(appId: Long, packageName: String): AppDetail {
@@ -85,22 +103,40 @@ internal class CcplayApi(private val client: HttpClient) {
         if (!response.status.isSuccess()) {
             throw MarketException("虫虫助手搜索失败：HTTP ${response.status.value}")
         }
-        val root = runCatching { json.parseToJsonElement(response.bodyAsText()).jsonObject }.getOrNull()
+        val root = runCatching { json.parseToJsonElement(response.bodyAsText()) as? JsonObject }.getOrNull()
             ?: throw MarketException("虫虫助手搜索结果解析失败")
-        return root["v3.search.appList"]?.jsonObject
+        return root["v3.search.appList"] as? JsonObject
             ?: throw MarketException("虫虫助手搜索结果解析失败")
     }
 
     private suspend fun resolve(appId: Long, packageName: String): Pair<MarketAppInfo, String> {
-        cache[appId]?.let { return it }
+        readCache(appId)?.let { return it }
         if (packageName.isNotBlank()) {
-            search(packageName, 0).items.firstOrNull { it.packageName.equals(packageName, true) }
-                ?.let { return cache.getValue(it.appId) }
+            searchEntries(packageName, 0).first
+                .firstOrNull { it.first.packageName.equals(packageName, true) }
+                ?.let { return it }
         }
         throw MarketException("虫虫助手未收录该应用")
     }
 
-    private fun JsonObject.toMarketApp(): MarketAppInfo? {
+    private suspend fun readCache(appId: Long): Pair<MarketAppInfo, String>? = cacheMutex.withLock {
+        val entry = cache.remove(appId) ?: return@withLock null
+        cache[appId] = entry
+        entry
+    }
+
+    private suspend fun remember(entries: List<Pair<MarketAppInfo, String>>) = cacheMutex.withLock {
+        for (entry in entries) {
+            val id = entry.first.appId
+            cache.remove(id)
+            cache[id] = entry
+        }
+        while (cache.size > CacheCapacity) {
+            cache.remove(cache.keys.first())
+        }
+    }
+
+    private fun JsonObject.toEntry(): Pair<MarketAppInfo, String>? {
         val title = text("title") ?: return null
         val appId = number("app_id") ?: return null
         val status = text("status")
@@ -117,15 +153,14 @@ internal class CcplayApi(private val client: HttpClient) {
             icon = text("icon").orEmpty()
                 .replace(Regex("^https?://i\\d+-ws-resource\\.ccplay\\.cc/"), "https://ws-resource.ccplay.cc/"),
             apkSize = number("download_size") ?: 0L,
-            ratingScore = this["score"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+            ratingScore = (this["score"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
             changeLog = text("summary").orEmpty(),
             openLink = "https://g.ccplay.cc/package/new/$appId.html",
             source = AppSource.CCPLAY,
             category = text("standard_category_name").orEmpty(),
             downloadCount = number("download_count") ?: 0L,
         )
-        cache[appId] = app to text("download_url").orEmpty()
-        return app
+        return app to text("download_url").orEmpty().upgradeDownloadHttps()
     }
 
     private fun rank(title: String, query: String): Int {
@@ -141,7 +176,13 @@ internal class CcplayApi(private val client: HttpClient) {
     }
 }
 
-private fun JsonObject.text(key: String): String? =
-    this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+// 下载网关支持 HTTPS，升级协议避免在 Android 9+ 上被明文流量策略拦截。
+private fun String.upgradeDownloadHttps(): String =
+    if (startsWith("http://app-api.ccplay.cc/", ignoreCase = true)) {
+        "https://" + substring("http://".length)
+    } else this
 
-private fun JsonObject.number(key: String): Long? = this[key]?.jsonPrimitive?.longOrNull
+private fun JsonObject.text(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+private fun JsonObject.number(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull

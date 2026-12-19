@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- 葫芦侠搜索接口仅支持 HTTP，下载 CDN 证书域名不匹配，仅对这三个域名放开明文流量 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">search.huluxia.com</domain>
+        <domain includeSubdomains="false">cdn.junshu.huluxia.com</domain>
+        <domain includeSubdomains="false">cdn.tencent.huluxia.com</domain>
+    </domain-config>
+</network-security-config>
