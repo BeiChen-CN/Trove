@@ -14,6 +14,13 @@
 
 ---
 
+## 更多项目推荐
+
+- **[声笺 (CallJot)](https://github.com/BeiChen-CN/CallJot)** - 适用于 Windows 11 的微信通话录音、波形回听和本地 Whisper 转写工具，基于 WinUI 3 与 .NET 10。
+- **[Stellarc](https://github.com/BeiChen-CN/Stellarc)** - 一款基于 Electron 开发的轻量、炫酷且功能强大的课堂点名与评价工具，专为老师设计，让课堂互动更公平、更有趣。
+
+---
+
 > [!IMPORTANT]
 >
 > ### 免责与分发来源声明
@@ -28,6 +35,7 @@
 ## 目录
 
 - [Trove](#trove)
+  - [更多项目推荐](#更多项目推荐)
   - [目录](#目录)
   - [特性概览](#特性概览)
   - [支持的应用源](#支持的应用源)
