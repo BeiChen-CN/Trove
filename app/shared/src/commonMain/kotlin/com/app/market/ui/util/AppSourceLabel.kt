@@ -26,6 +26,8 @@ import com.app.market.resources.source_appchina
 import com.app.market.resources.source_coolapk
 import com.app.market.resources.source_honor
 import com.app.market.resources.source_huawei
+import com.app.market.resources.source_lenovo
+import com.app.market.resources.source_nubia
 import com.app.market.resources.source_kuaibao
 import com.app.market.resources.source_oppo
 import com.app.market.resources.source_samsung
@@ -44,6 +46,8 @@ fun appSourceLabel(source: AppSource): String = when (source) {
     AppSource.SAMSUNG -> stringResource(Res.string.source_samsung)
     AppSource.HONOR -> stringResource(Res.string.source_honor)
     AppSource.HUAWEI -> stringResource(Res.string.source_huawei)
+    AppSource.LENOVO -> stringResource(Res.string.source_lenovo)
+    AppSource.NUBIA -> stringResource(Res.string.source_nubia)
     AppSource.TAPTAP -> stringResource(Res.string.source_taptap)
     AppSource.KUAIBAO -> stringResource(Res.string.source_kuaibao)
     AppSource.FDROID -> stringResource(Res.string.source_fdroid)

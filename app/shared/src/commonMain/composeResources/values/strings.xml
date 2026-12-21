@@ -262,6 +262,8 @@
     <string name="search_lsposed_hint">Search Xposed modules by name or package</string>
     <string name="source_honor">Honor</string>
     <string name="source_huawei">Huawei</string>
+    <string name="source_lenovo">Lenovo</string>
+    <string name="source_nubia">Nubia</string>
     <string name="source_taptap">TapTap</string>
     <string name="source_kuaibao">Haoyou Kuaibao</string>
     <string name="source_fdroid">F-Droid</string>
