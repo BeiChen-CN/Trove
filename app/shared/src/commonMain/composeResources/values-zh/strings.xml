@@ -262,6 +262,8 @@
     <string name="search_lsposed_hint">搜索 Xposed 模块名称或包名</string>
     <string name="source_honor">荣耀</string>
     <string name="source_huawei">华为</string>
+    <string name="source_lenovo">联想</string>
+    <string name="source_nubia">努比亚</string>
     <string name="source_taptap">TapTap</string>
     <string name="source_kuaibao">好游快爆</string>
     <string name="source_fdroid">F-Droid</string>

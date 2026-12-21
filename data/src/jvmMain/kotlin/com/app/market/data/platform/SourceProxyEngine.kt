@@ -125,6 +125,8 @@ private val storeDomains = buildMap {
     add(AppSource.HULUXIA, "huluxia.com")
     add(AppSource.CCPLAY, "ccplay.cc")
     add(AppSource.GHZS, "ghzs.com")
+    add(AppSource.LENOVO, "lenovomm.com")
+    add(AppSource.NUBIA, "nubia.com")
     add(AppSource.XIAOMI, "market.xiaomi.com", "app.mi.com", "mi-img.com")
     add(AppSource.VIVO, "vivo.com.cn")
     add(AppSource.WANDOUJIA, "wandoujia.com", "pp.cn")

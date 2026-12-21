@@ -262,6 +262,8 @@
     <string name="search_lsposed_hint">搜尋 Xposed 模組名稱或套件名稱</string>
     <string name="source_honor">榮耀</string>
     <string name="source_huawei">華為</string>
+    <string name="source_lenovo">聯想</string>
+    <string name="source_nubia">努比亞</string>
     <string name="source_taptap">TapTap</string>
     <string name="source_kuaibao">好遊快爆</string>
     <string name="source_fdroid">F-Droid</string>

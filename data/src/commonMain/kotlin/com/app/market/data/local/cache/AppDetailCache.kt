@@ -52,7 +52,7 @@ internal class AppDetailCache(
         AppSource.FDROID -> AppDetailRequestScope(source, mirror = fdroidMirror())
         AppSource.WANDOUJIA, AppSource.TAPTAP, AppSource.KUAIBAO, AppSource.APPCHINA, AppSource.BOX7723, AppSource.GAME4399,
         AppSource.COOLAPK, AppSource.TENCENT, AppSource.IZZYONDROID, AppSource.FDROID_TUNA, AppSource.LSPOSED,
-        AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE, AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS -> AppDetailRequestScope(source)
+        AppSource.X360, AppSource.SHOUDJI, AppSource.HAIS, AppSource.APTOIDE, AppSource.APKPURE, AppSource.HULUXIA, AppSource.CCPLAY, AppSource.GHZS, AppSource.LENOVO, AppSource.NUBIA -> AppDetailRequestScope(source)
     }
 
     private fun AppDetail.matches(source: AppSource, appId: Long, packageName: String): Boolean {

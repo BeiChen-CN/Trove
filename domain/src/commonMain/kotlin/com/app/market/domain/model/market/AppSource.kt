@@ -96,6 +96,32 @@ enum class AppSource(val token: String, val capabilities: SourceCapabilities) {
             supportsSearchAdsFilter = true,
         ),
     ),
+    // 联想应用商店：搜索 JSON + 按包名详情页，逐包查更新
+    LENOVO(
+        "lenovo",
+        SourceCapabilities(
+            supportsComments = false,
+            supportsSameDeveloperApps = false,
+            prefersOpenLinkLaunch = false,
+            reportsDeltaSize = false,
+            supportsTodayFeed = false,
+            todayFullCoverOverlay = false,
+            supportsUpdates = true,
+        ),
+    ),
+    // 努比亚应用中心：签名搜索 + 按包名查询，逐包查更新
+    NUBIA(
+        "nubia",
+        SourceCapabilities(
+            supportsComments = false,
+            supportsSameDeveloperApps = false,
+            prefersOpenLinkLaunch = false,
+            reportsDeltaSize = false,
+            supportsTodayFeed = false,
+            todayFullCoverOverlay = false,
+            supportsUpdates = true,
+        ),
+    ),
     TAPTAP(
         "taptap",
         SourceCapabilities(
