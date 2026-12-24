@@ -49,7 +49,6 @@ class GithubDeviceFlowTest {
     fun refusesMissingCodesInsteadOfDisplayingAnEmptyApprovalPrompt() = runTest {
         val api = GithubDeviceFlow(client { _, _ -> 200 to """{"error":"device_flow_disabled"}""" })
         assertFailsWith<MarketException> { api.start() }
-        Unit
     }
 
     @Test

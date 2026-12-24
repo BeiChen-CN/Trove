@@ -80,7 +80,7 @@ class SourceProxyEngineTest {
                     output.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, 0, 80))
                     val request = input.bufferedReader()
                     assertEquals("GET /app.apk HTTP/1.1", request.readLine())
-                    while (!request.readLine().isNullOrEmpty()) Unit
+                    while (!request.readLine().isNullOrEmpty()) { /* skip headers */ }
                     output.write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 3\r\n\r\napk".encodeToByteArray())
                 }
             }

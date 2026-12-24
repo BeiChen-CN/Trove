@@ -1,5 +1,6 @@
 package com.app.market.data.remote.taptap
 
+import com.app.market.data.remote.LruMemoryCache
 import com.app.market.data.remote.randomHex
 import com.app.market.data.remote.urlEncodeParameters
 import com.app.market.domain.exception.MarketException
@@ -121,7 +122,7 @@ internal class TapTapApi(
     private val uid = randomUuid()
     private val launchSessionId = randomUuid()
     private val webUid = randomUuid()
-    private val searchSessions = mutableMapOf<String, String>()
+    private val searchSessions = LruMemoryCache<String, String>(capacity = 256)
     private var recommendationSessionId = ""
     private val xUa = buildString {
         append("V=1&PN=TapTap&VN=").append(TapTapVersionName)
@@ -158,7 +159,7 @@ internal class TapTapApi(
 
     suspend fun search(keyword: String, page: Int): Pair<List<TapTapSearchHit>, Boolean> {
         val normalizedPage = page.coerceAtLeast(0)
-        val sessionId = if (normalizedPage == 0) "" else searchSessions[keyword].orEmpty()
+        val sessionId = if (normalizedPage == 0) "" else searchSessions.get(keyword).orEmpty()
         val body = encodeTapTapSearchRequest(
             keyword = keyword,
             offset = normalizedPage * SearchPageSize,
@@ -180,7 +181,7 @@ internal class TapTapApi(
         }
         requireSuccess(response, "搜索")
         val parsed = parseTapTapSearchResponse(response.body<ByteArray>())
-        if (parsed.sessionId.isNotBlank()) searchSessions[keyword] = parsed.sessionId
+        if (parsed.sessionId.isNotBlank()) searchSessions.put(keyword, parsed.sessionId)
         return parsed.hits to parsed.hasMore
     }
 

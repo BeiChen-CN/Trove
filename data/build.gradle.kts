@@ -1,7 +1,44 @@
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.kotlinSerialization)
+}
+
+abstract class ExtractGooglePlayDesktopTask : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val aarFiles: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val archiveOperations: ArchiveOperations
+
+    @get:Inject
+    abstract val fileSystemOperations: FileSystemOperations
+
+    @TaskAction
+    fun extract() {
+        val dest = outputDir.get().asFile
+        fileSystemOperations.delete { delete(dest) }
+        fileSystemOperations.copy {
+            from(aarFiles.files.map { archiveOperations.zipTree(it) }) { include("classes.jar") }
+            into(dest)
+        }
+    }
 }
 
 // gplayapi 4.0.0 is distributed as an AAR (GPL-3.0-or-later).
@@ -13,9 +50,9 @@ val googlePlayDesktopAar = configurations.create("googlePlayDesktopAar") {
 dependencies {
     add(googlePlayDesktopAar.name, "com.auroraoss:gplayapi:4.0.0@aar")
 }
-val extractGooglePlayDesktop = tasks.register<Copy>("extractGooglePlayDesktop") {
-    from({ zipTree(googlePlayDesktopAar.singleFile) }) { include("classes.jar") }
-    into(layout.buildDirectory.dir("generated/googlePlayDesktop"))
+val extractGooglePlayDesktop = tasks.register<ExtractGooglePlayDesktopTask>("extractGooglePlayDesktop") {
+    aarFiles.from(googlePlayDesktopAar)
+    outputDir.set(layout.buildDirectory.dir("generated/googlePlayDesktop"))
 }
 val googlePlayDesktopJar = files(layout.buildDirectory.file("generated/googlePlayDesktop/classes.jar"))
     .builtBy(extractGooglePlayDesktop)
