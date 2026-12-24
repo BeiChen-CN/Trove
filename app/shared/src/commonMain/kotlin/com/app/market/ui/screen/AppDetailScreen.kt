@@ -88,6 +88,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,7 +132,10 @@ import com.app.market.resources.confirm
 import com.app.market.resources.comments_section
 import com.app.market.resources.comments_unsupported
 import com.app.market.resources.Res
+import com.app.market.resources.app_not_listed
 import com.app.market.resources.comment_source
+import com.app.market.resources.rating_out_of_five
+import com.app.market.resources.screenshot_index
 import com.app.market.resources.switch_comment_source
 import com.app.market.resources.comments_source_label
 import com.app.market.resources.comments_empty
@@ -547,7 +552,11 @@ fun AppDetailScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = state.errorMessage,
+                                text = if (state.errorMessage == com.app.market.viewmodel.APP_NOT_LISTED_MESSAGE) {
+                                    stringResource(Res.string.app_not_listed)
+                                } else {
+                                    state.errorMessage
+                                },
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 style = MiuixTheme.textStyles.main,
                                 textAlign = TextAlign.Center,
@@ -1981,7 +1990,7 @@ private fun ScreenshotViewer(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 AppAsyncImage(
                     url = shot.expandedUrl,
-                    contentDescription = null,
+                    contentDescription = stringResource(Res.string.screenshot_index, page + 1, screenshots.size),
                     contentScale = ContentScale.Fit,
                     placeholderMemoryCacheUrl = shot.url,
                     modifier = Modifier.aspectRatio(
@@ -2079,7 +2088,8 @@ private fun CommentHeader(comment: AppComment) {
             modifier = Modifier.weight(1f),
         )
         if (comment.score > 0) {
-            Row {
+            val ratingLabel = stringResource(Res.string.rating_out_of_five, comment.score.toString())
+            Row(modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = ratingLabel }) {
                 // 无 key 的 remember 在 item 位置复用时会保留上一条评论的评分
                 val filled = remember(comment.score) { comment.score.roundToInt().coerceIn(1, 5) }
                 repeat(5) { index ->

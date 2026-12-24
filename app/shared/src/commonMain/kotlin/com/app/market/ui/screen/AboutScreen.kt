@@ -2,7 +2,6 @@ package com.app.market.ui.screen
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.app.market.resources.Res
 import com.app.market.resources.about_author_name
 import com.app.market.resources.about_github
@@ -213,7 +214,7 @@ private fun AboutContent(
 
     val backdrop = rememberBlurBackdrop()
 
-    val isDark = isSystemInDarkTheme()
+    val isDark = colorScheme.surface.luminance() < 0.5f
     val blurEnabled by rememberBlurEnabled()
     val effectBackground = remember { isRuntimeShaderSupported() }
 
@@ -317,8 +318,7 @@ private fun AboutContent(
                     ),
                 text = stringResource(Res.string.app_name),
                 color = colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                fontSize = 35.sp,
+                style = MiuixTheme.textStyles.title1.copy(fontWeight = FontWeight.Bold),
             )
             Text(
                 modifier = Modifier
@@ -330,7 +330,7 @@ private fun AboutContent(
                     },
                 color = colorScheme.onSurfaceVariantSummary,
                 text = "v${misc.VersionInfo.VERSION_NAME} (${misc.VersionInfo.VERSION_CODE})",
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 textAlign = TextAlign.Center,
             )
             Text(
@@ -344,7 +344,7 @@ private fun AboutContent(
                     },
                 color = colorScheme.onSurfaceVariantSummary,
                 text = stringResource(Res.string.about_author_name, "姜北尘"),
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 textAlign = TextAlign.Center,
             )
         }

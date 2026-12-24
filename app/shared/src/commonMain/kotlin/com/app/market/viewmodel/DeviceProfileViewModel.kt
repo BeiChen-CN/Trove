@@ -173,12 +173,14 @@ class DeviceProfileViewModel(
         _showSaveTemplateDialog.value = appSource
     }
 
-    fun defaultTemplateName(): String {
+    fun nextTemplateIndex(): Int {
         val used = _templates.value.mapTo(mutableSetOf()) { it.name }
         var index = 1
-        while ("模板$index" in used) index++
-        return "模板$index"
+        while ("模板$index" in used || "Template $index" in used || "範本$index" in used) index++
+        return index
     }
+
+    fun defaultTemplateName(): String = "模板${nextTemplateIndex()}"
 
     fun saveTemplate(name: String, appSource: AppSource) = mutate {
         val profile = _profiles.value[appSource] ?: return@mutate

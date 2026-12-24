@@ -20,6 +20,8 @@ import com.app.market.domain.repository.DownloadRepository
 import com.app.market.domain.repository.MarketSourceRepository
 import com.app.market.domain.repository.UpdatePreferencesRepository
 import com.app.market.resources.Res
+import com.app.market.resources.download_failed
+import com.app.market.resources.request_failed
 import com.app.market.resources.manual_update_required
 import com.app.market.resources.source_timeout
 import com.app.market.resources.pinned_source_disabled_hint
@@ -109,7 +111,7 @@ class ManualUpdateViewModel(
                     is ReleaseAssetFilterException -> strings.getString(Res.string.release_filter_no_match)
                     is UpdateSourceTimeoutException -> strings.getString(Res.string.source_timeout)
                     is DisabledUpdateSourceException -> strings.getString(Res.string.pinned_source_disabled_hint)
-                    else -> error.message ?: "请求失败"
+                    else -> error.message ?: strings.getString(Res.string.request_failed)
                 }
                 _uiState.update {
                     it.copy(
@@ -131,7 +133,7 @@ class ManualUpdateViewModel(
                 runCatchingCancellable {
                     sources.downloadUpdateMeta(app.source, app)
                 }.onSuccess { downloads.start(it) }.onFailure { error ->
-                    val message = if (error is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else error.message ?: "下载失败"
+                    val message = if (error is ReleaseAssetFilterException) strings.getString(Res.string.release_filter_no_match) else error.message ?: strings.getString(Res.string.download_failed)
                     _uiState.update { it.copy(errorMessage = message) }
                 }
             } finally {

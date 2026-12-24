@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -33,7 +34,11 @@ import com.app.market.domain.model.update.UpdateSources
 import com.app.market.resources.*
 import com.app.market.ui.util.appSourceLabel
 import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -174,6 +179,45 @@ fun AggregateSourcesDialog(
                                 checked = if (isOn) checked + source else checked - source
                                 // 每次切换后重排：勾选的聚到前面，保持各自原有相对次序。
                                 order = order.filter { it in checked } + order.filterNot { it in checked }
+                            },
+                            endActions = {
+                                if (source in checked && checkedCount() > 1) {
+                                    val lastChecked = checkedCount() - 1
+                                    Row {
+                                        IconButton(
+                                            enabled = index > 0,
+                                            onClick = {
+                                                if (index > 0) {
+                                                    val moved = order.toMutableList()
+                                                    moved.add(index - 1, moved.removeAt(index))
+                                                    order = moved
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = MiuixIcons.Back,
+                                                contentDescription = stringResource(Res.string.move_up),
+                                                modifier = Modifier.rotate(90f),
+                                            )
+                                        }
+                                        IconButton(
+                                            enabled = index < lastChecked,
+                                            onClick = {
+                                                if (index < lastChecked) {
+                                                    val moved = order.toMutableList()
+                                                    moved.add(index + 1, moved.removeAt(index))
+                                                    order = moved
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = MiuixIcons.Back,
+                                                contentDescription = stringResource(Res.string.move_down),
+                                                modifier = Modifier.rotate(-90f),
+                                            )
+                                        }
+                                    }
+                                }
                             },
                         )
                     }

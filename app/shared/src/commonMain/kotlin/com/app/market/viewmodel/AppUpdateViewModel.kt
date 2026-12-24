@@ -25,6 +25,8 @@ data class AppUpdateUiState(
 )
 
 /** Checks the app's own GitHub release and starts a self-update download. */
+const val APP_UPDATE_ERROR_FALLBACK = "__trove_app_update_error_fallback__"
+
 class AppUpdateViewModel(
     private val repository: AppUpdateRepository,
     private val downloads: DownloadRepository,
@@ -57,7 +59,7 @@ class AppUpdateViewModel(
                 state = state.copy(
                     checking = false,
                     dialogVisible = true,
-                    error = error.message.orEmpty().ifBlank { "检查更新失败" },
+                    error = error.message.orEmpty().ifBlank { APP_UPDATE_ERROR_FALLBACK },
                 )
                 mutableState.value = state
             }

@@ -47,9 +47,11 @@ import com.app.market.domain.model.today.TodayArticle
 import com.app.market.domain.model.today.TodayArticleBlock
 import com.app.market.resources.Res
 import com.app.market.resources.golden_award
+import com.app.market.resources.retry
 import com.app.market.ui.component.AppAsyncImage
 import com.app.market.ui.component.AppButton
 import com.app.market.ui.component.AppIcon
+import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CollapsibleMarketScaffold
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.RelatedAppsList
@@ -212,6 +214,7 @@ fun TodayArticleScreen(
                 article == null -> ArticleErrorState(
                     message = state.articleError,
                     safePadding = safePadding,
+                    onRetry = { viewModel.loadArticle(rId) },
                 )
 
                 else -> {
@@ -249,24 +252,27 @@ private fun ArticleLoadingState(safePadding: PaddingValues) {
 }
 
 @Composable
-private fun ArticleErrorState(message: String, safePadding: PaddingValues) {
+private fun ArticleErrorState(message: String, safePadding: PaddingValues, onRetry: () -> Unit) {
     val layoutDirection = LocalLayoutDirection.current
-    Box(
-        Modifier
+    Column(
+        modifier = Modifier
             .fillMaxSize()
             .padding(
                 start = safePadding.calculateStartPadding(layoutDirection),
                 top = safePadding.calculateTopPadding(),
                 end = safePadding.calculateEndPadding(layoutDirection),
                 bottom = safePadding.calculateBottomPadding(),
-            ),
+            )
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         Text(
             text = message,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             style = MiuixTheme.textStyles.main,
-            modifier = Modifier.align(Alignment.Center).padding(24.dp),
         )
+        AppTextButton(text = stringResource(Res.string.retry), onClick = onRetry)
     }
 }
 
@@ -635,7 +641,7 @@ private fun ArticleBlockContent(
                 ?.let { width -> block.height.takeIf { it > 0 }?.let { width.toFloat() / it } }
             AppAsyncImage(
                 url = block.url,
-                contentDescription = null,
+                contentDescription = "",
                 contentScale = ContentScale.Crop,
                 modifier = modifier
                     .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier)

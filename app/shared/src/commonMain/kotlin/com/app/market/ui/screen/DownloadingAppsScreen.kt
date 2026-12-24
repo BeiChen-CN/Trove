@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -37,6 +39,8 @@ import com.app.market.domain.model.download.DownloadTaskKey
 import com.app.market.domain.model.download.taskKey
 import com.app.market.resources.Res
 import com.app.market.resources.cancel
+import com.app.market.resources.confirm
+import com.app.market.resources.download_cancel_all_confirm
 import com.app.market.resources.waiting_unmetered
 import com.app.market.resources.download
 import com.app.market.resources.download_failed
@@ -142,6 +146,7 @@ private fun DownloadingAppsContent(
     val downloadText = stringResource(Res.string.download)
     val activeTitle = stringResource(Res.string.download_group_active)
     val finishedTitle = stringResource(Res.string.download_group_finished)
+    var confirmCancelAll by remember { mutableStateOf(false) }
 
     LazyColumn(modifier = modifier, contentPadding = contentPadding) {
         if (entries.isEmpty()) {
@@ -184,7 +189,7 @@ private fun DownloadingAppsContent(
                     )
                     AppTextButton(
                         text = stringResource(Res.string.download_cancel_all),
-                        onClick = viewModel::cancelAll,
+                        onClick = { confirmCancelAll = true },
                         enabled = clearableTasks(tasks).isNotEmpty(),
                         modifier = Modifier.weight(1f),
                         minWidth = 0.dp,
@@ -209,6 +214,32 @@ private fun DownloadingAppsContent(
                 tasks = tasks,
                 onOpenDetail = onOpenDetail,
             )
+        }
+    }
+
+    if (confirmCancelAll) {
+        top.yukonga.miuix.kmp.window.WindowDialog(
+            show = true,
+            title = stringResource(Res.string.download_cancel_all),
+            summary = stringResource(Res.string.download_cancel_all_confirm),
+            onDismissRequest = { confirmCancelAll = false },
+        ) {
+            Row(Modifier.fillMaxWidth()) {
+                AppTextButton(
+                    text = stringResource(Res.string.cancel),
+                    onClick = { confirmCancelAll = false },
+                    modifier = Modifier.weight(1f),
+                )
+                AppTextButton(
+                    text = stringResource(Res.string.confirm),
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        confirmCancelAll = false
+                        viewModel.cancelAll()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

@@ -51,7 +51,11 @@ fun AppUpdateDialog(
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             when {
                 error.isNotBlank() -> Text(
-                    text = error.ifBlank { stringResource(Res.string.app_update_error_fallback) },
+                    text = if (error == com.app.market.viewmodel.APP_UPDATE_ERROR_FALLBACK) {
+                        stringResource(Res.string.app_update_error_fallback)
+                    } else {
+                        error
+                    },
                     color = MiuixTheme.colorScheme.error,
                     style = MiuixTheme.textStyles.main,
                 )
