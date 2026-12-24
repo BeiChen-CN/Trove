@@ -131,6 +131,7 @@ internal class DampedDragAnimation(
         velocityTracker.addPosition(startMark.elapsedNow().inWholeMilliseconds, Offset(value, 0f))
         val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
         val targetVelocity = velocityTracker.calculateVelocity().x / span
+        if (abs(targetVelocity - velocityAnimation.value) < 0.5f) return
         animationScope.launch(start = CoroutineStart.UNDISPATCHED) { velocityAnimation.snapTo(targetVelocity) }
     }
 }

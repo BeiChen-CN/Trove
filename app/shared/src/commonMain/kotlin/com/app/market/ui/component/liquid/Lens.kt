@@ -20,7 +20,8 @@ fun BackdropEffectScope.lens(
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
     if (padding < refractionAmount) padding = refractionAmount
 
-    val radii = roundedRectCornerRadii() ?: return
+    val scaleFactor = downscaleFactor.coerceAtLeast(1).toFloat()
+    val radii = scaledRoundedRectCornerRadii(scaleFactor) ?: return
     val dispersionEnabled = chromaticAberration > 0f
     val shaderString = if (dispersionEnabled) {
         ROUNDED_RECT_REFRACTION_WITH_DISPERSION_SHADER
@@ -28,7 +29,6 @@ fun BackdropEffectScope.lens(
         ROUNDED_RECT_REFRACTION_SHADER
     }
     val key = if (dispersionEnabled) "LiquidGlassLensDispersion" else "LiquidGlassLens"
-    val scaleFactor = downscaleFactor.coerceAtLeast(1).toFloat()
 
     runtimeShaderEffect(
         key = key,
@@ -37,7 +37,7 @@ fun BackdropEffectScope.lens(
     ) {
         setFloatUniform("size", size.width / scaleFactor, size.height / scaleFactor)
         setFloatUniform("offset", -padding / scaleFactor, -padding / scaleFactor)
-        setFloatUniform("cornerRadii", FloatArray(radii.size) { radii[it] / scaleFactor })
+        setFloatUniform("cornerRadii", radii)
         setFloatUniform("refractionHeight", refractionHeight / scaleFactor)
         setFloatUniform("refractionAmount", -refractionAmount / scaleFactor)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
@@ -45,7 +45,7 @@ fun BackdropEffectScope.lens(
     }
 }
 
-private fun BackdropEffectScope.roundedRectCornerRadii(): FloatArray? {
+private fun BackdropEffectScope.scaledRoundedRectCornerRadii(scaleFactor: Float): FloatArray? {
     val cornerShape = shape as? CornerBasedShape ?: return null
     val maxRadius = size.minDimension / 2f
     val isLtr = layoutDirection == LayoutDirection.Ltr
@@ -54,10 +54,10 @@ private fun BackdropEffectScope.roundedRectCornerRadii(): FloatArray? {
     val bottomRight = if (isLtr) cornerShape.bottomEnd.toPx(size, this) else cornerShape.bottomStart.toPx(size, this)
     val bottomLeft = if (isLtr) cornerShape.bottomStart.toPx(size, this) else cornerShape.bottomEnd.toPx(size, this)
     return floatArrayOf(
-        topLeft.fastCoerceAtMost(maxRadius),
-        topRight.fastCoerceAtMost(maxRadius),
-        bottomRight.fastCoerceAtMost(maxRadius),
-        bottomLeft.fastCoerceAtMost(maxRadius),
+        topLeft.fastCoerceAtMost(maxRadius) / scaleFactor,
+        topRight.fastCoerceAtMost(maxRadius) / scaleFactor,
+        bottomRight.fastCoerceAtMost(maxRadius) / scaleFactor,
+        bottomLeft.fastCoerceAtMost(maxRadius) / scaleFactor,
     )
 }
 

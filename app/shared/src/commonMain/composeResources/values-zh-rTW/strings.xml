@@ -651,4 +651,19 @@
     <string name="download_speed_kb">%1$d KB/s</string>
     <string name="download_speed_mb">%1$s MB/s</string>
     <string name="download_ranges">分段 %1$d/%2$d · 異常 %3$d</string>
+    <string name="switch_recommendation_source">切換推薦來源</string>
+    <string name="download_cancel_all_confirm">確定要取消全部進行中與等待中的下載工作嗎？</string>
+    <string name="clear_search">清除搜尋</string>
+    <string name="screenshot_index">第 %1$d / %2$d 張截圖</string>
+    <string name="rating_out_of_five">評分 %1$s / 5</string>
+    <string name="action_resume_download">繼續下載</string>
+    <string name="action_cancel_download">取消下載</string>
+    <string name="search_sources_filter_hint">依名稱或識別碼篩選來源</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
+    <string name="check_updates_failed">檢查更新失敗</string>
+    <string name="request_failed">要求失敗</string>
+    <string name="app_not_listed">應用程式商店尚未收錄此應用程式</string>
+    <string name="profile_template_default_name">範本%1$d</string>
+    <string name="no_matching_sources">沒有符合的來源</string>
 </resources>
