@@ -70,6 +70,7 @@ import io.ktor.http.encodeURLParameter
 import org.koin.compose.koinInject
 import com.app.market.resources.cancel
 import com.app.market.resources.clear_history
+import com.app.market.resources.clear_search
 import com.app.market.resources.nav_search
 import com.app.market.resources.no_results
 import com.app.market.resources.open
@@ -450,7 +451,7 @@ private fun SearchResultsList(
                                     ) {
                                         Icon(
                                             imageVector = MiuixIcons.Close,
-                                            contentDescription = null,
+                                            contentDescription = stringResource(Res.string.clear_search),
                                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier
                                                 .clickable(

@@ -23,6 +23,7 @@ import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.repository.PackageRepository
 import com.app.market.domain.repository.RecommendationSources
+import com.app.market.resources.switch_recommendation_source
 import com.app.market.resources.*
 import com.app.market.ui.component.*
 import com.app.market.ui.theme.LocalEnableFloatingBottomBar
@@ -75,7 +76,7 @@ fun DiscoveryTab(
                 IconButton(onClick = { picker = true }) {
                     Icon(
                         imageVector = MiuixIcons.Replace,
-                        contentDescription = stringResource(Res.string.switch_search_source),
+                        contentDescription = stringResource(Res.string.switch_recommendation_source),
                     )
                 }
                 IconButton(onClick = onOpenSearch) {

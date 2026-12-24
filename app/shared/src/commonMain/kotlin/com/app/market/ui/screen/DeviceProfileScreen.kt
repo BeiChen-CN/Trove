@@ -40,6 +40,7 @@ import com.app.market.domain.model.profile.ProfileTemplate
 import com.app.market.domain.model.profile.SamsungStoreRegion
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
+import com.app.market.resources.profile_template_default_name
 import com.app.market.resources.cancel
 import com.app.market.resources.delete
 import com.app.market.resources.device_profile
@@ -214,7 +215,7 @@ fun DeviceProfileScreen(
 
     SaveTemplateDialog(
         show = showSaveTemplateDialog != null,
-        defaultName = viewModel.defaultTemplateName(),
+        defaultName = stringResource(Res.string.profile_template_default_name, viewModel.nextTemplateIndex()),
         onDismiss = { viewModel.setShowSaveTemplateDialog(null) },
         onSave = { name ->
             showSaveTemplateDialog?.let { viewModel.saveTemplate(name, it) }
