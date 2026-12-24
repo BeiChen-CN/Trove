@@ -8,7 +8,10 @@ import com.app.market.domain.repository.InstalledPackagesRepository
 import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.random.Random
 
 /** 表单体 / 查询参数统一编码，供各来源协议复用。 */
@@ -37,10 +40,11 @@ internal suspend fun checkUpdatesByPackage(
     val installed = installedPackages.installed()
         .filter { it.packageName.isNotBlank() && it.versionCode > 0L }
     if (installed.isEmpty()) return emptyList()
+    val semaphore = Semaphore(4)
     val results = coroutineScope {
-        installed.chunked(4).flatMap { batch ->
-            batch.map { local ->
-                async {
+        installed.map { local ->
+            async {
+                semaphore.withPermit {
                     try {
                         val found = latestFor(local.packageName)
                         Result.success(
@@ -58,8 +62,8 @@ internal suspend fun checkUpdatesByPackage(
                         Result.failure(error)
                     }
                 }
-            }.map { it.await() }
-        }
+            }
+        }.awaitAll()
     }
     if (results.isNotEmpty() && results.none { it.isSuccess }) results.first().getOrThrow()
     return results.mapNotNull { it.getOrNull() }

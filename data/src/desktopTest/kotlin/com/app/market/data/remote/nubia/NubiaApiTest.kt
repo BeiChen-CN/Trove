@@ -36,7 +36,12 @@ class NubiaApiTest {
                     {"ResourceId":"2","ResourceName":"Other","Resource":${resource("Other", "com.other", ad = false)}},
                     {"ResourceId":"1","ResourceName":"Demo","Resource":${resource("Demo", "com.demo", ad = false)}},
                     {"ResourceId":"3","ResourceName":"Demo Ad","Resource":${resource("Demo Ad", "com.ad", ad = true)}},
-                    {"ResourceId":"4","ResourceName":"Demo","Resource":${resource("Demo", "com.demo", ad = false)}}
+                    {"ResourceId":"4","ResourceName":"Demo","Resource":${resource("Demo", "com.demo", ad = false)}},
+                    {"ResourceId":"5","ResourceName":"Extra 5","Resource":${resource("Extra 5", "com.extra5", ad = false)}},
+                    {"ResourceId":"6","ResourceName":"Extra 6","Resource":${resource("Extra 6", "com.extra6", ad = false)}},
+                    {"ResourceId":"7","ResourceName":"Extra 7","Resource":${resource("Extra 7", "com.extra7", ad = false)}},
+                    {"ResourceId":"8","ResourceName":"Extra 8","Resource":${resource("Extra 8", "com.extra8", ad = false)}},
+                    {"ResourceId":"9","ResourceName":"Extra 9","Resource":${resource("Extra 9", "com.extra9", ad = false)}}
                 ]}""",
             )
         })
@@ -44,19 +49,38 @@ class NubiaApiTest {
             val api = NubiaApi(client, installed)
             val page = api.search("demo", 0)
             assertTrue(page.hasMore)
-            assertEquals(listOf(1L, 2L), page.items.map { it.appId })
+            assertEquals(listOf(1L, 2L, 5L, 6L, 7L, 8L, 9L), page.items.map { it.appId })
             assertEquals(20L, page.items.first().versionCode)
             assertEquals("https://pp.myapp.com/icon.png", page.items.first().icon)
             assertTrue(bodies.single().contains("Sign="))
             assertTrue(bodies.single().contains("PageNo=1"))
 
-            val last = api.search("demo", 2)
-            assertFalse(last.hasMore)
-
             val meta = api.downloadMeta(page.items.first())
             assertEquals(AppSource.NUBIA, meta.source)
             assertEquals("https://imtt.dd.qq.com/demo.apk", meta.url)
             assertEquals("0123456789abcdef0123456789abcdef", meta.parts.single().hash)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun paginationStopsOnShortLastPageAndExactMultiple() = runBlocking {
+        var responseBody = ""
+        val client = HttpClient(MockEngine { respond(responseBody) })
+        try {
+            val api = NubiaApi(client, installed)
+            val nineRows = (1..9).joinToString(",") {
+                """{"ResourceId":"$it","ResourceName":"App $it","Resource":${resource("App $it", "com.app$it", ad = false)}}"""
+            }
+            val oneRow = """{"ResourceId":"10","ResourceName":"App 10","Resource":${resource("App 10", "com.app10", ad = false)}}"""
+
+            responseBody = """{"StateCode":1,"Total":10,"Data":[$nineRows]}"""
+            assertTrue(api.search("app", 0).hasMore)
+
+            responseBody = """{"StateCode":1,"Total":10,"Data":[$oneRow]}"""
+            assertFalse(api.search("app", 1).hasMore)
+
+            responseBody = """{"StateCode":1,"Total":18,"Data":[$nineRows]}"""
+            assertFalse(api.search("app", 1).hasMore)
         } finally { client.close() }
     }
 
