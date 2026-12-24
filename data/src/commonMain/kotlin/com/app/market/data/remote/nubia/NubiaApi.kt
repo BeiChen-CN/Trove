@@ -38,6 +38,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.time.Clock
 
 private const val CacheCapacity = 256
+private const val ServerPageSize = 9
 private const val SignSalt = "GjWj8pc4bYq19NDkQ86fd6MtlW650Tki"
 private const val UserAgentMobile =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -81,7 +82,9 @@ internal class NubiaApi(
             .sortedBy { rank(it.app, needle) }
         remember(entries)
         val total = root.number("Total") ?: rows.size.toLong()
-        val hasMore = rows.isNotEmpty() && (safePage + 1L) * rows.size < total
+        // 努比亚服务端忽略 PageSize、固定按 9 条分页；用「满页且未达 Total」判定下一页，避免尾页变短时误判。
+        val effectivePageSize = maxOf(ServerPageSize, rows.size)
+        val hasMore = rows.size >= ServerPageSize && (safePage + 1L) * effectivePageSize < total
         return SearchPage(entries.map { it.app }, hasMore = hasMore)
     }
 

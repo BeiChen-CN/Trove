@@ -13,6 +13,7 @@ import com.app.market.domain.model.update.ManualUpdateRequest
 import com.app.market.domain.model.update.ManualUpdateResult
 import com.app.market.domain.repository.InstalledPackagesRepository
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.retry
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -108,11 +109,17 @@ internal class LenovoApi(
     suspend fun checkManualUpdate(request: ManualUpdateRequest): ManualUpdateResult =
         checkManualUpdateByPackage(request, ::latestFor)
 
-    /** 详情页不存在包返回 500，据此判定未收录；其余非 200 视为请求失败抛出。 */
+    /** 详情页不存在包实测返回空体 500，据此判定未收录；关闭对 500 的重试避免拖垮检查更新。 */
     private suspend fun latestFor(packageName: String): MarketAppInfo? {
         if (packageName.isBlank()) return null
         val response = client.get("https://3g.lenovomm.com/redsea/${packageName.encodeURLParameter()}") {
             header(HttpHeaders.UserAgent, UserAgentMobile)
+            retry {
+                maxRetries = 2
+                retryIf { _, res -> res.status.value in 502..504 }
+                retryOnException(retryOnTimeout = true)
+                exponentialDelay(base = 2.0, maxDelayMs = 4_000)
+            }
         }
         if (response.status.value == 500 || response.status.value == 404) return null
         if (!response.status.isSuccess()) {
@@ -128,7 +135,7 @@ internal class LenovoApi(
             packageName = packageName,
             displayName = name,
             publisherName = "",
-            versionName = DetailVersionName.find(html)?.groupValues?.get(1)?.trim().orEmpty(),
+            versionName = DetailVersionName.find(html)?.groupValues?.get(1)?.trim()?.let(::decodeHtmlEntities).orEmpty(),
             versionCode = versionCode,
             icon = DetailIcon.find(html)?.groupValues?.get(1).orEmpty().upgradeHttps(),
             apkSize = DetailSize.find(html)?.groupValues?.get(1)?.toLongOrNull() ?: 0L,
@@ -192,9 +199,10 @@ internal class LenovoApi(
 
     private fun JsonObject.isAdvert(): Boolean {
         val advert = this["advertCode"] as? JsonPrimitive ?: return false
-        return advert.booleanOrNull == true ||
-            (advert.longOrNull ?: 0L) != 0L ||
-            !advert.contentOrNull.isNullOrBlank() && advert.contentOrNull != "0"
+        advert.booleanOrNull?.let { return it }
+        advert.longOrNull?.let { return it != 0L }
+        val content = advert.contentOrNull?.trim() ?: return false
+        return content.isNotEmpty() && content != "0" && !content.equals("false", ignoreCase = true)
     }
 
     private fun rank(app: MarketAppInfo, needle: String): Int {
@@ -236,6 +244,29 @@ private fun parseDownloadCount(raw: String?): Long {
     }
     return (value * factor).toLong()
 }
+
+private fun decodeHtmlEntities(value: String): String {
+    val named = value
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+    return NumericHtmlEntity.replace(named) { match ->
+        val code = match.groupValues[2].toIntOrNull(if (match.groupValues[1].isEmpty()) 10 else 16)
+        code?.takeIf { it in 0..0x10FFFF }?.let {
+            if (it <= 0xFFFF) it.toChar().toString()
+            else {
+                val adjusted = it - 0x10000
+                charArrayOf(((adjusted ushr 10) + 0xD800).toChar(), ((adjusted and 0x3FF) + 0xDC00).toChar()).concatToString()
+            }
+        } ?: match.value
+    }
+}
+
+private val NumericHtmlEntity = Regex("&#(x?)([0-9A-Fa-f]+);")
 
 private fun JsonObject.text(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
