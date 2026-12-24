@@ -10,9 +10,57 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlin.random.Random
+
+internal const val UserAgentMobile =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+/** 将 http:// 链接升级为 https://，避免在 Android 9+ 或严格 HTTPS 下载器中被拦截。 */
+internal fun String.upgradeHttps(): String =
+    if (startsWith("http://", ignoreCase = true)) "https://" + substring("http://".length) else this
+
+/** 安全读取非空字符串字段。 */
+internal fun JsonObject.nonBlankText(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+/** 协程安全的有界 LRU 内存缓存，供匿名商店适配器复用。 */
+internal class LruMemoryCache<K, V>(private val capacity: Int = 256) {
+    private val mutex = Mutex()
+    private val map = linkedMapOf<K, V>()
+
+    suspend fun get(key: K): V? = mutex.withLock {
+        val entry = map.remove(key) ?: return@withLock null
+        map[key] = entry
+        entry
+    }
+
+    suspend fun put(key: K, value: V) = mutex.withLock {
+        map.remove(key)
+        map[key] = value
+        trim()
+    }
+
+    suspend fun putAll(entries: Iterable<Pair<K, V>>) = mutex.withLock {
+        for ((key, value) in entries) {
+            map.remove(key)
+            map[key] = value
+        }
+        trim()
+    }
+
+    private fun trim() {
+        while (map.size > capacity) {
+            map.remove(map.keys.first())
+        }
+    }
+}
 
 /** 表单体 / 查询参数统一编码，供各来源协议复用。 */
 internal fun urlEncodeParameters(values: Map<String, String>): String =
