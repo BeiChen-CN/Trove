@@ -651,4 +651,19 @@
     <string name="download_speed_kb">%1$d KB/s</string>
     <string name="download_speed_mb">%1$s MB/s</string>
     <string name="download_ranges">Parts %1$d/%2$d · Errors %3$d</string>
+    <string name="switch_recommendation_source">Switch recommendation source</string>
+    <string name="download_cancel_all_confirm">Cancel all active and queued downloads?</string>
+    <string name="clear_search">Clear search</string>
+    <string name="screenshot_index">Screenshot %1$d of %2$d</string>
+    <string name="rating_out_of_five">Rated %1$s out of 5</string>
+    <string name="action_resume_download">Resume download</string>
+    <string name="action_cancel_download">Cancel download</string>
+    <string name="search_sources_filter_hint">Filter sources by name or id</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="check_updates_failed">Could not check for updates</string>
+    <string name="request_failed">Request failed</string>
+    <string name="app_not_listed">This app is not listed in the selected store</string>
+    <string name="profile_template_default_name">Template %1$d</string>
+    <string name="no_matching_sources">No matching sources</string>
 </resources>

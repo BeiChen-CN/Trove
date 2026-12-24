@@ -85,8 +85,10 @@ private class InnerShadowNode(
     override fun ContentDrawScope.draw() {
         drawContent()
         val shadow = shadow() ?: return
-        val layer = shadowLayer ?: return
+        if (shadow.alpha <= 0f) return
         val radius = shadow.radius.toPx()
+        if (radius <= 0f) return
+        val layer = shadowLayer ?: return
         val offsetX = shadow.offset.x.toPx()
         val offsetY = shadow.offset.y.toPx()
         val outline = shape.createOutline(size, layoutDirection, this)

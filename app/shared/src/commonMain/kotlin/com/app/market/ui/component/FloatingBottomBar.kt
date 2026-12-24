@@ -7,8 +7,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +32,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,9 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -166,6 +169,8 @@ fun RowScope.FloatingBottomBarItem(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scale = LocalFloatingBottomBarTabScale.current
+    var focused by remember { mutableStateOf(false) }
+    val focusRingColor = MiuixTheme.colorScheme.primary
     Column(
         modifier = modifier
             .semantics(mergeDescendants = true) {
@@ -176,6 +181,7 @@ fun RowScope.FloatingBottomBarItem(
                     true
                 }
             }
+            .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { event ->
                 val activationKey = event.key == Key.Enter ||
                         event.key == Key.NumPadEnter ||
@@ -188,6 +194,13 @@ fun RowScope.FloatingBottomBarItem(
                 }
             }
             .focusable()
+            .then(
+                if (focused) {
+                    Modifier.border(width = 2.dp, color = focusRingColor.copy(alpha = 0.7f), shape = CircleShape)
+                } else {
+                    Modifier
+                },
+            )
             .fillMaxHeight()
             .weight(1f)
             .graphicsLayer {
@@ -211,8 +224,8 @@ fun FloatingBottomBar(
     isBlurEnabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val isDark = isSystemInDarkTheme()
-    val pillShape = remember { CircleShape }
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val pillShape = CircleShape
     val accentColor = MiuixTheme.colorScheme.primary
     val tabContentColor = MiuixTheme.colorScheme.onSurface
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
@@ -237,7 +250,7 @@ fun FloatingBottomBar(
     val onSelectedUpdated by rememberUpdatedState(onSelected)
 
     fun indexAt(positionX: Float): Int {
-        if (tabWidthPx == 0f) return currentIndex
+        if (tabWidthPx == 0f || tabsCount <= 0) return currentIndex
         val horizontalPaddingPx = with(density) { 4.dp.toPx() }
         val logicalX = if (isLtr) positionX else totalWidthPx - positionX
         return ((logicalX - horizontalPaddingPx) / tabWidthPx)
@@ -314,7 +327,11 @@ fun FloatingBottomBar(
                 .selectableGroup()
                 .onSizeChanged { size ->
                     totalWidthPx = size.width.toFloat()
-                    tabWidthPx = ((totalWidthPx - with(density) { 8.dp.toPx() }) / tabsCount).coerceAtLeast(0f)
+                    tabWidthPx = if (tabsCount > 0) {
+                        ((totalWidthPx - with(density) { 8.dp.toPx() }) / tabsCount).coerceAtLeast(0f)
+                    } else {
+                        0f
+                    }
                 }
                 .graphicsLayer { translationX = panelOffset }
                 .dropShadow(
@@ -379,15 +396,15 @@ fun FloatingBottomBar(
                             backdrop = backdrop,
                             shape = { pillShape },
                             effects = {
+                                padding = maxOf(padding, 40.dp.toPx())
                                 vibrancy()
                                 blur(4.dp.toPx(), 4.dp.toPx())
-                                lens(refractionHeight = 24.dp.toPx(), refractionAmount = 24.dp.toPx())
                             },
                             onDrawSurface = { drawRect(containerColor) },
                         )
                         .then(interactiveHighlight.modifier)
-                        .height(56.dp)
-                        .padding(horizontal = 4.dp),
+                        .height(64.dp)
+                        .padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     content = content,
                 )
@@ -413,7 +430,7 @@ fun FloatingBottomBar(
                                     refractionHeight = 10.dp.toPx() * progress,
                                     refractionAmount = 14.dp.toPx() * progress,
                                     depthEffect = true,
-                                    chromaticAberration = 0.5f,
+                                    chromaticAberration = if (progress > 0.1f) 0.5f * progress else 0f,
                                 )
                             },
                             highlight = { pillHighlight.value.copy(alpha = dampedDragAnimation.pressProgress) },
