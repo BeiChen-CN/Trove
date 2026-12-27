@@ -1,7 +1,5 @@
 package com.app.market.ui.navigation
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
@@ -22,6 +20,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -77,6 +76,7 @@ import com.app.market.ui.component.FloatingBottomBar
 import com.app.market.ui.component.RecommendationTabIcon
 import com.app.market.ui.component.FloatingBottomBarItem
 import com.app.market.ui.component.LocalMainTabNavigation
+import com.app.market.ui.component.rememberHapticDebouncer
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
 import com.app.market.ui.screen.SearchTab
@@ -110,13 +110,17 @@ import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Update
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Update
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.abs
+import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.pagerGestureOverride
+import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
 // 主页签集合按平台能力裁剪：桌面端（无法扫描已装应用 / 安装）不含「更新」。
 // 用户的隐藏开关落在 [MainTabId]，UI 枚举只做能力映射。
@@ -176,6 +180,7 @@ fun MainPage(
     )
     val mainPagerState = rememberMainPagerState(pagerState)
     val hapticFeedback = LocalHapticFeedback.current
+    val tabHapticDebouncer = rememberHapticDebouncer()
     val selectedPage = mainPagerState.selectedPage.coerceIn(tabs.indices)
     val isWideScreen = rememberIsWideScreen()
     val tasks = koinInject<DownloadRepository>().taskStates.collectAsStateWithLifecycle()
@@ -228,7 +233,7 @@ fun MainPage(
         }
     }
     val onTabClick: (Int, MainTab) -> Unit = { index, tab ->
-        if (index != mainPagerState.selectedPage) {
+        if (index != mainPagerState.selectedPage && tabHapticDebouncer.tryAcquire()) {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
         if (tab == MainTab.Search) onSearchTabClick() else mainPagerState.animateToPage(index)
@@ -284,9 +289,19 @@ fun MainPage(
     }
 
     val pagerContent: @Composable (Modifier, Dp) -> Unit = { pagerModifier, bottomPadding ->
-        HorizontalPager(
-            modifier = pagerModifier,
+        val pagerFlingBehavior = PagerDefaults.flingBehavior(
             state = mainPagerState.pagerState,
+            snapAnimationSpec = PagerNavigationSpringSpec,
+        )
+        HorizontalPager(
+            modifier = pagerModifier.pagerGestureOverride(
+                pagerState = mainPagerState.pagerState,
+                flingBehavior = pagerFlingBehavior,
+            ),
+            state = mainPagerState.pagerState,
+            userScrollEnabled = false,
+            flingBehavior = pagerFlingBehavior,
+            pageNestedScrollConnection = PagerGestureNestedScrollConnection,
             overscrollEffect = null,
             // 页数和内容在不同阶段更新，旧内容可能短暂收到新页的索引。
             key = { tabs.getOrNull(it)?.id ?: it },
@@ -387,31 +402,36 @@ fun MainPage(
         val blurActive = blurBackdrop != null
         val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
         val surfaceColor = MiuixTheme.colorScheme.surface
-        val glassBackdrop = rememberLayerBackdrop {
-            drawRect(surfaceColor)
-            drawContent()
-        }
+        val glassBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    val tabWidth = ((maxWidth - 24.dp) / tabs.size).coerceAtMost(76.dp)
-                    if (!enableFloatingBottomBar) {
-                        BlurredBar(backdrop = blurBackdrop, blurActive = blurActive) {
-                            NavigationBar(color = barColor) {
-                                tabs.forEachIndexed { index, tab ->
-                                    NavigationBarItem(
-                                        modifier = Modifier.weight(1f),
-                                        selected = selectedPage == index,
-                                        onClick = { onTabClick(index, tab) },
-                                        icon = tab.icon,
-                                        label = stringResource(tab.labelRes),
-                                        badge = navigationBadge(tab, updateBadge, downloadBadge),
-                                    )
-                                }
+                if (!enableFloatingBottomBar) {
+                    BlurredBar(backdrop = blurBackdrop, blurActive = blurActive) {
+                        NavigationBar(color = barColor) {
+                            tabs.forEachIndexed { index, tab ->
+                                NavigationBarItem(
+                                    modifier = Modifier.weight(1f),
+                                    selected = selectedPage == index,
+                                    onClick = { onTabClick(index, tab) },
+                                    icon = tab.icon,
+                                    label = stringResource(tab.labelRes),
+                                    badge = navigationBadge(tab, updateBadge, downloadBadge),
+                                )
                             }
                         }
-                    } else {
+                    }
+                } else {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(
+                                WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                                    .only(WindowInsetsSides.Horizontal),
+                            ),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        val tabWidth = ((maxWidth - 24.dp) / tabs.size).coerceAtMost(76.dp)
                         FloatingBottomBar(
                             modifier = Modifier
                                 .padding(
@@ -489,14 +509,20 @@ private fun HomePage.toTab(): MainTab = when (this) {
     HomePage.DOWNLOADS -> MainTab.Downloads
 }
 
+private val CategoryTabIcon by lazy { MiuixIcons.Symbol.Play.toImageVector() }
+private val UpdatesTabIcon by lazy { MiuixIcons.Symbol.Update.toImageVector() }
+private val SearchTabIcon by lazy { MiuixIcons.Symbol.Search.toImageVector() }
+private val SettingsTabIcon by lazy { MiuixIcons.Symbol.Settings.toImageVector() }
+private val DownloadsTabIcon by lazy { MiuixIcons.Symbol.Download.toImageVector() }
+
 private val MainTab.icon
     get() = when (this) {
         MainTab.Recommendations -> RecommendationTabIcon
-        MainTab.Category -> MiuixIcons.Play
-        MainTab.Updates -> MiuixIcons.Update
-        MainTab.Search -> MiuixIcons.Search
-        MainTab.Settings -> MiuixIcons.Settings
-        MainTab.Downloads -> MiuixIcons.Download
+        MainTab.Category -> CategoryTabIcon
+        MainTab.Updates -> UpdatesTabIcon
+        MainTab.Search -> SearchTabIcon
+        MainTab.Settings -> SettingsTabIcon
+        MainTab.Downloads -> DownloadsTabIcon
     }
 
 private val MainTab.labelRes
@@ -571,51 +597,6 @@ class MainPagerState(
     fun syncPage() {
         if (!isNavigating && selectedPage != pagerState.currentPage) selectedPage =
             pagerState.currentPage
-    }
-}
-
-private suspend fun PagerState.springAnimateToPage(target: Int) {
-    if (target !in 0 until pageCount) return
-    var shouldSnapToTarget = false
-    scroll(MutatePriority.UserInput) {
-        val pageSize = layoutInfo.pageSize + layoutInfo.pageSpacing
-        val distance = target - currentPage - currentPageOffsetFraction
-        val scrollPixels = distance * pageSize
-        if (abs(scrollPixels) <= 0.5f) return@scroll
-
-        var consumedScroll = 0f
-        var skipScroll = false
-        Animatable(0f).animateTo(
-            targetValue = scrollPixels,
-            animationSpec = PagerNavigationSpringSpec,
-        ) {
-            if (skipScroll) return@animateTo
-
-            val delta = value - consumedScroll
-            if (abs(delta) > 0.5f) {
-                val consumed = scrollBy(delta)
-                consumedScroll += consumed
-                if (abs(delta - consumed) > 0.1f) {
-                    shouldSnapToTarget = true
-                    skipScroll = true
-                }
-            } else {
-                consumedScroll = value
-            }
-
-            if (abs(velocity) < 0.1f && abs(scrollPixels - consumedScroll) < 1.0f) {
-                skipScroll = true
-            }
-        }
-
-        val remaining = scrollPixels - consumedScroll
-        if (abs(remaining) > 0.5f) {
-            scrollBy(remaining)
-        }
-    }
-
-    if (shouldSnapToTarget || currentPage != target) {
-        scrollToPage(target)
     }
 }
 

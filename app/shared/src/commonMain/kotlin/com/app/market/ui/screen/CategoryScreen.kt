@@ -94,6 +94,7 @@ import com.app.market.ui.component.AppRow
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.viewmodel.runCatchingCancellable
+import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MainTabScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -107,6 +108,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -271,12 +274,11 @@ fun CategoryTab(
             }
             if (state.source != null && !state.loading && state.isEmpty && !state.failed) {
                 item(key = "empty") {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(Res.string.no_results),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    EmptyState(
+                        text = stringResource(Res.string.no_results),
+                        icon = MiuixIcons.Symbol.Search,
+                        modifier = Modifier.padding(vertical = 40.dp),
+                    )
                 }
             }
             itemsIndexed(state.items, key = { _, item -> item.app.packageName }) { index, item ->

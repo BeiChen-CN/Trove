@@ -243,12 +243,13 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Replace
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Replace
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.squircle.squircleBackground
@@ -429,7 +430,7 @@ fun AppDetailScreen(
                     // 评论换源与历史版本都用图标，避免长文案挤占顶栏宽度。
                     IconButton(onClick = { commentPicker = true }) {
                         Icon(
-                            imageVector = MiuixIcons.Replace,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Replace),
                             contentDescription = stringResource(Res.string.switch_comment_source),
                         )
                     }
@@ -437,7 +438,7 @@ fun AppDetailScreen(
                     if (historyApp != null && historyApp.source.capabilities.supportsHistoricalVersions) {
                         IconButton(onClick = { onOpenHistory(historyApp) }) {
                             Icon(
-                                imageVector = MiuixIcons.Recent,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Recent),
                                 contentDescription = stringResource(Res.string.historical_versions),
                             )
                         }
@@ -642,32 +643,67 @@ fun AppDetailScreen(
             }
             busy = false
         }
-        OverlayDialog(show = true, title = stringResource(Res.string.release_filter_title),
-            summary = stringResource(Res.string.release_filter_hint), onDismissRequest = { filterDialog = false }) {
-            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                TextField(value = rules.include, onValueChange = { rules = rules.copy(include = it) }, singleLine = true,
-                    label = stringResource(Res.string.release_filter_label), modifier = Modifier.fillMaxWidth())
-                TextField(value = rules.exclude, onValueChange = { rules = rules.copy(exclude = it) }, singleLine = true,
-                    label = stringResource(Res.string.release_exclude_label), modifier = Modifier.fillMaxWidth())
-                WindowDropdownPreference(title = stringResource(Res.string.release_channel_label), items = channels,
-                    selectedIndex = rules.channel.ordinal, onSelectedIndexChange = { index ->
+        WindowDialog(
+            show = true,
+            title = stringResource(Res.string.release_filter_title),
+            summary = stringResource(Res.string.release_filter_hint),
+            onDismissRequest = { filterDialog = false },
+        ) {
+            Column(
+                modifier = Modifier.heightIn(max = 320.dp).scrollEndHaptic().overScrollVertical().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextField(
+                    value = rules.include,
+                    onValueChange = { rules = rules.copy(include = it) },
+                    singleLine = true,
+                    label = stringResource(Res.string.release_filter_label),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextField(
+                    value = rules.exclude,
+                    onValueChange = { rules = rules.copy(exclude = it) },
+                    singleLine = true,
+                    label = stringResource(Res.string.release_exclude_label),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                WindowDropdownPreference(
+                    title = stringResource(Res.string.release_channel_label),
+                    items = channels,
+                    selectedIndex = rules.channel.ordinal,
+                    onSelectedIndexChange = { index ->
                         rules = rules.copy(channel = ReleaseChannel.entries[index])
-                    })
+                    },
+                )
             }
-            if (error.isNotBlank()) Text(error, color = MiuixTheme.colorScheme.error)
-            Row {
+            if (error.isNotBlank()) {
+                Text(
+                    text = error,
+                    color = MiuixTheme.colorScheme.error,
+                    style = MiuixTheme.textStyles.body2,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 AppTextButton(text = stringResource(Res.string.cancel), onClick = { filterDialog = false }, modifier = Modifier.weight(1f))
-                AppTextButton(text = stringResource(Res.string.confirm), enabled = !busy, modifier = Modifier.weight(1f), onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            viewModel.saveReleaseRules(filterApp, rules, externalQuery)
-                            filterDialog = false
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) { error = e.message.orEmpty() }
-                        busy = false
-                    }
-                })
+                Spacer(Modifier.width(16.dp))
+                AppTextButton(
+                    text = stringResource(Res.string.confirm),
+                    enabled = !busy,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                viewModel.saveReleaseRules(filterApp, rules, externalQuery)
+                                filterDialog = false
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { error = e.message.orEmpty() }
+                            busy = false
+                        }
+                    },
+                )
             }
         }
     }
@@ -1327,7 +1363,7 @@ private fun VideoPreviewCard(
         ) {
             Icon(
                 modifier = Modifier.padding(start = 2.dp),
-                imageVector = MiuixIcons.Play,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                 contentDescription = stringResource(Res.string.video_play),
                 tint = Color.White,
             )
@@ -1723,7 +1759,7 @@ private fun DetailMoreMenu(
             minWidth = 32.dp,
         ) {
             Icon(
-                imageVector = MiuixIcons.More,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                 contentDescription = stringResource(Res.string.more_options),
                 tint = MiuixTheme.colorScheme.onSecondaryVariant,
                 modifier = Modifier.size(20.dp),

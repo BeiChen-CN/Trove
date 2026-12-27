@@ -36,6 +36,7 @@ interface ThemePreferencesRepository {
     val enableBlur: StateFlow<Boolean>
     val enableFloatingBottomBar: StateFlow<Boolean>
     val enableFloatingBottomBarBlur: StateFlow<Boolean>
+    val enableOs4Glass: StateFlow<Boolean>
     val enableNavigationBadge: StateFlow<Boolean>
     val navRailExpanded: StateFlow<Boolean>
     val enablePredictiveBack: StateFlow<Boolean>
@@ -50,6 +51,7 @@ interface ThemePreferencesRepository {
     suspend fun setEnableBlur(value: Boolean)
     suspend fun setEnableFloatingBottomBar(value: Boolean)
     suspend fun setEnableFloatingBottomBarBlur(value: Boolean)
+    suspend fun setEnableOs4Glass(value: Boolean)
     suspend fun setEnableNavigationBadge(value: Boolean)
     suspend fun setNavRailExpanded(value: Boolean)
     suspend fun setEnablePredictiveBack(value: Boolean)

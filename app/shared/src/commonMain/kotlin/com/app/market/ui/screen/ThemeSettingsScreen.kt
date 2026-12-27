@@ -64,6 +64,8 @@ import com.app.market.resources.theme_floating_bottom_bar
 import com.app.market.resources.theme_floating_bottom_bar_summary
 import com.app.market.resources.theme_navigation_badge
 import com.app.market.resources.theme_navigation_badge_summary
+import com.app.market.resources.theme_os4_glass
+import com.app.market.resources.theme_os4_glass_summary
 import com.app.market.resources.theme_page_scale
 import com.app.market.resources.theme_page_scale_summary
 import com.app.market.resources.theme_predictive_back
@@ -119,6 +121,7 @@ fun ThemeSettingsScreen(
         onEnableBlur = viewModel::setEnableBlur,
         onEnableFloatingBottomBar = viewModel::setEnableFloatingBottomBar,
         onEnableFloatingBottomBarBlur = viewModel::setEnableFloatingBottomBarBlur,
+        onEnableOs4Glass = viewModel::setEnableOs4Glass,
         onEnableNavigationBadge = viewModel::setEnableNavigationBadge,
         onEnablePredictiveBack = viewModel::setEnablePredictiveBack,
         onPageScale = viewModel::setPageScale,
@@ -141,6 +144,7 @@ private fun ThemeSettingsContent(
     onEnableBlur: (Boolean) -> Unit,
     onEnableFloatingBottomBar: (Boolean) -> Unit,
     onEnableFloatingBottomBarBlur: (Boolean) -> Unit,
+    onEnableOs4Glass: (Boolean) -> Unit,
     onEnableNavigationBadge: (Boolean) -> Unit,
     onEnablePredictiveBack: (Boolean) -> Unit,
     onPageScale: (Float) -> Unit,
@@ -321,6 +325,20 @@ private fun ThemeSettingsContent(
                                 onCheckedChange = onEnableFloatingBottomBarBlur,
                             )
                         }
+                    }
+                }
+                item(key = "os4-glass") {
+                    CardSegmentContainer(
+                        isFirst = false,
+                        isLast = false,
+                        horizontalPadding = 0.dp,
+                    ) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.theme_os4_glass),
+                            summary = stringResource(Res.string.theme_os4_glass_summary),
+                            checked = state.enableOs4Glass,
+                            onCheckedChange = onEnableOs4Glass,
+                        )
                     }
                 }
             }

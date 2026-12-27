@@ -47,6 +47,7 @@ import com.app.market.ui.component.AppCompactButton
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -57,6 +58,8 @@ import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -100,15 +103,11 @@ fun SavedPackagesScreen(
             when {
                 state.loading -> item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
                 state.packages.isEmpty() -> item(key = "empty") {
-                    Box(
+                    EmptyState(
+                        text = stringResource(Res.string.no_saved_packages),
+                        icon = MiuixIcons.Symbol.Folder,
                         modifier = Modifier.fillParentMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(Res.string.no_saved_packages),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    )
                 }
             }
             itemsIndexed(

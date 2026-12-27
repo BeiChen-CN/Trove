@@ -58,6 +58,7 @@ import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.progressiveBarBlur
 import com.app.market.ui.component.blur.progressiveBottomBarBlur
 import com.app.market.ui.component.blur.rememberBlurBackdrop
+import com.app.market.ui.theme.LocalEnableOs4Glass
 import com.app.market.ui.util.rememberIsWideScreen
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -72,9 +73,13 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -86,11 +91,25 @@ fun AdaptiveTopAppBar(
     title: String,
     scrollBehavior: ScrollBehavior,
     color: Color = MiuixTheme.colorScheme.surface,
+    backdrop: LayerBackdrop? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
 ) {
-    if (rememberIsWideScreen()) {
+    val isWide = rememberIsWideScreen()
+    val useOs4Glass = LocalEnableOs4Glass.current && backdrop != null && isRuntimeShaderSupported()
+    if (useOs4Glass) {
+        GlassTopAppBar(
+            title = title,
+            expandable = !isWide,
+            progressiveBlur = true,
+            backdrop = backdrop,
+            scrollBehavior = scrollBehavior,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            bottomContent = bottomContent,
+        )
+    } else if (isWide) {
         SmallTopAppBar(
             title = title,
             color = color,
@@ -360,7 +379,7 @@ fun CollapsibleMarketScaffold(
                             val layoutDirection = LocalLayoutDirection.current
                             IconButton(onClick = onBack) {
                                 Icon(
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = stringResource(Res.string.back),
                                     tint = navigationIconTint,
                                     modifier = Modifier.graphicsLayer {
@@ -406,21 +425,23 @@ fun MarketScaffold(
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
+    val os4Glass = LocalEnableOs4Glass.current && blurActive && isRuntimeShaderSupported()
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
         modifier = modifier,
         topBar = {
-            BlurredBar(backdrop = backdrop, blurActive = blurActive) {
+            val topBarContent: @Composable () -> Unit = {
                 AdaptiveTopAppBar(
                     title = title,
                     color = barColor,
+                    backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         val layoutDirection = LocalLayoutDirection.current
                         IconButton(onClick = onBack) {
                             Icon(
-                                imageVector = MiuixIcons.Back,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                 contentDescription = stringResource(Res.string.back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.graphicsLayer {
@@ -432,6 +453,11 @@ fun MarketScaffold(
                     actions = actions,
                     bottomContent = { bottomContent(scrollBehavior) },
                 )
+            }
+            if (os4Glass) {
+                topBarContent()
+            } else {
+                BlurredBar(backdrop = backdrop, blurActive = blurActive, content = topBarContent)
             }
         },
     ) { innerPadding ->
@@ -458,18 +484,25 @@ fun MainTabScaffold(
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
+    val os4Glass = LocalEnableOs4Glass.current && blurActive && isRuntimeShaderSupported()
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop = backdrop, blurActive = blurActive) {
+            val topBarContent: @Composable () -> Unit = {
                 AdaptiveTopAppBar(
                     title = title,
                     color = barColor,
+                    backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = LocalMainTabNavigation.current,
                     actions = actions,
                 )
+            }
+            if (os4Glass) {
+                topBarContent()
+            } else {
+                BlurredBar(backdrop = backdrop, blurActive = blurActive, content = topBarContent)
             }
         },
     ) { innerPadding ->
@@ -497,40 +530,53 @@ fun HidingMainTabScaffold(
     }
     val backdrop = rememberBlurBackdrop()
     val useProgressiveBlur = backdrop != null
+    val os4Glass = LocalEnableOs4Glass.current && useProgressiveBlur && isRuntimeShaderSupported()
 
     Scaffold(
         modifier = modifier,
         topBar = {
-            Box {
-                TopAppBar(
+            if (os4Glass) {
+                GlassTopAppBar(
                     title = "",
                     largeTitle = title,
-                    color = Color.Transparent,
+                    progressiveBlur = true,
+                    backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = LocalMainTabNavigation.current,
                     actions = actions,
                 )
-                if (useProgressiveBlur) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(statusBarGradientHeight)
-                            .graphicsLayer { alpha = scrollBehavior.state.collapsedFraction }
-                            .progressiveBarBlur(backdrop),
+            } else {
+                Box {
+                    TopAppBar(
+                        title = "",
+                        largeTitle = title,
+                        color = Color.Transparent,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = LocalMainTabNavigation.current,
+                        actions = actions,
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(statusBarGradientHeight)
-                            .graphicsLayer { alpha = scrollBehavior.state.collapsedFraction }
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to surfaceColor.copy(alpha = 0.8f),
-                                    1f to surfaceColor.copy(alpha = 0f),
-                                )
-                            ),
-                    )
+                    if (useProgressiveBlur) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(statusBarGradientHeight)
+                                .graphicsLayer { alpha = scrollBehavior.state.collapsedFraction }
+                                .progressiveBarBlur(backdrop),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(statusBarGradientHeight)
+                                .graphicsLayer { alpha = scrollBehavior.state.collapsedFraction }
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to surfaceColor.copy(alpha = 0.8f),
+                                        1f to surfaceColor.copy(alpha = 0f),
+                                    )
+                                ),
+                        )
+                    }
                 }
             }
         },

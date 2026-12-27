@@ -46,6 +46,8 @@ internal class ThemePreferencesRepositoryImpl(
     override val enableFloatingBottomBar: StateFlow<Boolean> = _enableFloatingBottomBar.asStateFlow()
     private val _enableFloatingBottomBarBlur = MutableStateFlow(ThemePreferenceKeys.EnableFloatingBottomBarBlur.default)
     override val enableFloatingBottomBarBlur: StateFlow<Boolean> = _enableFloatingBottomBarBlur.asStateFlow()
+    private val _enableOs4Glass = MutableStateFlow(ThemePreferenceKeys.EnableOs4Glass.default)
+    override val enableOs4Glass: StateFlow<Boolean> = _enableOs4Glass.asStateFlow()
     private val _enableNavigationBadge = MutableStateFlow(ThemePreferenceKeys.EnableNavigationBadge.default)
     override val enableNavigationBadge: StateFlow<Boolean> = _enableNavigationBadge.asStateFlow()
     private val _navRailExpanded = MutableStateFlow(ThemePreferenceKeys.NavRailExpanded.default)
@@ -84,6 +86,9 @@ internal class ThemePreferencesRepositoryImpl(
             },
             observe("enableFloatingBottomBarBlur", preferences.observe(ThemePreferenceKeys.EnableFloatingBottomBarBlur)) {
                 _enableFloatingBottomBarBlur.value = it
+            },
+            observe("enableOs4Glass", preferences.observe(ThemePreferenceKeys.EnableOs4Glass)) {
+                _enableOs4Glass.value = it
             },
             observe("enableNavigationBadge", preferences.observe(ThemePreferenceKeys.EnableNavigationBadge)) {
                 _enableNavigationBadge.value = it
@@ -150,6 +155,9 @@ internal class ThemePreferencesRepositoryImpl(
 
     override suspend fun setEnableFloatingBottomBarBlur(value: Boolean) =
         preferences.put(ThemePreferenceKeys.EnableFloatingBottomBarBlur, value)
+
+    override suspend fun setEnableOs4Glass(value: Boolean) =
+        preferences.put(ThemePreferenceKeys.EnableOs4Glass, value)
 
     override suspend fun setEnableNavigationBadge(value: Boolean) = preferences.put(ThemePreferenceKeys.EnableNavigationBadge, value)
     override suspend fun setNavRailExpanded(value: Boolean) = preferences.put(ThemePreferenceKeys.NavRailExpanded, value)

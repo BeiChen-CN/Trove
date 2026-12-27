@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,6 +72,7 @@ import com.app.market.ui.component.AppTag
 import com.app.market.ui.util.appSourceLabel
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.MainTabScaffold
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -81,6 +85,8 @@ import com.app.market.viewmodel.canInstallTask
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -95,12 +101,15 @@ fun DownloadingAppsScreen(
         title = stringResource(Res.string.downloading_apps),
         onBack = onBack,
     ) { innerPadding, backdropModifier, scrollBehavior ->
+        val layoutDirection = LocalLayoutDirection.current
         DownloadingAppsContent(
             viewModel = viewModel,
             onOpenDetail = onOpenDetail,
             modifier = Modifier.fillMaxSize().then(backdropModifier).scrollEndHaptic()
                 .overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                end = innerPadding.calculateEndPadding(layoutDirection),
                 top = innerPadding.calculateTopPadding() + PageVerticalPadding,
                 bottom = innerPadding.calculateBottomPadding() + PageVerticalPadding,
             ),
@@ -151,16 +160,11 @@ private fun DownloadingAppsContent(
     LazyColumn(modifier = modifier, contentPadding = contentPadding) {
         if (entries.isEmpty()) {
             item(key = "empty") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 120.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.downloading_apps_empty),
-                        style = MiuixTheme.textStyles.main,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+                EmptyState(
+                    text = stringResource(Res.string.downloading_apps_empty),
+                    icon = MiuixIcons.Symbol.Download,
+                    modifier = Modifier.fillParentMaxSize(),
+                )
             }
         } else {
             item(key = "batch_actions") {

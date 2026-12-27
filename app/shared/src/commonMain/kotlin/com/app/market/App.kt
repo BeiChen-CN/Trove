@@ -64,6 +64,7 @@ import com.app.market.ui.navigation.AppNavigation
 import com.app.market.ui.theme.LocalEnableBlur
 import com.app.market.ui.theme.LocalEnableFloatingBottomBar
 import com.app.market.ui.theme.LocalEnableFloatingBottomBarBlur
+import com.app.market.ui.theme.LocalEnableOs4Glass
 import com.app.market.ui.theme.LocalEnableNavigationBadge
 import com.app.market.ui.theme.parseColorSchemeMode
 import com.app.market.ui.util.LocalStripAppNameSubtitle
@@ -119,6 +120,7 @@ fun App(
     val enableBlur by themePrefs.enableBlur.collectAsStateWithLifecycle()
     val enableFloatingBottomBar by themePrefs.enableFloatingBottomBar.collectAsStateWithLifecycle()
     val enableFloatingBottomBarBlur by themePrefs.enableFloatingBottomBarBlur.collectAsStateWithLifecycle()
+    val enableOs4Glass by themePrefs.enableOs4Glass.collectAsStateWithLifecycle()
     val enableNavigationBadge by themePrefs.enableNavigationBadge.collectAsStateWithLifecycle()
     val enablePredictiveBack by themePrefs.enablePredictiveBack.collectAsStateWithLifecycle()
     val pageScale by themePrefs.pageScale.collectAsStateWithLifecycle()
@@ -221,6 +223,7 @@ fun App(
             LocalEnableBlur provides enableBlur,
             LocalEnableFloatingBottomBar provides enableFloatingBottomBar,
             LocalEnableFloatingBottomBarBlur provides enableFloatingBottomBarBlur,
+            LocalEnableOs4Glass provides enableOs4Glass,
             LocalEnableNavigationBadge provides enableNavigationBadge,
         ) {
             AppNavigation(

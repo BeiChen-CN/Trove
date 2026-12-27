@@ -55,6 +55,7 @@ import com.app.market.resources.system_app_tag
 import com.app.market.ui.component.AppCompactButton
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
+import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.MarketScaffold
@@ -69,6 +70,8 @@ import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Blocklist
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -236,11 +239,10 @@ private fun LazyListScope.ignoredSection(
     if (entries.isEmpty()) {
         item(key = "card-$title") {
             Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                Text(
+                EmptyState(
                     text = emptyHint,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    style = MiuixTheme.textStyles.main,
-                    modifier = Modifier.padding(16.dp),
+                    icon = MiuixIcons.Symbol.Blocklist,
+                    modifier = Modifier.padding(vertical = 24.dp),
                 )
             }
         }

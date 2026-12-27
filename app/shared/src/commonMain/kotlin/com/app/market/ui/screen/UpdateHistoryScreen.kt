@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.update.UpdateHistoryEntry
 import com.app.market.resources.Res
+import com.app.market.resources.app_update_version_label
 import com.app.market.resources.cancel
 import com.app.market.resources.collapse_change_log
 import com.app.market.resources.confirm
@@ -49,9 +50,11 @@ import com.app.market.resources.update_history
 import com.app.market.resources.update_history_clear
 import com.app.market.resources.update_history_clear_confirm
 import com.app.market.resources.update_history_first_install
+import com.app.market.ui.component.AdaptiveInfoRow
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.component.SectionTitle
@@ -70,7 +73,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -98,7 +103,7 @@ fun UpdateHistoryScreen(
                     holdDownState = showClearDialog,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(Res.string.update_history_clear),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
@@ -127,16 +132,11 @@ fun UpdateHistoryScreen(
         ) {
             if (entries.isEmpty()) {
                 item(key = "empty") {
-                    Box(
+                    EmptyState(
+                        text = stringResource(Res.string.no_update_history),
+                        icon = MiuixIcons.Symbol.Recent,
                         modifier = Modifier.fillParentMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(Res.string.no_update_history),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.main,
-                        )
-                    }
+                    )
                 }
             }
             groups.forEachIndexed { groupIndex, group ->
@@ -227,22 +227,27 @@ private fun HistoryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    if (entry.previousVersionName.isEmpty()) {
-                        stringResource(Res.string.update_history_first_install, entry.versionName)
-                    } else {
-                        "${entry.previousVersionName} → ${entry.versionName}"
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+                if (entry.previousVersionName.isEmpty()) {
+                    Text(
+                        stringResource(Res.string.update_history_first_install, entry.versionName),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
             Text(
                 formatTimeHm(entry.installedAt),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (entry.previousVersionName.isNotEmpty()) {
+            AdaptiveInfoRow(
+                label = stringResource(Res.string.app_update_version_label),
+                oldValue = entry.previousVersionName,
+                newValue = entry.versionName,
             )
         }
         if (entry.changeLog.isNotBlank()) {

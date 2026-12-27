@@ -78,13 +78,13 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.highlight.BloomStroke
-import top.yukonga.miuix.kmp.blur.highlight.Highlight
-import top.yukonga.miuix.kmp.blur.highlight.LightPosition
-import top.yukonga.miuix.kmp.blur.highlight.LightSource
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.sensor.rememberDeviceTilt
+import top.yukonga.miuix.kmp.material.EdgeLightSource
+import top.yukonga.miuix.kmp.material.EdgePeak
+import top.yukonga.miuix.kmp.material.EdgeStroke
+import top.yukonga.miuix.kmp.material.drawEdgeStroke
+import top.yukonga.miuix.kmp.material.sensor.rememberDeviceTilt
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
@@ -97,24 +97,25 @@ import kotlin.math.sin
 
 val LocalFloatingBottomBarTabScale = staticCompositionLocalOf { { 1f } }
 
-private val indicatorSpecular = Highlight(
+private val indicatorSpecular = EdgeStroke(
     width = 1.dp,
-    alpha = 1f,
-    style = BloomStroke(
-        color = Color.White.copy(alpha = 0.12f),
-        innerBlurRadius = 2.dp,
-        primaryLight = LightSource(
-            position = LightPosition(0.5f, -0.3f, -0.05f),
-            color = Color.White,
-            intensity = 1f,
-        ),
-        secondaryLight = LightSource(
-            position = LightPosition(0.5f, 0.8f, -0.5f),
-            color = Color.White,
-            intensity = 0.4f,
-        ),
-        dualPeak = true,
+    bevel = 2.dp,
+    color = Color.White.copy(alpha = 0.12f),
+    primary = EdgeLightSource(
+        x = 0.5f,
+        y = -0.3f,
+        z = -0.05f,
+        color = Color.White,
+        intensity = 1f,
     ),
+    secondary = EdgeLightSource(
+        x = 0.5f,
+        y = 0.8f,
+        z = -0.5f,
+        color = Color.White,
+        intensity = 0.4f,
+    ),
+    peak = EdgePeak.Axial,
 )
 
 private const val LIGHT_REF_X = 0.5f
@@ -140,21 +141,23 @@ private fun rememberQuantizedGravityAngle(): State<Float> {
 }
 
 @Composable
-private fun rememberGravityRotatedHighlight(base: Highlight, extraDegrees: Float = 0f): State<Highlight> {
-    val gravityAngle = rememberQuantizedGravityAngle()
+private fun rememberGravityRotatedHighlight(
+    gravityAngle: State<Float>,
+    base: EdgeStroke,
+    extraDegrees: Float = 0f,
+): State<EdgeStroke> {
     return remember(gravityAngle, base, extraDegrees) {
         derivedStateOf {
-            val baseStyle = base.style as BloomStroke
             val radians = gravityAngle.value + (extraDegrees * PI / 180.0).toFloat()
+            val opposite = radians + PI.toFloat()
             base.copy(
-                style = baseStyle.copy(
-                    primaryLight = baseStyle.primaryLight.copy(
-                        position = LightPosition(
-                            x = LIGHT_REF_X + cos(radians),
-                            y = LIGHT_REF_Y + sin(radians),
-                            z = baseStyle.primaryLight.position.z,
-                        ),
-                    ),
+                primary = base.primary.copy(
+                    x = LIGHT_REF_X + cos(radians),
+                    y = LIGHT_REF_Y + sin(radians),
+                ),
+                secondary = base.secondary.copy(
+                    x = LIGHT_REF_X + cos(opposite),
+                    y = LIGHT_REF_Y + sin(opposite),
                 ),
             )
         }
@@ -230,7 +233,7 @@ fun FloatingBottomBar(
     val tabContentColor = MiuixTheme.colorScheme.onSurface
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
     val containerColor = if (isBlurEnabled) surfaceContainer.copy(alpha = 0.4f) else surfaceContainer
-    val tabsBackdrop = rememberLayerBackdrop()
+    val tabsBackdrop = if (isBlurEnabled) rememberLayerBackdrop() else null
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
@@ -302,24 +305,34 @@ fun FloatingBottomBar(
         }
     }
 
-    val interactiveHighlight = remember(animationScope, isLtr, dampedDragAnimation) {
-        InteractiveHighlight(
-            animationScope = animationScope,
-            position = { size, _ ->
-                Offset(
-                    x = if (isLtr) {
-                        (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
-                    } else {
-                        size.width - (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
-                    },
-                    y = size.height / 2f,
-                )
-            },
-        )
+    // 仅在开启毛玻璃时注册重力传感器、光斑着色器与离屏合成 backdrop。
+    val gravityAngle = if (isBlurEnabled) rememberQuantizedGravityAngle() else null
+    val interactiveHighlight = if (isBlurEnabled) {
+        remember(animationScope, isLtr, dampedDragAnimation) {
+            InteractiveHighlight(
+                animationScope = animationScope,
+                position = { size, _ ->
+                    Offset(
+                        x = if (isLtr) {
+                            (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
+                        } else {
+                            size.width - (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
+                        },
+                        y = size.height / 2f,
+                    )
+                },
+            )
+        }
+    } else {
+        null
     }
-    val baseHighlight = rememberGravityRotatedHighlight(indicatorSpecular, extraDegrees = -45f)
-    val pillHighlight = rememberGravityRotatedHighlight(indicatorSpecular, extraDegrees = 90f)
-    val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
+    val baseHighlight = gravityAngle?.let { rememberGravityRotatedHighlight(it, indicatorSpecular, extraDegrees = -45f) }
+    val pillHighlight = gravityAngle?.let { rememberGravityRotatedHighlight(it, indicatorSpecular, extraDegrees = 90f) }
+    val combinedBackdrop = if (isBlurEnabled && tabsBackdrop != null) {
+        rememberCombinedBackdrop(backdrop, tabsBackdrop)
+    } else {
+        null
+    }
 
     Box(modifier = modifier.width(IntrinsicSize.Min), contentAlignment = Alignment.CenterStart) {
         Row(
@@ -353,7 +366,6 @@ fun FloatingBottomBar(
                                 blur(4.dp.toPx(), 4.dp.toPx())
                                 lens(refractionHeight = 24.dp.toPx(), refractionAmount = 24.dp.toPx())
                             },
-                            highlight = { baseHighlight.value.copy(alpha = 0.75f) },
                             layerBlock = {
                                 val width = size.width.coerceAtLeast(1f)
                                 val scale = lerp(1f, 1f + 16.dp.toPx() / width, dampedDragAnimation.pressProgress)
@@ -361,13 +373,24 @@ fun FloatingBottomBar(
                                 scaleY = scale
                             },
                             onDrawSurface = { drawRect(containerColor) },
+                            onDrawFront = if (baseHighlight != null) {
+                                {
+                                    drawEdgeStroke(
+                                        shape = pillShape,
+                                        stroke = baseHighlight.value,
+                                        alpha = 0.75f,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                     } else {
                         Modifier.background(containerColor, pillShape)
                     },
                 )
                 .then(
-                    if (isBlurEnabled) {
+                    if (interactiveHighlight != null) {
                         interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier)
                     } else {
                         Modifier
@@ -381,7 +404,7 @@ fun FloatingBottomBar(
             CompositionLocalProvider(LocalContentColor provides tabContentColor) { content() }
         }
 
-        if (isBlurEnabled) {
+        if (isBlurEnabled && tabsBackdrop != null) {
             CompositionLocalProvider(
                 LocalFloatingBottomBarTabScale provides { lerp(1f, 1.2f, dampedDragAnimation.pressProgress) },
                 LocalContentColor provides accentColor,
@@ -402,7 +425,7 @@ fun FloatingBottomBar(
                             },
                             onDrawSurface = { drawRect(containerColor) },
                         )
-                        .then(interactiveHighlight.modifier)
+                        .then(interactiveHighlight?.modifier ?: Modifier)
                         .height(64.dp)
                         .padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +436,7 @@ fun FloatingBottomBar(
 
         if (tabWidthPx > 0f) {
             val tabWidth = with(density) { tabWidthPx.toDp() }
-            if (isBlurEnabled) {
+            if (isBlurEnabled && combinedBackdrop != null) {
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
@@ -433,7 +456,6 @@ fun FloatingBottomBar(
                                     chromaticAberration = if (progress > 0.1f) 0.5f * progress else 0f,
                                 )
                             },
-                            highlight = { pillHighlight.value.copy(alpha = dampedDragAnimation.pressProgress) },
                             layerBlock = {
                                 scaleX = dampedDragAnimation.scaleX
                                 scaleY = dampedDragAnimation.scaleY
@@ -448,6 +470,17 @@ fun FloatingBottomBar(
                                     alpha = 1f - progress,
                                 )
                                 drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                            },
+                            onDrawFront = if (pillHighlight != null) {
+                                {
+                                    drawEdgeStroke(
+                                        shape = pillShape,
+                                        stroke = pillHighlight.value,
+                                        alpha = dampedDragAnimation.pressProgress,
+                                    )
+                                }
+                            } else {
+                                null
                             },
                         )
                         .innerShadow(shape = pillShape) {

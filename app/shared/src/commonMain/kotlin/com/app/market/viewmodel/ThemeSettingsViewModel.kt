@@ -26,6 +26,7 @@ data class ThemeSettingsUiState(
     val enableBlur: Boolean = true,
     val enableFloatingBottomBar: Boolean = true,
     val enableFloatingBottomBarBlur: Boolean = true,
+    val enableOs4Glass: Boolean = false,
     val enableNavigationBadge: Boolean = true,
     val enablePredictiveBack: Boolean = false,
     val pageScale: Float = 1f,
@@ -37,10 +38,12 @@ class ThemeSettingsViewModel(
     private val appearance: Flow<ThemeSettingsUiState> = combine(
         preferences.enableBlur,
         preferences.enableFloatingBottomBar,
-    ) { blur, floating ->
+        preferences.enableOs4Glass,
+    ) { blur, floating, os4Glass ->
         ThemeSettingsUiState(
             enableBlur = blur,
             enableFloatingBottomBar = floating,
+            enableOs4Glass = os4Glass,
         )
     }
 
@@ -94,6 +97,7 @@ class ThemeSettingsViewModel(
     fun setEnableBlur(value: Boolean) = persist { preferences.setEnableBlur(value) }
     fun setEnableFloatingBottomBar(value: Boolean) = persist { preferences.setEnableFloatingBottomBar(value) }
     fun setEnableFloatingBottomBarBlur(value: Boolean) = persist { preferences.setEnableFloatingBottomBarBlur(value) }
+    fun setEnableOs4Glass(value: Boolean) = persist { preferences.setEnableOs4Glass(value) }
     fun setEnableNavigationBadge(value: Boolean) = persist { preferences.setEnableNavigationBadge(value) }
     fun setEnablePredictiveBack(value: Boolean) = persist { preferences.setEnablePredictiveBack(value) }
     fun setPageScale(value: Float) = persist { preferences.setPageScale(value) }

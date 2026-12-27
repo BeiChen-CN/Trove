@@ -10,8 +10,10 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Replace
-import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Replace
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,11 +58,13 @@ fun DiscoveryTab(
     holder.SaveableStateProvider(state.source.token) {
         val listState = rememberLazyGridState()
         val current by rememberUpdatedState(state)
-        var handledRefresh by rememberSaveable { mutableIntStateOf(0) }
-        LaunchedEffect(state.refreshRevision) {
-            if (state.refreshRevision > handledRefresh) listState.scrollToItem(0)
-            handledRefresh = state.refreshRevision
-        }
+        ScrollToTopOnChange(
+            gridState = listState,
+            state.refreshRevision,
+            state.source,
+            isBusy = { current.refreshing || current.loading },
+            observedList = { current.items },
+        )
         LaunchedEffect(listState, viewModel) {
             snapshotFlow {
                 val info = listState.layoutInfo
@@ -75,13 +79,13 @@ fun DiscoveryTab(
             actions = {
                 IconButton(onClick = { picker = true }) {
                     Icon(
-                        imageVector = MiuixIcons.Replace,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Replace),
                         contentDescription = stringResource(Res.string.switch_recommendation_source),
                     )
                 }
                 IconButton(onClick = onOpenSearch) {
                     Icon(
-                        imageVector = MiuixIcons.Search,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                         contentDescription = stringResource(Res.string.nav_search),
                     )
                 }
@@ -146,10 +150,14 @@ fun DiscoveryTab(
 @Composable
 private fun RecommendationStatus(message: String, onRetry: (() -> Unit)? = null) {
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(24.dp)) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(message, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            if (onRetry != null) AppTextButton(stringResource(Res.string.retry), onRetry)
-        }
+        EmptyState(
+            text = message,
+            icon = MiuixIcons.Symbol.Info,
+            action = if (onRetry != null) {
+                { AppTextButton(stringResource(Res.string.retry), onRetry) }
+            } else {
+                null
+            },
+        )
     }
 }

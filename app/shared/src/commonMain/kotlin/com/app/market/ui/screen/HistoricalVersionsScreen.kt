@@ -50,6 +50,7 @@ import com.app.market.resources.waiting_install_confirmation
 import com.app.market.ui.component.AppCompactButton
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.CardSegmentContainer
+import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -65,7 +66,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Replace
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Replace
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -104,7 +107,7 @@ fun HistoricalVersionsScreen(
         actions = {
             IconButton(onClick = { sourcePicker = true }) {
                 Icon(
-                    imageVector = MiuixIcons.Replace,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Replace),
                     contentDescription = stringResource(Res.string.historical_version_source),
                 )
             }
@@ -130,13 +133,11 @@ fun HistoricalVersionsScreen(
                 item(key = "loading") { LoadingBox(Modifier.fillParentMaxSize()) }
             } else if (state.items.isEmpty() && state.errorMessage.isBlank()) {
                 item(key = "empty") {
-                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(Res.string.no_historical_versions),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.main,
-                        )
-                    }
+                    EmptyState(
+                        text = stringResource(Res.string.no_historical_versions),
+                        icon = MiuixIcons.Symbol.Recent,
+                        modifier = Modifier.fillParentMaxSize(),
+                    )
                 }
             }
 

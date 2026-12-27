@@ -158,7 +158,7 @@ fun DeviceProfileScreen(
                         coroutineScope.launch {
                             pagerState.animateScrollToPage(
                                 page = index,
-                                animationSpec = com.app.market.ui.navigation.PagerNavigationSpringSpec,
+                                animationSpec = top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec,
                             )
                         }
                     },

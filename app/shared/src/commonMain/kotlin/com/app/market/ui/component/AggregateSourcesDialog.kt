@@ -38,7 +38,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -195,7 +196,7 @@ fun AggregateSourcesDialog(
                                             },
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.Back,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                                 contentDescription = stringResource(Res.string.move_up),
                                                 modifier = Modifier.rotate(90f),
                                             )
@@ -211,7 +212,7 @@ fun AggregateSourcesDialog(
                                             },
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.Back,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                                 contentDescription = stringResource(Res.string.move_down),
                                                 modifier = Modifier.rotate(-90f),
                                             )

@@ -57,7 +57,6 @@ import androidx.compose.runtime.*
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -657,7 +656,7 @@ private fun SettingsSearchRow(entry: SettingsSearchEntry) {
             onCheckedChange = entry.onChecked,
         )
 
-        is SettingsSearchEntry.Dropdown -> OverlayDropdownPreference(
+        is SettingsSearchEntry.Dropdown -> WindowDropdownPreference(
             items = entry.items,
             selectedIndex = entry.selectedIndex.coerceAtLeast(0),
             title = entry.title,

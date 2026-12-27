@@ -170,6 +170,8 @@
     <string name="theme_floating_bottom_bar_summary">Use a floating style for the bottom navigation bar</string>
     <string name="theme_enable_glass">Liquid glass</string>
     <string name="theme_enable_glass_summary">Apply a translucent glass effect to the floating bottom bar</string>
+    <string name="theme_os4_glass">OS4 glass style</string>
+    <string name="theme_os4_glass_summary">Use translucent glass top bars and cards when shaders are supported</string>
     <string name="theme_navigation_badge">Navigation badge</string>
     <string name="theme_navigation_badge_summary">Show the number of apps that can be updated</string>
     <string name="theme_predictive_back">Predictive back</string>
@@ -423,6 +425,8 @@
     <string name="app_update_check">Check for updates</string>
     <string name="app_update_checking">Checking…</string>
     <string name="app_update_current">Current version %1$s (%2$d)</string>
+    <string name="app_update_version_label">Version</string>
+    <string name="app_update_size_label">Package size</string>
     <string name="app_update_available_title">Update available</string>
     <string name="app_update_latest_title">You're up to date</string>
     <string name="app_update_up_to_date">Trove %1$s (%2$d) is the latest version.</string>

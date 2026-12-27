@@ -1,7 +1,16 @@
 package com.app.market.ui.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,11 +70,12 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.VolumeOff
-import top.yukonga.miuix.kmp.icon.extended.VolumeUp
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
+import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
@@ -196,7 +206,7 @@ private fun VideoPlaybackLayer(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Close,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                 contentDescription = stringResource(Res.string.video_close),
                 tint = Color.White,
             )
@@ -214,13 +224,19 @@ private fun VideoPlaybackLayer(
         ) {
             val playing = playerState.isPlaying
             IconButton(onClick = { if (playing) playerState.pause() else playerState.play() }) {
-                Icon(
-                    imageVector = if (playing) MiuixIcons.Pause else MiuixIcons.Play,
-                    contentDescription = stringResource(
-                        if (playing) Res.string.video_pause else Res.string.video_play
-                    ),
-                    tint = Color.White,
-                )
+                AnimatedContent(
+                    targetState = playing,
+                    transitionSpec = { videoIconSwapTransition() },
+                    label = "playPause",
+                ) { isPlaying ->
+                    Icon(
+                        painter = rememberSymbolPainter(if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play),
+                        contentDescription = stringResource(
+                            if (isPlaying) Res.string.video_pause else Res.string.video_play
+                        ),
+                        tint = Color.White,
+                    )
+                }
             }
             Text(
                 text = playerState.positionText,
@@ -252,17 +268,36 @@ private fun VideoPlaybackLayer(
                     }
                 },
             ) {
-                Icon(
-                    imageVector = if (muted) MiuixIcons.VolumeOff else MiuixIcons.VolumeUp,
-                    contentDescription = stringResource(
-                        if (muted) Res.string.video_unmute else Res.string.video_mute
-                    ),
-                    tint = Color.White,
-                )
+                AnimatedContent(
+                    targetState = muted,
+                    transitionSpec = { videoIconSwapTransition() },
+                    label = "muteToggle",
+                ) { isMuted ->
+                    Icon(
+                        painter = rememberSymbolPainter(if (isMuted) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp),
+                        contentDescription = stringResource(
+                            if (isMuted) Res.string.video_unmute else Res.string.video_mute
+                        ),
+                        tint = Color.White,
+                    )
+                }
             }
         }
     }
 }
+
+// 参考 Megurine IconMotion：播放/暂停与静音图标切换时使用淡入缩放过渡。
+private fun videoIconSwapTransition(): ContentTransform =
+    (
+        fadeIn(tween(180, delayMillis = 130, easing = LinearOutSlowInEasing)) +
+            scaleIn(
+                tween(180, delayMillis = 130, easing = LinearOutSlowInEasing),
+                initialScale = 0.6f,
+            )
+        ).togetherWith(
+        fadeOut(tween(120, delayMillis = 20, easing = LinearEasing)) +
+            scaleOut(tween(140, easing = LinearOutSlowInEasing), targetScale = 0.5f),
+    )
 
 @Composable
 private fun VideoProgressBar(

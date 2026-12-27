@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -100,9 +103,11 @@ import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.LocalMainTabNavigation
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.PageVerticalPadding
+import com.app.market.ui.component.ScrollToTopOnChange
 import com.app.market.ui.component.SearchSourcesDialog
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
+import com.app.market.ui.theme.LocalEnableOs4Glass
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.appSourceLabel
 import com.app.market.ui.util.formatSize
@@ -122,9 +127,11 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Replace
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Replace
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -158,10 +165,14 @@ fun SearchTab(
             .distinctUntilChanged()
             .collect { atBottom -> if (atBottom) viewModel.loadMore() }
     }
-    // Reset scroll to top on every completed search (epoch changes even for a same-keyword re-search).
-    LaunchedEffect(state.searchEpoch) {
-        if (state.searchEpoch > 0) listState.scrollToItem(0)
-    }
+    // 切换搜索结果或重试时无闪烁钉顶直至列表稳定，避免 key 恢复造成跳闪。
+    val currentSearchState by rememberUpdatedState(state)
+    ScrollToTopOnChange(
+        listState = listState,
+        state.searchEpoch,
+        isBusy = { currentSearchState.loading },
+        observedList = { currentSearchState.results },
+    )
 
     val scrollBehavior = MiuixScrollBehavior()
     val isWideScreen = rememberIsWideScreen()
@@ -226,14 +237,16 @@ fun SearchTab(
 
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
+    val os4Glass = LocalEnableOs4Glass.current && blurActive && isRuntimeShaderSupported()
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop = backdrop, blurActive = blurActive) {
+            val topBarContent: @Composable () -> Unit = {
                 AdaptiveTopAppBar(
                     title = stringResource(Res.string.nav_search),
                     color = barColor,
+                    backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = if (onBack != null) {
                         {
@@ -243,7 +256,7 @@ fun SearchTab(
                                 onBack()
                             }) {
                                 Icon(
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = stringResource(Res.string.back),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.graphicsLayer {
@@ -262,7 +275,7 @@ fun SearchTab(
                             showSourcePicker = true
                         }) {
                             Icon(
-                                imageVector = MiuixIcons.Replace,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Replace),
                                 contentDescription = stringResource(Res.string.switch_search_source),
                             )
                         }
@@ -323,12 +336,18 @@ fun SearchTab(
                     },
                 )
             }
+            if (os4Glass) {
+                topBarContent()
+            } else {
+                BlurredBar(backdrop = backdrop, blurActive = blurActive, content = topBarContent)
+            }
         },
     ) { innerPadding ->
         val backdropModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
+        val layoutDirection = LocalLayoutDirection.current
         val contentPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
+            start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
+            end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
             top = innerPadding.calculateTopPadding() + PageVerticalPadding,
             bottom = (if (onBack != null) innerPadding.calculateBottomPadding() else bottomPadding) + PageVerticalPadding,
         )
@@ -485,7 +504,7 @@ private fun SearchResultsList(
                                         exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
                                     ) {
                                         Icon(
-                                            imageVector = MiuixIcons.Close,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                             contentDescription = stringResource(Res.string.clear_search),
                                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier

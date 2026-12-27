@@ -2,6 +2,8 @@ package com.app.market.ui.screen
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,10 +56,13 @@ fun GithubRepositoryScreen(
     var chooseAssetFor by remember(app) { mutableStateOf<GithubRelease?>(null) }
 
     MarketScaffold(title = stringResource(Res.string.github_repository), onBack = onBack) { padding, backdrop, scroll ->
+        val layoutDirection = LocalLayoutDirection.current
         LazyColumn(
             modifier = Modifier.fillMaxWidth().then(backdrop).scrollEndHaptic().overScrollVertical()
                 .nestedScroll(scroll.nestedScrollConnection),
             contentPadding = PaddingValues(
+                start = padding.calculateStartPadding(layoutDirection),
+                end = padding.calculateEndPadding(layoutDirection),
                 top = padding.calculateTopPadding() + PageVerticalPadding,
                 bottom = padding.calculateBottomPadding() + PageVerticalPadding,
             ),

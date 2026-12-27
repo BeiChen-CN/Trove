@@ -3,14 +3,17 @@ package com.app.market.ui.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.app.market.resources.Res
 import com.app.market.resources.cancel
@@ -21,8 +24,8 @@ import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun ScaleDialog(
@@ -31,7 +34,7 @@ fun ScaleDialog(
     scaleProvider: () -> Float,
     onScaleChange: (Float) -> Unit,
 ) {
-    OverlayDialog(
+    WindowDialog(
         show = show,
         title = stringResource(Res.string.theme_page_scale),
         summary = stringResource(Res.string.theme_page_scale_range),
@@ -41,7 +44,8 @@ fun ScaleDialog(
         TextField(
             modifier = Modifier.padding(bottom = 16.dp),
             value = text,
-            maxLines = 1,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             trailingIcon = {
                 Text(
                     text = "%",
@@ -53,13 +57,13 @@ fun ScaleDialog(
                 if (newValue.isEmpty() || newValue.all(Char::isDigit)) text = newValue
             },
         )
-        Row(horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             AppTextButton(
                 modifier = Modifier.weight(1f),
                 text = stringResource(Res.string.cancel),
                 onClick = onDismissRequest,
             )
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(16.dp))
             AppTextButton(
                 modifier = Modifier.weight(1f),
                 text = stringResource(Res.string.confirm),

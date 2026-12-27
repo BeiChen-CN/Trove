@@ -1,5 +1,6 @@
 package com.app.market.ui.component
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,16 +15,15 @@ import com.app.market.resources.Res
 import com.app.market.resources.app_update_available_title
 import com.app.market.resources.app_update_direct
 import com.app.market.resources.app_update_changelog
-import com.app.market.resources.app_update_current
 import com.app.market.resources.app_update_error_fallback
 import com.app.market.resources.app_update_failed_title
 import com.app.market.resources.app_update_install
-import com.app.market.resources.app_update_latest
 import com.app.market.resources.app_update_latest_title
 import com.app.market.resources.app_update_later
 import com.app.market.resources.app_update_open_release
-import com.app.market.resources.app_update_size
+import com.app.market.resources.app_update_size_label
 import com.app.market.resources.app_update_up_to_date
+import com.app.market.resources.app_update_version_label
 import com.app.market.ui.util.formatSize
 import misc.VersionInfo
 import org.jetbrains.compose.resources.stringResource
@@ -70,30 +70,18 @@ fun AppUpdateDialog(
                 )
 
                 update != null -> {
-                    Text(
-                        text = stringResource(
-                            Res.string.app_update_current,
-                            VersionInfo.VERSION_NAME,
-                            VersionInfo.VERSION_CODE,
-                        ),
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Text(
-                        text = stringResource(
-                            Res.string.app_update_latest,
-                            update.versionName,
-                            update.versionCode,
-                        ),
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    if (update.size > 0L) {
-                        Text(
-                            text = stringResource(Res.string.app_update_size, formatSize(update.size)),
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AdaptiveInfoRow(
+                            label = stringResource(Res.string.app_update_version_label),
+                            oldValue = "${VersionInfo.VERSION_NAME} (${VersionInfo.VERSION_CODE})",
+                            newValue = "${update.versionName} (${update.versionCode})",
                         )
+                        if (update.size > 0L) {
+                            AdaptiveInfoRow(
+                                label = stringResource(Res.string.app_update_size_label),
+                                newValue = formatSize(update.size),
+                            )
+                        }
                     }
                     if (update.changelog.isNotBlank()) {
                         Text(
