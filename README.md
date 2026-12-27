@@ -11,6 +11,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Desktop-green.svg)](https://github.com/BeiChen-CN/Trove)
 [![Android Min SDK](<https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-brightgreen.svg?logo=android>)](https://android.com)
 [![JDK](https://img.shields.io/badge/JDK-21-orange.svg?logo=openjdk)](https://openjdk.org)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 ---
 
@@ -47,6 +48,7 @@
       - [Android 端](#android-端)
   - [运行要求](#运行要求)
   - [开源引用](#开源引用)
+  - [开源许可证](#开源许可证)
   - [免责声明](#免责声明)
 
 ---
@@ -232,7 +234,13 @@
 
 ---
 
+## 开源许可证
+
+本项目基于 **[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)** 开源发布。
+
+---
+
 ## 免责声明
 
-1. **用途限制**：本项目仅供技术研究学习及交流使用，严禁用于任何商业用途或非法牟利行为。
-2. **商标与版权**：文中提及的 Xiaomi、vivo、OPPO、Honor、Huawei、Samsung、TapTap、豌豆荚、好游快爆、360 手机助手、手机乐园、HAIS、F-Droid 等商标及产品名称，其商标权与著作权均归其合法所有者所有。
+1. **第三方数据源免责**：本项目为纯客户端聚合工具，不存储、不托管也不分发第三方应用安装包。所有应用元数据、下载链接、图标、评论等均直接来自对应第三方应用源，其可用性、安全性与合法性由对应来源负责，使用者需自行评估并遵守相关来源的服务条款及法律法规。
+2. **商标与版权**：文中提及的 Xiaomi、vivo、OPPO、Honor、Huawei、Samsung、TapTap、豌豆荚、好游快爆、360 手机助手、手机乐园、HAIS、F-Droid、Google Play 等商标及产品名称，其商标权与著作权均归其合法所有者所有。
