@@ -132,6 +132,9 @@
     <!-- Updates -->
     <string name="num_updates_pending">%1$d updates pending</string>
     <string name="update_all">Update all</string>
+    <string name="update_group">Update group</string>
+    <string name="user_updates_section">User apps (%1$d) · %2$s</string>
+    <string name="system_updates_section">System apps (%1$d) · %2$s</string>
     <string name="show_system_apps">Show system app</string>
     <string name="show_system_apps_summary">Include system app updates in the list</string>
     <string name="no_updates">All apps are up to date</string>

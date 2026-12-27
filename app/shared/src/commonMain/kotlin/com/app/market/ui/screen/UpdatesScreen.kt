@@ -73,6 +73,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -258,9 +259,23 @@ private fun UpdatesCardList(
     onToggleSelect: (MarketAppInfo) -> Unit,
 ) {
     val updateActionText = stringResource(Res.string.update)
-    val totalUpdateSize = remember(updates) {
-        updates.sumOf { app -> app.deltaSize.takeIf { it > 0 } ?: app.apkSize }
+    val updateGroupText = stringResource(Res.string.update_group)
+    val (userUpdates, systemUpdates) = remember(updates) { partitionUpdatesByType(updates) }
+    val hasSystemUpdates = systemUpdates.isNotEmpty()
+    val hasBothGroups = userUpdates.isNotEmpty() && systemUpdates.isNotEmpty()
+    val userTotalSize = remember(userUpdates) {
+        userUpdates.sumOf { app -> app.deltaSize.takeIf { it > 0 } ?: app.apkSize }
     }
+    val systemTotalSize = remember(systemUpdates) {
+        systemUpdates.sumOf { app -> app.deltaSize.takeIf { it > 0 } ?: app.apkSize }
+    }
+    val totalUpdateSize = userTotalSize + systemTotalSize
+    val userHeaderText = if (hasSystemUpdates) {
+        stringResource(Res.string.user_updates_section, userUpdates.size, formatSize(userTotalSize))
+    } else null
+    val systemHeaderText = if (hasSystemUpdates) {
+        stringResource(Res.string.system_updates_section, systemUpdates.size, formatSize(systemTotalSize))
+    } else null
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -271,7 +286,7 @@ private fun UpdatesCardList(
         item(key = "summary") {
             Card(
                 modifier = Modifier
-                    .padding(bottom = 20.dp)
+                    .padding(bottom = if (hasSystemUpdates) 0.dp else 20.dp)
                     .fillMaxWidth(),
                 insideMargin = PaddingValues(16.dp),
             ) {
@@ -306,32 +321,111 @@ private fun UpdatesCardList(
                 }
             }
         }
-        itemsIndexed(updates, key = { _, app -> app.packageName }) { index, app ->
-            val packageName = app.packageName
-            val downloadState by remember(packageName) {
-                derivedStateOf { downloadStates.value[packageName] }
-            }
-            CardSegmentContainer(
-                isFirst = index == 0,
-                isLast = index == updates.lastIndex,
-                modifier = Modifier.animateItem(placementSpec = null),
-                horizontalPadding = 0.dp,
+        if (userUpdates.isNotEmpty()) {
+            updateGroup(
+                headerKey = if (hasSystemUpdates) "header-user" else null,
+                headerText = userHeaderText,
+                updateGroupText = updateGroupText,
+                apps = userUpdates,
+                downloadStates = downloadStates,
+                viewModel = viewModel,
+                onOpenDetail = onOpenDetail,
+                onChooseSource = onChooseSource,
+                updateActionText = updateActionText,
+                selected = selected,
+                onToggleSelect = onToggleSelect,
+                onUpdateGroup = if (hasBothGroups) ({ viewModel.downloadAll(userUpdates) }) else null,
+            )
+        }
+        if (systemUpdates.isNotEmpty()) {
+            updateGroup(
+                headerKey = "header-system",
+                headerText = systemHeaderText,
+                updateGroupText = updateGroupText,
+                apps = systemUpdates,
+                downloadStates = downloadStates,
+                viewModel = viewModel,
+                onOpenDetail = onOpenDetail,
+                onChooseSource = onChooseSource,
+                updateActionText = updateActionText,
+                selected = selected,
+                onToggleSelect = onToggleSelect,
+                onUpdateGroup = if (hasBothGroups) ({ viewModel.downloadAll(systemUpdates) }) else null,
+            )
+        }
+    }
+}
+
+internal fun partitionUpdatesByType(
+    updates: List<MarketAppInfo>,
+): Pair<List<MarketAppInfo>, List<MarketAppInfo>> {
+    val user = mutableListOf<MarketAppInfo>()
+    val system = mutableListOf<MarketAppInfo>()
+    for (app in updates) {
+        if (app.isSystemApp) system.add(app) else user.add(app)
+    }
+    return user to system
+}
+
+private fun LazyListScope.updateGroup(
+    headerKey: String?,
+    headerText: String?,
+    updateGroupText: String,
+    apps: List<MarketAppInfo>,
+    downloadStates: State<Map<String, DownloadState>>,
+    viewModel: UpdatesViewModel,
+    onOpenDetail: (MarketAppInfo) -> Unit,
+    onChooseSource: ((MarketAppInfo) -> Unit)?,
+    updateActionText: String,
+    selected: Set<String>,
+    onToggleSelect: (MarketAppInfo) -> Unit,
+    onUpdateGroup: (() -> Unit)?,
+) {
+    if (headerKey != null && headerText != null) {
+        item(key = headerKey) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 20.dp, end = 4.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                UpdateItemRow(
-                    app = app,
-                    downloadState = downloadState,
-                    onOpenDetail = { onOpenDetail(app) },
-                    onAction = { viewModel.download(app) },
-                    onInstallDownloaded = viewModel::installDownloaded,
-                    onCancel = viewModel::cancelDownload,
-                    onIgnoreOnce = { viewModel.ignoreOnce(app) },
-                    onIgnorePermanent = { viewModel.ignorePermanently(app) },
-                    actionText = updateActionText,
-                    onChooseSource = onChooseSource?.let { { it(app) } },
-                    selected = app.packageName in selected,
-                    onToggleSelect = { onToggleSelect(app) },
+                SmallTitle(
+                    text = headerText,
+                    insideMargin = PaddingValues(0.dp),
+                    modifier = Modifier.weight(1f),
                 )
+                if (onUpdateGroup != null) {
+                    AppTextButton(text = updateGroupText, onClick = onUpdateGroup)
+                }
             }
+        }
+    }
+    itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
+        val packageName = app.packageName
+        val downloadState by remember(packageName) {
+            derivedStateOf { downloadStates.value[packageName] }
+        }
+        CardSegmentContainer(
+            isFirst = index == 0,
+            isLast = index == apps.lastIndex,
+            modifier = Modifier.animateItem(placementSpec = null),
+            horizontalPadding = 0.dp,
+        ) {
+            UpdateItemRow(
+                app = app,
+                downloadState = downloadState,
+                onOpenDetail = { onOpenDetail(app) },
+                onAction = { viewModel.download(app) },
+                onInstallDownloaded = viewModel::installDownloaded,
+                onCancel = viewModel::cancelDownload,
+                onIgnoreOnce = { viewModel.ignoreOnce(app) },
+                onIgnorePermanent = { viewModel.ignorePermanently(app) },
+                actionText = updateActionText,
+                onChooseSource = onChooseSource?.let { { it(app) } },
+                selected = app.packageName in selected,
+                onToggleSelect = { onToggleSelect(app) },
+            )
         }
     }
 }
