@@ -61,6 +61,11 @@
     <string name="release_channel_prerelease">Include pre-releases</string>
     <string name="subscriptions_diagnose">Diagnose subscriptions</string>
     <string name="subscriptions_diagnosing">Diagnosing…</string>
+    <string name="subscriptions_scan_apps">Scan installed apps</string>
+    <string name="subscriptions_scanning_apps">Scanning…</string>
+    <string name="subscriptions_suggestions_title">Detected GitHub repositories</string>
+    <string name="subscriptions_suggestions_empty">No unlinked GitHub repositories found in installed apps.</string>
+    <string name="subscriptions_bind">Link</string>
     <string name="subscription_status_ok">Has an installable release</string>
     <string name="subscription_status_no_matching_apk">No matching APK in the latest release</string>
     <string name="subscription_status_archived">Repository is archived</string>

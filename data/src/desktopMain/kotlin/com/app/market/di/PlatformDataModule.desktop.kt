@@ -22,6 +22,7 @@ import com.app.market.data.repository.DiagnosticLogRepositoryImpl
 import com.app.market.domain.repository.DiagnosticLogRepository
 import com.app.market.data.repository.DesktopInstalledApkHashRepositoryImpl
 import com.app.market.data.repository.DesktopInstalledPackagesRepositoryImpl
+import com.app.market.data.repository.DesktopInstalledRepoHintsRepository
 import com.app.market.data.repository.DesktopInstallerDiscoveryRepositoryImpl
 import com.app.market.data.repository.DesktopInstallerPreferencesRepositoryImpl
 import com.app.market.data.repository.DesktopPackageDownloader
@@ -29,6 +30,7 @@ import com.app.market.data.repository.DesktopPackageRepositoryImpl
 import com.app.market.data.repository.DesktopSavedPackageRepositoryImpl
 import com.app.market.domain.repository.InstalledApkHashRepository
 import com.app.market.domain.repository.InstalledPackagesRepository
+import com.app.market.domain.repository.InstalledRepoHintsRepository
 import com.app.market.domain.repository.InstallerDiscoveryRepository
 import com.app.market.domain.repository.InstallerPreferencesRepository
 import com.app.market.domain.repository.PackageRepository
@@ -77,6 +79,7 @@ internal actual val platformDataModule: Module = module {
     singleOf(::DesktopDeviceDefaultsDataSource) { bind<DeviceDefaultsDataSource>() }
     singleOf(::DesktopXiaomiDeviceIdentityDataSource) { bind<XiaomiDeviceIdentityDataSource>() }
     singleOf(::DesktopInstalledPackagesRepositoryImpl) { bind<InstalledPackagesRepository>() }
+    singleOf(::DesktopInstalledRepoHintsRepository) { bind<InstalledRepoHintsRepository>() }
     singleOf(::DesktopInstalledApkHashRepositoryImpl) { bind<InstalledApkHashRepository>() }
     singleOf(::DesktopPackageRepositoryImpl) { bind<PackageRepository>() }
     singleOf(::DesktopSavedPackageRepositoryImpl) { bind<SavedPackageRepository>() }

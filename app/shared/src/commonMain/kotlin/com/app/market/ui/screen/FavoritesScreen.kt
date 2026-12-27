@@ -25,8 +25,13 @@ import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.repository.FavoriteApp
 import com.app.market.domain.repository.ReleaseSubscriptionReport
 import com.app.market.domain.repository.ReleaseSubscriptionStatus
+import com.app.market.resources.subscriptions_bind
 import com.app.market.resources.subscriptions_diagnose
 import com.app.market.resources.subscriptions_diagnosing
+import com.app.market.resources.subscriptions_scan_apps
+import com.app.market.resources.subscriptions_scanning_apps
+import com.app.market.resources.subscriptions_suggestions_empty
+import com.app.market.resources.subscriptions_suggestions_title
 import com.app.market.resources.subscription_moved
 import com.app.market.resources.subscription_status_ok
 import com.app.market.resources.subscription_status_no_matching_apk
@@ -67,7 +72,9 @@ fun FavoritesScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appsTitle = stringResource(Res.string.favorites_apps)
     val subscriptionsTitle = stringResource(Res.string.favorites_subscriptions)
+    val suggestionsTitle = stringResource(Res.string.subscriptions_suggestions_title)
     val removeText = stringResource(Res.string.favorites_remove)
+    val bindText = stringResource(Res.string.subscriptions_bind)
 
     MarketScaffold(title = stringResource(Res.string.favorites_title), onBack = onBack) { innerPadding, backdropModifier, scrollBehavior ->
         val layoutDirection = LocalLayoutDirection.current
@@ -100,16 +107,32 @@ fun FavoritesScreen(
                 }
             }
             item(key = "subscriptions-title") { SectionTitle(text = subscriptionsTitle) }
+            if (state.associations.isNotEmpty() || state.canScanHints) {
+                item(key = "subscriptions-actions") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (state.associations.isNotEmpty()) {
+                            AppTextButton(
+                                text = stringResource(if (state.diagnosing) Res.string.subscriptions_diagnosing else Res.string.subscriptions_diagnose),
+                                enabled = !state.diagnosing,
+                                onClick = viewModel::diagnose,
+                            )
+                        }
+                        if (state.canScanHints) {
+                            AppTextButton(
+                                text = stringResource(if (state.scanningHints) Res.string.subscriptions_scanning_apps else Res.string.subscriptions_scan_apps),
+                                enabled = !state.scanningHints,
+                                onClick = viewModel::scanSuggestions,
+                            )
+                        }
+                    }
+                }
+            }
             if (state.associations.isEmpty()) {
                 emptyCard("subscriptions-empty", Res.string.favorites_subscriptions_empty)
             } else {
-                item(key = "subscriptions-diagnose") {
-                    AppTextButton(
-                        text = stringResource(if (state.diagnosing) Res.string.subscriptions_diagnosing else Res.string.subscriptions_diagnose),
-                        enabled = !state.diagnosing,
-                        onClick = viewModel::diagnose,
-                    )
-                }
                 itemsIndexed(state.associations, key = { _, it -> "${it.repository}#${it.packageName}" }) { index, association ->
                     CardSegmentContainer(isFirst = index == 0, isLast = index == state.associations.lastIndex,
                         modifier = Modifier.animateItem(placementSpec = null)) {
@@ -143,6 +166,29 @@ fun FavoritesScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            if (state.hintsScanned || state.suggestions.isNotEmpty()) {
+                item(key = "suggestions-title") { SectionTitle(text = suggestionsTitle) }
+                if (state.suggestions.isEmpty()) {
+                    emptyCard("suggestions-empty", Res.string.subscriptions_suggestions_empty)
+                } else {
+                    itemsIndexed(state.suggestions, key = { _, it -> "hint:${it.packageName}" }) { index, suggestion ->
+                        CardSegmentContainer(
+                            isFirst = index == 0,
+                            isLast = index == state.suggestions.lastIndex,
+                            modifier = Modifier.animateItem(placementSpec = null),
+                        ) {
+                            FavoriteRow(
+                                icon = "",
+                                title = suggestion.displayName,
+                                subtitle = "${suggestion.packageName}\n${suggestion.repository}",
+                                onClick = null,
+                                onRemove = { viewModel.addSuggestion(suggestion) },
+                                removeText = bindText,
+                            )
                         }
                     }
                 }

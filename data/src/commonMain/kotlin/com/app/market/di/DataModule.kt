@@ -223,7 +223,14 @@ private val commonDataModule = module {
     singleOf(::CustomFdroidSource) { bind<CustomFdroidRepositories>() }
     singleOf(::FavoritesRepositoryImpl) { bind<FavoritesRepository>() }
     singleOf(::SelfUpdatePreferencesRepositoryImpl) { bind<SelfUpdatePreferences>() }
-    single<ReleaseAssociations> { ReleaseAssociationsRepository(get(), get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture, get()) }
+    single<ReleaseAssociations> {
+        ReleaseAssociationsRepository(
+            get(),
+            get<com.app.market.data.remote.xiaomi.platform.DeviceDefaultsDataSource>().current().cpuArchitecture,
+            get(),
+            get(),
+        )
+    }
     single<FdroidRepository> {
         val preferences = get<PreferencesDataSource>()
         val official = get<FdroidApi>()

@@ -7,23 +7,45 @@ import com.app.market.data.remote.releases.ReleaseApi
 import com.app.market.data.remote.releases.parseReleaseRepository
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.market.AppSource
+import com.app.market.domain.repository.InstalledRepoHintsRepository
 import com.app.market.domain.repository.ReleaseAssociation
 import com.app.market.domain.repository.ReleaseAssociations
 import com.app.market.domain.repository.ReleaseSubscriptionReport
 import com.app.market.domain.repository.ReleaseSubscriptionStatus
+import com.app.market.domain.repository.SuggestedReleaseAssociation
 
 /** 列出、诊断并解除 GitHub / GitLab 的包名到发布仓库关联。 */
 internal class ReleaseAssociationsRepository(
     private val api: ReleaseApi,
     private val cpuArchitecture: String,
     private val preferences: BackupPreferencesDataSource,
+    private val hints: InstalledRepoHintsRepository? = null,
 ) : ReleaseAssociations {
+    override val canDiscoverSuggestions: Boolean get() = hints?.supported == true
+
     override suspend fun all(): List<ReleaseAssociation> = preferences.snapshot(Associations).mapNotNull { (key, link) ->
         val source = AppSource.fromToken(key.substringBefore('.')) ?: return@mapNotNull null
         val packageName = key.substringAfter('.')
         val repository = parseReleaseRepository(source, link)?.link ?: return@mapNotNull null
         if (packageName.isBlank()) null else ReleaseAssociation(packageName, repository)
     }.sortedBy { it.packageName }
+
+    override suspend fun discoverSuggestions(): List<SuggestedReleaseAssociation> {
+        val scanner = hints ?: return emptyList()
+        if (!scanner.supported) return emptyList()
+        val existingPackages = all().mapTo(HashSet()) { it.packageName.lowercase() }
+        return scanner.discover().filterNot { it.packageName.lowercase() in existingPackages }
+    }
+
+    override suspend fun add(packageName: String, repository: String) {
+        val pkg = packageName.trim()
+        if (pkg.isBlank()) return
+        val ref = parseRepository(repository) ?: return
+        preferences.update(
+            Associations,
+            PreferenceChanges(strings = mapOf(StringPreferenceKey(Associations, "${ref.source.token}.$pkg") to ref.link)),
+        )
+    }
 
     override suspend fun remove(packageName: String, repository: String) {
         parseRepository(repository)?.let { removeAssociation(packageName, it) }

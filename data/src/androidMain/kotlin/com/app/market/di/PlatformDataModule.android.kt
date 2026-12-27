@@ -46,8 +46,10 @@ import com.app.market.data.remote.xiaomi.platform.XiaomiDeviceIdentityDataSource
 import com.app.market.data.repository.AndroidDownloadDataSource
 import com.app.market.data.repository.AndroidInstallerDiscoveryRepositoryImpl
 import com.app.market.data.repository.InstallerPreferencesRepositoryImpl
+import com.app.market.data.repository.AndroidInstalledRepoHintsRepository
 import com.app.market.data.repository.DiagnosticLogRepositoryImpl
 import com.app.market.domain.repository.DiagnosticLogRepository
+import com.app.market.domain.repository.InstalledRepoHintsRepository
 import com.app.market.data.repository.PackageRepositoryImpl
 import com.app.market.data.repository.SavedPackageRepositoryImpl
 import com.app.market.domain.repository.InstallRepository
@@ -100,6 +102,7 @@ internal actual val platformDataModule: Module = module {
     singleOf(::AndroidDeviceDefaultsDataSource) { bind<DeviceDefaultsDataSource>() }
     singleOf(::AndroidXiaomiDeviceIdentityDataSource) { bind<XiaomiDeviceIdentityDataSource>() }
     singleOf(::AndroidInstalledPackagesRepositoryImpl) { bind<InstalledPackagesRepository>() }
+    singleOf(::AndroidInstalledRepoHintsRepository) { bind<InstalledRepoHintsRepository>() }
     singleOf(::AndroidInstalledApkHashRepositoryImpl) { bind<InstalledApkHashRepository>() }
     singleOf(::PackageRepositoryImpl) {
         bind<PackageRepository>()

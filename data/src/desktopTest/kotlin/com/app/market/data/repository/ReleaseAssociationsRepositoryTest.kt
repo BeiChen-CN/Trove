@@ -5,8 +5,10 @@ import com.app.market.data.local.BooleanPreferenceKey
 import com.app.market.data.local.PreferenceChanges
 import com.app.market.data.local.StringPreferenceKey
 import com.app.market.data.remote.releases.ReleaseApi
+import com.app.market.domain.repository.InstalledRepoHintsRepository
 import com.app.market.domain.repository.ReleaseAssociation
 import com.app.market.domain.repository.ReleaseSubscriptionStatus
+import com.app.market.domain.repository.SuggestedReleaseAssociation
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -110,6 +112,42 @@ class ReleaseAssociationsRepositoryTest {
         assertEquals("debug", preferences.read(StringPreferenceKey("release_asset_filters", "github.owner/new#com.example.app!exclude")))
         assertNull(preferences.read(StringPreferenceKey("release_asset_filters", "github.owner/old#com.example.app")))
         assertEquals("stable", preferences.read(StringPreferenceKey("release_channels", "github.com.example.app")))
+    }
+
+    @Test
+    fun discoversUnlinkedSuggestionsAndBindsOnAdd() = runTest {
+        val preferences = SnapshotPreferences().apply {
+            put(StringPreferenceKey("release_sources", "github.com.existing.app"), "https://github.com/owner/existing")
+        }
+        val hints = object : InstalledRepoHintsRepository {
+            override val supported: Boolean = true
+            override suspend fun discover() = listOf(
+                SuggestedReleaseAssociation("com.existing.app", "Existing", "https://github.com/owner/existing"),
+                SuggestedReleaseAssociation("com.new.app", "New App", "https://github.com/owner/new"),
+            )
+        }
+        val repository = ReleaseAssociationsRepository(
+            ReleaseApi(HttpClient(MockEngine { error("Unexpected request") })),
+            "arm64-v8a",
+            preferences,
+            hints,
+        )
+
+        assertTrue(repository.canDiscoverSuggestions)
+        assertEquals(
+            listOf(SuggestedReleaseAssociation("com.new.app", "New App", "https://github.com/owner/new")),
+            repository.discoverSuggestions(),
+        )
+
+        repository.add("com.new.app", "https://github.com/owner/new")
+        assertTrue(repository.discoverSuggestions().isEmpty())
+        assertEquals(
+            listOf(
+                ReleaseAssociation("com.existing.app", "https://github.com/owner/existing"),
+                ReleaseAssociation("com.new.app", "https://github.com/owner/new"),
+            ),
+            repository.all(),
+        )
     }
 
     private fun repository(preferences: SnapshotPreferences, api: ReleaseApi? = null) =

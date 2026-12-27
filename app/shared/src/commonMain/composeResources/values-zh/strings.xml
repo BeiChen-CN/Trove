@@ -61,6 +61,11 @@
     <string name="release_channel_prerelease">包含测试版</string>
     <string name="subscriptions_diagnose">诊断订阅</string>
     <string name="subscriptions_diagnosing">正在诊断…</string>
+    <string name="subscriptions_scan_apps">扫描本地应用</string>
+    <string name="subscriptions_scanning_apps">正在扫描…</string>
+    <string name="subscriptions_suggestions_title">识别到的 GitHub 仓库</string>
+    <string name="subscriptions_suggestions_empty">未在已安装应用中发现新的 GitHub 仓库。</string>
+    <string name="subscriptions_bind">关联</string>
     <string name="subscription_status_ok">有可安装的发布</string>
     <string name="subscription_status_no_matching_apk">最新发布没有匹配的安装包</string>
     <string name="subscription_status_archived">仓库已归档</string>

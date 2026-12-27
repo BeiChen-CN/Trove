@@ -8,6 +8,7 @@ import com.app.market.domain.repository.FavoritesRepository
 import com.app.market.domain.repository.ReleaseAssociation
 import com.app.market.domain.repository.ReleaseAssociations
 import com.app.market.domain.repository.ReleaseSubscriptionReport
+import com.app.market.domain.repository.SuggestedReleaseAssociation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,16 @@ data class FavoritesUiState(
     /** 最近一次诊断的结论，按订阅条目索引。 */
     val reports: Map<ReleaseAssociation, ReleaseSubscriptionReport> = emptyMap(),
     val diagnosing: Boolean = false,
+    val canScanHints: Boolean = false,
+    val scanningHints: Boolean = false,
+    val hintsScanned: Boolean = false,
+    val suggestions: List<SuggestedReleaseAssociation> = emptyList(),
+)
+
+private data class HintScanState(
+    val scanning: Boolean = false,
+    val scanned: Boolean = false,
+    val suggestions: List<SuggestedReleaseAssociation> = emptyList(),
 )
 
 /** 收藏列表实时跟随存储；仓库订阅在进入页面和解除关联后刷新。 */
@@ -32,10 +43,30 @@ class FavoritesViewModel(
     private val subscriptions = MutableStateFlow<List<ReleaseAssociation>>(emptyList())
     private val reports = MutableStateFlow<Map<ReleaseAssociation, ReleaseSubscriptionReport>>(emptyMap())
     private val diagnosing = MutableStateFlow(false)
+    private val hintScan = MutableStateFlow(HintScanState())
 
-    val uiState: StateFlow<FavoritesUiState> = combine(favorites.favorites, subscriptions, reports, diagnosing) { apps, repos, results, busy ->
-        FavoritesUiState(apps, repos, results, busy)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FavoritesUiState())
+    val uiState: StateFlow<FavoritesUiState> = combine(
+        favorites.favorites,
+        subscriptions,
+        reports,
+        diagnosing,
+        hintScan,
+    ) { apps, repos, results, busy, scan ->
+        FavoritesUiState(
+            favorites = apps,
+            associations = repos,
+            reports = results,
+            diagnosing = busy,
+            canScanHints = associations.canDiscoverSuggestions,
+            scanningHints = scan.scanning,
+            hintsScanned = scan.scanned,
+            suggestions = scan.suggestions,
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        FavoritesUiState(canScanHints = associations.canDiscoverSuggestions),
+    )
 
     init {
         refreshAssociations()
@@ -46,6 +77,25 @@ class FavoritesViewModel(
     fun removeAssociation(association: ReleaseAssociation) = viewModelScope.launch {
         runCatchingCancellable { associations.remove(association.packageName, association.repository) }
         reports.value = reports.value - association
+        refreshAssociations()
+    }
+
+    fun scanSuggestions() = viewModelScope.launch {
+        if (hintScan.value.scanning || !associations.canDiscoverSuggestions) return@launch
+        hintScan.value = hintScan.value.copy(scanning = true)
+        try {
+            val found = runCatchingCancellable { associations.discoverSuggestions() }.getOrDefault(emptyList())
+            hintScan.value = HintScanState(scanning = false, scanned = true, suggestions = found)
+        } finally {
+            if (hintScan.value.scanning) hintScan.value = hintScan.value.copy(scanning = false)
+        }
+    }
+
+    fun addSuggestion(suggestion: SuggestedReleaseAssociation) = viewModelScope.launch {
+        runCatchingCancellable { associations.add(suggestion.packageName, suggestion.repository) }
+        hintScan.value = hintScan.value.copy(
+            suggestions = hintScan.value.suggestions.filterNot { it.packageName == suggestion.packageName },
+        )
         refreshAssociations()
     }
 
