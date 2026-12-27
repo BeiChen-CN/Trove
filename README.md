@@ -2,7 +2,7 @@
 
 **Trove** 是基于 **Kotlin Multiplatform** 的现代化跨平台应用商店，支持 **Android** 与 **Desktop (JVM)**。采用 **miuix** 设计语言，拥有流畅优雅的视觉交互，聚合多家主流应用源。
 
-当前版本 **4.0.0（251）**。[更新日志](.github/release-notes/v4.0.0.md)
+当前版本 **4.0.1（252）**。[更新日志](.github/release-notes/v4.0.1.md)
 
 >
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-blue.svg?logo=kotlin)](https://kotlinlang.org)
