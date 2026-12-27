@@ -57,6 +57,9 @@ sealed interface Route : NavKey {
     data object AvailableUpdates : Route
 
     @Serializable
+    data object Search : Route
+
+    @Serializable
     data object Favorites : Route
 
     @Serializable

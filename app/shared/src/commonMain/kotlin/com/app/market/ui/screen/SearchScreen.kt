@@ -44,13 +44,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +67,7 @@ import com.app.market.domain.model.market.isDownloadBlocked
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
 import com.app.market.resources.apkpure_open_website
+import com.app.market.resources.back
 import com.app.market.resources.open_link_failed
 import com.app.market.ui.component.AppTextButton
 import io.ktor.http.encodeURLParameter
@@ -118,6 +122,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Replace
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -135,6 +140,8 @@ fun SearchTab(
     onOpenDetail: (MarketAppInfo) -> Unit,
     isCurrentPage: Boolean = true,
     focusRequestId: Int = 0,
+    onBack: (() -> Unit)? = null,
+    focusOnEnter: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val downloadStates = viewModel.downloadStates.collectAsStateWithLifecycle()
@@ -184,6 +191,15 @@ fun SearchTab(
         }
     }
 
+    LaunchedEffect(focusOnEnter) {
+        if (focusOnEnter && state.keyword.isEmpty()) {
+            searchExpanded = true
+            withFrameNanos { }
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
     // A search is "active" when the field is actually focused or a keyword is present (e.g. searched
     // via a history chip, which does not focus the field). Using the real focus state (not the
     // sticky `searchExpanded`, which only flips true on focus gain) keeps the cancel button and the
@@ -219,7 +235,26 @@ fun SearchTab(
                     title = stringResource(Res.string.nav_search),
                     color = barColor,
                     scrollBehavior = scrollBehavior,
-                    navigationIcon = LocalMainTabNavigation.current,
+                    navigationIcon = if (onBack != null) {
+                        {
+                            val layoutDirection = LocalLayoutDirection.current
+                            IconButton(onClick = {
+                                dismissSearchInput()
+                                onBack()
+                            }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Back,
+                                    contentDescription = stringResource(Res.string.back),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        LocalMainTabNavigation.current
+                    },
                     actions = {
                         // 与推荐页保持一致：顶栏用图标按钮打开换源，而不是文字按钮。
                         IconButton(onClick = {
@@ -295,7 +330,7 @@ fun SearchTab(
             start = 12.dp,
             end = 12.dp,
             top = innerPadding.calculateTopPadding() + PageVerticalPadding,
-            bottom = bottomPadding + PageVerticalPadding,
+            bottom = (if (onBack != null) innerPadding.calculateBottomPadding() else bottomPadding) + PageVerticalPadding,
         )
         Box(Modifier.fillMaxHeight()) {
             Crossfade(

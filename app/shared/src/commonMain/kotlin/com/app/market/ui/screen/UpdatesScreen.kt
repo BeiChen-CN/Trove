@@ -347,7 +347,7 @@ private fun SelectionBar(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = bottomPadding + PageVerticalPadding),
+        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = PageVerticalPadding, bottom = bottomPadding + PageVerticalPadding),
         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

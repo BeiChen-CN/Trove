@@ -84,6 +84,7 @@ import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import kotlin.math.roundToInt
 
 private const val DEFAULT_SEED_COLOR = 0xFF5B7CFFL
 
@@ -364,7 +365,7 @@ private fun ThemeSettingsContent(
                     ArrowPreference(
                         title = stringResource(Res.string.theme_page_scale),
                         summary = stringResource(Res.string.theme_page_scale_summary),
-                        endActions = { Text("${(sliderValue * 100).toInt()}%", color = MiuixTheme.colorScheme.onSurfaceVariantActions) },
+                        endActions = { Text("${(sliderValue * 100).roundToInt()}%", color = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                         onClick = { showScaleDialog = !showScaleDialog },
                         holdDownState = showScaleDialog,
                         bottomAction = {

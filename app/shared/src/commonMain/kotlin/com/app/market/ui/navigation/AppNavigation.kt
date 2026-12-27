@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.MarketLink
@@ -27,6 +28,7 @@ import com.app.market.ui.screen.IgnoredAppsScreen
 import com.app.market.ui.screen.InstallerSettingsScreen
 import com.app.market.ui.screen.ManualUpdateScreen
 import com.app.market.ui.screen.SavedPackagesScreen
+import com.app.market.ui.screen.SearchTab
 import com.app.market.ui.screen.ThemeSettingsScreen
 import com.app.market.ui.screen.TodayArticleScreen
 import com.app.market.ui.screen.UpdateHistoryScreen
@@ -263,6 +265,26 @@ fun AppNavigation(
                         app.appId, app.packageName, app.displayName, source = app.source,
                     )) },
                     onBack = { navigator.pop() },
+                )
+            }
+            entry<Route.Search>(swipeDismiss = swipeBackDirection) {
+                SearchTab(
+                    viewModel = searchViewModel,
+                    bottomPadding = 0.dp,
+                    onOpenDetail = { app ->
+                        navigator.push(Route.AppDetail(
+                            appId = app.appId,
+                            packageName = app.packageName,
+                            displayName = app.displayName,
+                            externalQuery = app.openLink.takeIf {
+                                it.isNotBlank() && (app.source == AppSource.APKPURE || app.source == AppSource.GITHUB)
+                            },
+                            source = app.source,
+                        ))
+                    },
+                    isCurrentPage = true,
+                    onBack = { navigator.pop() },
+                    focusOnEnter = true,
                 )
             }
             entry<Route.UpdateHistory>(swipeDismiss = swipeBackDirection) {

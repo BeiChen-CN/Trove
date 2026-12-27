@@ -165,8 +165,6 @@ fun MainPage(
         }.filterNot { it != MainTab.Settings && it.id in featureSettings.hiddenMainTabs }
     }
     val searchPage = tabs.indexOf(MainTab.Search)
-    // 「搜索」可能被隐藏：待处理关键词与焦点请求都改走这个安全的落点。
-    val searchTargetPage = searchPage.takeIf { it >= 0 } ?: 0
     fun homeIndexOf(page: HomePage): Int =
         tabs.indexOf(page.toTab()).takeIf { it >= 0 } ?: 0
 
@@ -221,10 +219,12 @@ fun MainPage(
     var notificationPermissionRequested by remember { mutableStateOf(false) }
     var searchFocusRequestId by remember { mutableIntStateOf(0) }
     val onSearchTabClick = {
-        if (selectedPage == searchTargetPage && !mainPagerState.isNavigating) {
+        if (searchPage < 0) {
+            if (navigator.current() !is Route.Search) navigator.push(Route.Search)
+        } else if (selectedPage == searchPage && !mainPagerState.isNavigating) {
             searchFocusRequestId += 1
         } else {
-            mainPagerState.animateToPage(searchTargetPage)
+            mainPagerState.animateToPage(searchPage)
         }
     }
     val onTabClick: (Int, MainTab) -> Unit = { index, tab ->
@@ -242,8 +242,13 @@ fun MainPage(
 
     LaunchedEffect(pendingSearchKeyword) {
         val keyword = pendingSearchKeyword ?: return@LaunchedEffect
-        mainPagerState.animateToPage(searchTargetPage)
-        if (keyword.isNotEmpty()) searchViewModel.searchWith(keyword) else searchFocusRequestId += 1
+        if (searchPage >= 0) {
+            mainPagerState.animateToPage(searchPage)
+            if (keyword.isNotEmpty()) searchViewModel.searchWith(keyword) else searchFocusRequestId += 1
+        } else {
+            if (keyword.isNotEmpty()) searchViewModel.searchWith(keyword)
+            if (navigator.current() !is Route.Search) navigator.push(Route.Search)
+        }
         onPendingSearchConsumed()
     }
 

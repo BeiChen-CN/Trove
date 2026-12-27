@@ -98,9 +98,10 @@ fun DiscoveryTab(
                     modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical().nestedScroll(scroll.nestedScrollConnection),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = topPadding + PageVerticalPadding, bottom = bottomPadding + PageVerticalPadding),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     if (pendingUpdates.isNotEmpty()) item("updates", span = { GridItemSpan(maxLineSpan) }) {
-                        PendingUpdatesCard(pendingUpdates, onViewUpdates, Modifier.padding(bottom = 20.dp))
+                        PendingUpdatesCard(pendingUpdates, onViewUpdates)
                     }
                     items(state.items, key = { it.rId.ifBlank { it.articleLink } }) { item ->
                         // 复用原今日卡片；推荐不额外展示来源名称，保留奖项与应用自身信息。
@@ -112,14 +113,14 @@ fun DiscoveryTab(
                         FeaturedArticleCard(
                             item = item.copy(awardName = award),
                             fullCoverOverlay = state.source.capabilities.todayFullCoverOverlay,
-                            modifier = Modifier.animateItem(placementSpec = null).padding(bottom = 20.dp),
+                            modifier = Modifier.animateItem(placementSpec = null),
                         ) {
                             val app = item.app ?: item.apps.firstOrNull()
                             if (app != null) onOpenDetail(app) else if (item.articleLink.isNotBlank()) packages.openLink(item.articleLink)
                         }
                     }
                     if (state.loading && state.items.isEmpty()) items(2, key = { "skeleton-$it" }) {
-                        Card(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp).height(300.dp)) {
+                        Card(modifier = Modifier.fillMaxWidth().height(300.dp)) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingBox(Modifier.fillMaxSize()) }
                         }
                     }

@@ -291,7 +291,7 @@ private fun AboutContent(
                     Image(
                         modifier = Modifier.size(88.dp),
                         painter = painterResource(Res.drawable.ic_launcher),
-                        contentDescription = "icon",
+                        contentDescription = stringResource(Res.string.app_name),
                     )
                 }
             }
@@ -482,6 +482,11 @@ private fun AboutContent(
                             title = "Compose Multiplatform",
                             summary = "github.com/JetBrains/compose-multiplatform",
                             onClick = { onOpenUrl("https://github.com/JetBrains/compose-multiplatform") },
+                        )
+                        ArrowPreference(
+                            title = "gplayapi",
+                            summary = "gitlab.com/AuroraOSS/gplayapi (GPL-3.0-or-later)",
+                            onClick = { onOpenUrl("https://gitlab.com/AuroraOSS/gplayapi") },
                         )
                         ArrowPreference(
                             title = "HDiffPatch",
