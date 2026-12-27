@@ -34,7 +34,7 @@ fun ScaleDialog(
     scaleProvider: () -> Float,
     onScaleChange: (Float) -> Unit,
 ) {
-    WindowDialog(
+    AppDialog(
         show = show,
         title = stringResource(Res.string.theme_page_scale),
         summary = stringResource(Res.string.theme_page_scale_range),

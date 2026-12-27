@@ -42,13 +42,13 @@ internal fun SourceProxyDialog(onDismiss: () -> Unit, modifier: Modifier = Modif
         busy = false
     }
     val settings = draft.copy(port = port.toIntOrNull() ?: 0)
-    WindowDialog(show = true, title = stringResource(Res.string.source_proxy), onDismissRequest = { if (!busy) onDismiss() }) {
+    AppDialog(show = true, title = stringResource(Res.string.source_proxy), onDismissRequest = { if (!busy) onDismiss() }) {
         Column(modifier) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).weight(1f, fill = false).scrollEndHaptic().overScrollVertical()) {
                 item {
                     SwitchPreference(title = stringResource(Res.string.source_proxy_enable), checked = draft.enabled,
                         enabled = !busy, onCheckedChange = { draft = draft.copy(enabled = it) })
-                    WindowDropdownPreference(title = stringResource(Res.string.source_proxy_type),
+                    AppDropdownPreference(title = stringResource(Res.string.source_proxy_type),
                         items = ProxyProtocol.entries.map { it.name }, selectedIndex = draft.protocol.ordinal,
                         onSelectedIndexChange = { draft = draft.copy(protocol = ProxyProtocol.entries[it]) })
                     TextField(value = draft.host, onValueChange = { draft = draft.copy(host = it.trim()) },

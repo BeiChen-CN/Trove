@@ -63,7 +63,7 @@ internal fun TranslationSettingsDialog(onDismiss: () -> Unit, modifier: Modifier
         ((canReuse || apiKey.isNotBlank()) && validEndpoint && (!ai || model.isNotBlank()))
     val success = stringResource(Res.string.translation_saved)
     val field = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-    WindowDialog(
+    AppDialog(
         show = true,
         title = stringResource(Res.string.translation_settings),
         onDismissRequest = { if (!busy) onDismiss() },

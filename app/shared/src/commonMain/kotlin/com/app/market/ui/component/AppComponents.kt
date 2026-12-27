@@ -196,7 +196,7 @@ fun RelatedAppsCard(
     ),
     action: @Composable (MarketAppInfo) -> Unit,
 ) {
-    Card(
+    AppCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
         colors = colors,
@@ -442,7 +442,7 @@ fun AppRow(
             content()
         }
     } else {
-        Card(
+        AppCard(
             modifier = modifier.fillMaxWidth(),
             onClick = onOpenDetail,
             onLongPress = onRowLongPress,

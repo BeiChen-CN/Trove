@@ -53,6 +53,7 @@ import com.app.market.resources.update_history_first_install
 import com.app.market.ui.component.AdaptiveInfoRow
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
+import com.app.market.ui.component.AppDialog
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.MarketScaffold
@@ -79,7 +80,6 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 /** 同一天的历史记录分组（[entries] 保持新→旧）。 */
 private data class HistoryDayGroup(val date: LocalDate, val entries: List<UpdateHistoryEntry>)
@@ -162,7 +162,7 @@ fun UpdateHistoryScreen(
         }
     }
 
-    WindowDialog(
+    AppDialog(
         show = showClearDialog,
         title = stringResource(Res.string.update_history_clear),
         summary = stringResource(Res.string.update_history_clear_confirm),

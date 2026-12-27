@@ -78,7 +78,7 @@ internal fun GitHubLoginDialog(
         }
     }
 
-    WindowDialog(show = true, title = stringResource(Res.string.github_login), onDismissRequest = onDismissRequest) {
+    AppDialog(show = true, title = stringResource(Res.string.github_login), onDismissRequest = onDismissRequest) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 360.dp).weight(1f, fill = false).verticalScroll(rememberScrollState()),

@@ -14,7 +14,8 @@ enum class MainTabId(val token: String) {
 
     companion object {
         val Configurable: List<MainTabId> = entries.filterNot { it == SETTINGS }
-        val DefaultHidden: Set<MainTabId> = setOf(CATEGORY, UPDATES, DOWNLOADS)
+        // 方案 A：默认展示黄金 4 栏（探索 / 分类 / 更新 / 我的），搜索与下载可通过顶栏入口或「我的」直达。
+        val DefaultHidden: Set<MainTabId> = setOf(SEARCH, DOWNLOADS)
 
         fun fromToken(raw: String?): MainTabId? =
             entries.firstOrNull { it.token.equals(raw, ignoreCase = true) }

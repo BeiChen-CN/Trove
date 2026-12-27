@@ -52,6 +52,7 @@ import com.app.market.domain.model.download.DownloadState
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.*
+import com.app.market.ui.component.AppCard
 import com.app.market.ui.component.AppTextButton
 import com.app.market.domain.model.update.SourceCheckFailure
 import com.app.market.viewmodel.UpdatesUiState
@@ -284,7 +285,7 @@ private fun UpdatesCardList(
     ) {
         updateCheckStatus(checkState, aggregate, viewModel)
         item(key = "summary") {
-            Card(
+            AppCard(
                 modifier = Modifier
                     .padding(bottom = if (hasSystemUpdates) 0.dp else 20.dp)
                     .fillMaxWidth(),
@@ -440,7 +441,7 @@ private fun SelectionBar(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    AppCard(
         modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = PageVerticalPadding, bottom = bottomPadding + PageVerticalPadding),
         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {

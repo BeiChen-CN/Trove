@@ -5,8 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import com.app.market.ui.theme.LocalEnableBlur
+import com.app.market.ui.theme.LocalEnableOs4Glass
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurColors
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -68,7 +70,8 @@ fun rememberBlurEnabled(): State<Boolean> =
 @Composable
 fun rememberBlurBackdrop(): LayerBackdrop? {
     if (!rememberBlurEnabled().value || !isRuntimeShaderSupported()) return null
-    val surfaceColor = MiuixTheme.colorScheme.surface
+    val os4Glass = LocalEnableOs4Glass.current
+    val surfaceColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
     return rememberLayerBackdrop(backgroundColor = surfaceColor)
 }
 

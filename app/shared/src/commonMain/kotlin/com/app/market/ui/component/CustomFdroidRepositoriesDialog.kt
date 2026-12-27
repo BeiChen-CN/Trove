@@ -56,7 +56,7 @@ internal fun CustomFdroidRepositoriesDialog(onDismiss: () -> Unit, modifier: Mod
             }
         }
     }
-    WindowDialog(show = true, title = stringResource(Res.string.source_fdroid_custom), onDismissRequest = { if (!busy) onDismiss() }) {
+    AppDialog(show = true, title = stringResource(Res.string.source_fdroid_custom), onDismissRequest = { if (!busy) onDismiss() }) {
         Column(modifier) {
             if (adding) {
                 TextField(value = url, onValueChange = { url = it }, label = stringResource(Res.string.fdroid_repository_url),

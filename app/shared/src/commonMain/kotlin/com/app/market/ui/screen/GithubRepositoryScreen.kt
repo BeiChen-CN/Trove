@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.market.domain.model.market.GithubRelease
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.resources.*
+import com.app.market.ui.component.AppCard
+import com.app.market.ui.component.AppDialog
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.ContentTranslation
 import com.app.market.ui.component.LoadingBox
@@ -38,7 +40,6 @@ import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -152,7 +153,7 @@ fun GithubRepositoryScreen(
         }
     }
     chooseAssetFor?.let { release ->
-        WindowDialog(show = true, title = stringResource(Res.string.github_choose_apk), onDismissRequest = { chooseAssetFor = null }) {
+        AppDialog(show = true, title = stringResource(Res.string.github_choose_apk), onDismissRequest = { chooseAssetFor = null }) {
             Column {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).scrollEndHaptic().overScrollVertical()) {
                     items(release.apkAssets, key = { it.name }) { asset ->
@@ -170,7 +171,7 @@ fun GithubRepositoryScreen(
 
 @Composable
 private fun RepositoryCard(content: @Composable () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    AppCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) { content() }
     }
 }

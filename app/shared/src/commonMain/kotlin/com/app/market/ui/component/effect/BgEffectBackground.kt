@@ -25,6 +25,7 @@ fun BgEffectBackground(
     bgModifier: Modifier = Modifier,
     isFullSize: Boolean = false,
     effectBackground: Boolean = true,
+    drawSurface: Boolean = true,
     alpha: () -> Float = { 1f },
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -75,6 +76,7 @@ fun BgEffectBackground(
                     surface = surface,
                     effectBackground = effectBackground,
                     isFullSize = isFullSize,
+                    drawSurface = drawSurface,
                     playing = dynamicBackground,
                     colorStage = { colorStage.value },
                     alpha = alpha,

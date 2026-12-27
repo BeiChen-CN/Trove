@@ -71,6 +71,7 @@ import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTag
 import com.app.market.ui.util.appSourceLabel
 import com.app.market.ui.component.AppTextButton
+import com.app.market.ui.component.AppDialog
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.MainTabScaffold
@@ -222,7 +223,7 @@ private fun DownloadingAppsContent(
     }
 
     if (confirmCancelAll) {
-        top.yukonga.miuix.kmp.window.WindowDialog(
+        AppDialog(
             show = true,
             title = stringResource(Res.string.download_cancel_all),
             summary = stringResource(Res.string.download_cancel_all_confirm),

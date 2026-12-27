@@ -60,6 +60,10 @@ import com.app.market.resources.saved
 import com.app.market.ui.component.AppButton
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.LoadingBox
+import com.app.market.ui.component.AppCard
+import com.app.market.ui.component.AppDialog
+import com.app.market.ui.component.AppDropdownPreference
+import com.app.market.ui.component.AppTabRow
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.component.deferredTopPadding
@@ -75,11 +79,9 @@ import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 private val TabRowBottomPadding = 6.dp
 
@@ -151,7 +153,7 @@ fun DeviceProfileScreen(
                     .padding(bottom = TabRowBottomPadding)
                     .deferredTopPadding(dynamicTopPadding),
             ) {
-                TabRow(
+                AppTabRow(
                     tabs = tabs,
                     selectedTabIndex = pagerState.currentPage,
                     onTabSelected = { index ->
@@ -278,7 +280,7 @@ private fun DeviceProfileSourcePage(
         ),
     ) {
         item(key = "source") {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 val templateNamesForSource = templates.map { it.name }
                 val sourceItems = buildList {
                     add(customLabel)
@@ -295,7 +297,7 @@ private fun DeviceProfileSourcePage(
                     source == ProfileSource.DEVICE && canUseDevice -> sourceItems.lastIndex
                     else -> 1
                 }
-                WindowDropdownPreference(
+                AppDropdownPreference(
                     title = stringResource(Res.string.profile_source),
                     items = sourceItems,
                     selectedIndex = selectedIndex,
@@ -315,8 +317,8 @@ private fun DeviceProfileSourcePage(
         }
         if (appSource == OPPO) {
             item(key = "oppo-store-region") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    WindowDropdownPreference(
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    AppDropdownPreference(
                         title = stringResource(Res.string.profile_store_region),
                         items = listOf(chinaRegionLabel, globalRegionLabel),
                         selectedIndex = if (oppoStoreRegion == OppoStoreRegion.CHINA) 0 else 1,
@@ -340,8 +342,8 @@ private fun DeviceProfileSourcePage(
         }
         if (appSource == SAMSUNG) {
             item(key = "samsung-store-region") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    WindowDropdownPreference(
+                AppCard(modifier = Modifier.fillMaxWidth()) {
+                    AppDropdownPreference(
                         title = stringResource(Res.string.profile_store_region),
                         items = listOf(chinaRegionLabel, globalRegionLabel),
                         selectedIndex = if (samsungStoreRegion == SamsungStoreRegion.CHINA) 0 else 1,
@@ -417,7 +419,7 @@ private fun SaveTemplateDialog(
     onSave: (String) -> Unit,
 ) {
     var name by remember(show, defaultName) { mutableStateOf(defaultName) }
-    WindowDialog(
+    AppDialog(
         show = show,
         title = stringResource(Res.string.profile_save_template),
         onDismissRequest = onDismiss,
@@ -459,7 +461,7 @@ private fun DeleteTemplateDialog(
     onDismiss: () -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    WindowDialog(
+    AppDialog(
         show = show,
         title = stringResource(Res.string.delete),
         onDismissRequest = onDismiss,

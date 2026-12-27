@@ -26,7 +26,7 @@ data class ThemeSettingsUiState(
     val enableBlur: Boolean = true,
     val enableFloatingBottomBar: Boolean = true,
     val enableFloatingBottomBarBlur: Boolean = true,
-    val enableOs4Glass: Boolean = false,
+    val enableOs4Glass: Boolean = true,
     val enableNavigationBadge: Boolean = true,
     val enablePredictiveBack: Boolean = false,
     val pageScale: Float = 1f,

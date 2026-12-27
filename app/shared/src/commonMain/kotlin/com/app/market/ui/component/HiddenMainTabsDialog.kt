@@ -36,7 +36,7 @@ fun HiddenMainTabsDialog(
     }
     var draft by remember(hidden) { mutableStateOf(hidden) }
 
-    WindowDialog(show = true, title = stringResource(Res.string.hidden_main_tabs), onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = stringResource(Res.string.hidden_main_tabs), onDismissRequest = onDismiss) {
         Column(modifier) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).scrollEndHaptic().overScrollVertical()) {
                 items(configurable, key = { it.token }) { tab ->

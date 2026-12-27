@@ -28,7 +28,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 fun GithubMirrorDialog(value: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(value) }
     val valid = isValidGithubReleaseMirror(text.trim().trimEnd('/'))
-    WindowDialog(
+    AppDialog(
         show = true,
         title = stringResource(Res.string.github_release_mirror),
         summary = stringResource(Res.string.github_release_mirror_summary),

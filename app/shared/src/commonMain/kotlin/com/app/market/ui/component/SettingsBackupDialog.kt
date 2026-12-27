@@ -67,7 +67,7 @@ internal fun SettingsBackupDialog(onDismiss: () -> Unit, modifier: Modifier = Mo
         },
     )
     val choice = pending
-    WindowDialog(show = true, title = stringResource(Res.string.settings_backup), onDismissRequest = { if (!busy) onDismiss() }) {
+    AppDialog(show = true, title = stringResource(Res.string.settings_backup), onDismissRequest = { if (!busy) onDismiss() }) {
         Column(modifier) {
             Text(
                 text = if (choice == null) stringResource(Res.string.settings_backup_summary) else stringResource(

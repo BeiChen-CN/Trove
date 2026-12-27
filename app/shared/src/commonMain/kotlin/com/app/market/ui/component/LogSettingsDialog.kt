@@ -49,7 +49,7 @@ internal fun LogSettingsDialog(onDismiss: () -> Unit, modifier: Modifier = Modif
             }
         }
     }
-    WindowDialog(
+    AppDialog(
         show = true,
         title = stringResource(Res.string.diagnostic_logs),
         onDismissRequest = { if (!busy) onDismiss() },

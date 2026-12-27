@@ -1,5 +1,6 @@
 package com.app.market.ui.screen
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.runtime.*
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -74,19 +76,13 @@ fun DiscoveryTab(
             }.distinctUntilChanged().collect { if (it.second) viewModel.loadMore() }
         }
         HidingMainTabScaffold(
-            title = stringResource(Res.string.nav_recommendations),
+            title = stringResource(Res.string.nav_explore),
             bottomTransitionHeight = if (floatingBar) bottomPadding + PageVerticalPadding else 0.dp,
             actions = {
                 IconButton(onClick = { picker = true }) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Replace),
                         contentDescription = stringResource(Res.string.switch_recommendation_source),
-                    )
-                }
-                IconButton(onClick = onOpenSearch) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                        contentDescription = stringResource(Res.string.nav_search),
                     )
                 }
             },
@@ -104,6 +100,9 @@ fun DiscoveryTab(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
+                    item("search-entry", span = { GridItemSpan(maxLineSpan) }) {
+                        SearchEntryCapsule(onClick = onOpenSearch)
+                    }
                     if (pendingUpdates.isNotEmpty()) item("updates", span = { GridItemSpan(maxLineSpan) }) {
                         PendingUpdatesCard(pendingUpdates, onViewUpdates)
                     }
@@ -124,7 +123,7 @@ fun DiscoveryTab(
                         }
                     }
                     if (state.loading && state.items.isEmpty()) items(2, key = { "skeleton-$it" }) {
-                        Card(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                        AppCard(modifier = Modifier.fillMaxWidth().height(300.dp)) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingBox(Modifier.fillMaxSize()) }
                         }
                     }
@@ -148,8 +147,44 @@ fun DiscoveryTab(
 }
 
 @Composable
+private fun SearchEntryCapsule(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val os4Glass = isOs4GlassActive() && LocalPageBackdrop.current != null
+    val panelModifier = if (os4Glass) {
+        Modifier.liquidGlassPanel(cornerRadius = 22.dp)
+    } else {
+        Modifier.squircleSurface(color = MiuixTheme.colorScheme.surfaceContainer, cornerRadius = 22.dp)
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .then(panelModifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Search, defaultSize = 20.dp),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Text(
+            text = stringResource(Res.string.search_hint),
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun RecommendationStatus(message: String, onRetry: (() -> Unit)? = null) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(24.dp)) {
+    AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(24.dp)) {
         EmptyState(
             text = message,
             icon = MiuixIcons.Symbol.Info,

@@ -64,6 +64,7 @@ import com.app.market.resources.back
 import com.app.market.resources.ic_launcher
 import com.app.market.ui.component.AppUpdateDialog
 import com.app.market.ui.component.SectionTitle
+import com.app.market.ui.component.isOs4GlassActive
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.ColorBlendToken
 import com.app.market.ui.component.blur.rememberBlurBackdrop
@@ -140,6 +141,7 @@ fun AboutScreen(
     val blurActive = backdrop != null && collapsed
 
     Scaffold(
+        containerColor = if (isOs4GlassActive()) Color.Transparent else colorScheme.surface,
         topBar = {
             BlurredBar(backdrop = backdrop, blurActive = blurActive) {
                 SmallTopAppBar(

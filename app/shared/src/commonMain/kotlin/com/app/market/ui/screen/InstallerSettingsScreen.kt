@@ -41,6 +41,8 @@ import com.app.market.resources.installer_pick
 import com.app.market.resources.installer_save_to_downloads
 import com.app.market.resources.installer_save_to_downloads_summary
 import com.app.market.resources.installer_section
+import com.app.market.ui.component.AppCard
+import com.app.market.ui.component.AppDialog
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -54,7 +56,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun InstallerSettingsScreen(
@@ -84,7 +85,7 @@ fun InstallerSettingsScreen(
             ),
         ) {
             item(key = "mode") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
                     InstallerModeRow(
                         label = stringResource(Res.string.installer_mode_default),
                         summary = stringResource(Res.string.installer_mode_default_summary),
@@ -124,7 +125,7 @@ fun InstallerSettingsScreen(
 
             item(key = "save") {
                 val deleteAfterInstall = state.mode == InstallerMode.THIRD_PARTY
-                Card(modifier = Modifier.fillMaxWidth()) {
+                AppCard(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         title = stringResource(
                             if (deleteAfterInstall) {
@@ -162,7 +163,7 @@ fun InstallerSettingsScreen(
         }
     }
 
-    WindowDialog(
+    AppDialog(
         show = state.showInstallerPicker,
         title = stringResource(Res.string.installer_pick),
         onDismissRequest = viewModel::dismissThirdPartyInstallerPicker,

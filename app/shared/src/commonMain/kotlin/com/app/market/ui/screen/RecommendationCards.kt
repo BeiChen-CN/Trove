@@ -48,6 +48,7 @@ import com.app.market.resources.Res
 import com.app.market.resources.golden_award
 import com.app.market.resources.num_updates_pending
 import com.app.market.resources.view
+import com.app.market.ui.component.AppCard
 import com.app.market.ui.component.AppAsyncImage
 import com.app.market.ui.component.AppButton
 import com.app.market.ui.component.AppIcon
@@ -78,7 +79,7 @@ internal fun PendingUpdatesCard(
         val fitsOneRow = updates.size <= rowCapacity
         val singleRowLayout = updates.size <= rowCapacity * 2
 
-        Card(
+        AppCard(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = PaperCardRadius,
             insideMargin = PaddingValues(0.dp),
@@ -295,7 +296,7 @@ internal fun FeaturedArticleCard(
             }
         )
 
-    Card(
+    AppCard(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = PaperCardRadius,
         insideMargin = PaddingValues(0.dp),

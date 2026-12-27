@@ -52,6 +52,8 @@ import com.app.market.resources.ignored_permanent
 import com.app.market.resources.no_ignored
 import com.app.market.resources.restore
 import com.app.market.resources.system_app_tag
+import com.app.market.ui.component.AppCard
+import com.app.market.ui.component.AppDialog
 import com.app.market.ui.component.AppCompactButton
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
@@ -73,7 +75,6 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Blocklist
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -167,7 +168,7 @@ private fun AddIgnoredAppDialog(
                 app.packageName.contains(keyword, ignoreCase = true))
         }
     }
-    WindowDialog(show = true, title = stringResource(Res.string.ignored_add), onDismissRequest = { if (!saving) onDismiss() }) {
+    AppDialog(show = true, title = stringResource(Res.string.ignored_add), onDismissRequest = { if (!saving) onDismiss() }) {
         Column {
             TextField(
                 value = query,
@@ -238,7 +239,7 @@ private fun LazyListScope.ignoredSection(
     }
     if (entries.isEmpty()) {
         item(key = "card-$title") {
-            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            AppCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 EmptyState(
                     text = emptyHint,
                     icon = MiuixIcons.Symbol.Blocklist,

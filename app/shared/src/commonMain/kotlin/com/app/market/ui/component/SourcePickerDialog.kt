@@ -57,7 +57,7 @@ fun SourcePickerDialog(
                 source?.token?.contains(trimmed, ignoreCase = true) == true
         }
     }
-    WindowDialog(show = show, title = title, onDismissRequest = onDismiss) {
+    AppDialog(show = show, title = title, onDismissRequest = onDismiss) {
         Column(modifier) {
             if (options.size > 6) {
                 TextField(
@@ -114,7 +114,7 @@ internal fun SearchSourcesDialog(
                 source.token.contains(trimmed, ignoreCase = true)
         }
     }
-    WindowDialog(show = true, title = stringResource(Res.string.search_sources), onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = stringResource(Res.string.search_sources), onDismissRequest = onDismiss) {
         Column(modifier) {
             TextField(
                 value = query,

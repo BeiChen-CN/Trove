@@ -22,7 +22,7 @@ internal fun BackgroundUpdateDialog(
 ) {
     val policy by settings.policy.collectAsStateWithLifecycle()
     val error = stringResource(Res.string.background_updates_schedule_failed)
-    WindowDialog(show = true, title = stringResource(Res.string.background_updates), onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = stringResource(Res.string.background_updates), onDismissRequest = onDismiss) {
         Column(modifier) {
             SwitchPreference(
                 title = stringResource(Res.string.background_updates),

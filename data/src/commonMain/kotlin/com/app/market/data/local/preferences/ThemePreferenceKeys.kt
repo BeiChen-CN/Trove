@@ -16,7 +16,7 @@ object ThemePreferenceKeys {
     val EnableBlur = BooleanPreferenceKey(NS, "enable_blur", true)
     val EnableFloatingBottomBar = BooleanPreferenceKey(NS, "enable_floating_bottom_bar", true)
     val EnableFloatingBottomBarBlur = BooleanPreferenceKey(NS, "enable_floating_bottom_bar_blur", true)
-    val EnableOs4Glass = BooleanPreferenceKey(NS, "enable_os4_glass", false)
+    val EnableOs4Glass = BooleanPreferenceKey(NS, "enable_os4_glass", true)
     val EnableNavigationBadge = BooleanPreferenceKey(NS, "enable_navigation_badge", true)
     val NavRailExpanded = BooleanPreferenceKey(NS, "nav_rail_expanded")
     val EnablePredictiveBack = BooleanPreferenceKey(NS, "enable_predictive_back")

@@ -7,7 +7,7 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 val LocalEnableBlur = staticCompositionLocalOf { false }
 val LocalEnableFloatingBottomBar = staticCompositionLocalOf { false }
 val LocalEnableFloatingBottomBarBlur = staticCompositionLocalOf { false }
-val LocalEnableOs4Glass = staticCompositionLocalOf { false }
+val LocalEnableOs4Glass = staticCompositionLocalOf { true }
 val LocalEnableNavigationBadge = staticCompositionLocalOf { true }
 
 /** 持久化 token → miuix 配色模式；未知 token 回退到默认动态取色。 */

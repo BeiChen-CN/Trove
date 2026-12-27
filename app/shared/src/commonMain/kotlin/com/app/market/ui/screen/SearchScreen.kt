@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -101,12 +102,16 @@ import com.app.market.ui.component.AdaptiveTopAppBar
 import com.app.market.ui.component.AppRow
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.LocalMainTabNavigation
+import com.app.market.ui.component.LocalOverlayBackdrop
+import com.app.market.ui.component.LocalPageBackdrop
 import com.app.market.ui.component.LoadingBox
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.component.ScrollToTopOnChange
 import com.app.market.ui.component.SearchSourcesDialog
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
+import com.app.market.ui.component.isOs4GlassActive
+import com.app.market.ui.component.liquidGlassPanel
 import com.app.market.ui.theme.LocalEnableOs4Glass
 import com.app.market.ui.model.AppActionKind
 import com.app.market.ui.util.appSourceLabel
@@ -241,6 +246,7 @@ fun SearchTab(
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
+        containerColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface,
         topBar = {
             val topBarContent: @Composable () -> Unit = {
                 AdaptiveTopAppBar(
@@ -351,36 +357,38 @@ fun SearchTab(
             top = innerPadding.calculateTopPadding() + PageVerticalPadding,
             bottom = (if (onBack != null) innerPadding.calculateBottomPadding() else bottomPadding) + PageVerticalPadding,
         )
-        Box(Modifier.fillMaxHeight()) {
-            Crossfade(
-                targetState = state.loading && state.results.isEmpty(),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(backdropModifier),
-                label = "search",
-            ) { fullScreenLoading ->
-                if (fullScreenLoading) {
-                    LoadingBox(Modifier.fillMaxSize().padding(contentPadding))
-                } else {
-                    SearchResultsList(
-                        state = state,
-                        listState = listState,
-                        downloadStates = downloadStates,
-                        contentPadding = contentPadding,
-                        scrollBehavior = scrollBehavior,
-                        viewModel = viewModel,
-                        onSearchHistory = { item ->
-                            viewModel.searchWith(item)
-                            dismissSearchInput()
-                        },
-                        onOpenDetail = onOpenDetail,
-                    )
+        CompositionLocalProvider(LocalOverlayBackdrop provides (backdrop ?: LocalPageBackdrop.current)) {
+            Box(Modifier.fillMaxHeight()) {
+                Crossfade(
+                    targetState = state.loading && state.results.isEmpty(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(backdropModifier),
+                    label = "search",
+                ) { fullScreenLoading ->
+                    if (fullScreenLoading) {
+                        LoadingBox(Modifier.fillMaxSize().padding(contentPadding))
+                    } else {
+                        SearchResultsList(
+                            state = state,
+                            listState = listState,
+                            downloadStates = downloadStates,
+                            contentPadding = contentPadding,
+                            scrollBehavior = scrollBehavior,
+                            viewModel = viewModel,
+                            onSearchHistory = { item ->
+                                viewModel.searchWith(item)
+                                dismissSearchInput()
+                            },
+                            onOpenDetail = onOpenDetail,
+                        )
+                    }
                 }
             }
+            if (showSourcePicker) {
+                SearchSourcesDialog(state.sources, viewModel::setSearchSources, { showSourcePicker = false })
+            }
         }
-    }
-    if (showSourcePicker) {
-        SearchSourcesDialog(state.sources, viewModel::setSearchSources, { showSourcePicker = false })
     }
 }
 
@@ -482,11 +490,18 @@ private fun SearchResultsList(
                     ) {
                         state.history.forEach { item ->
                             val selected = state.selectedHistory == item
+                            val os4Glass = isOs4GlassActive() && LocalPageBackdrop.current != null
                             Box(
                                 modifier = Modifier
-                                    .squircleSurface(
-                                        color = MiuixTheme.colorScheme.surfaceContainer,
-                                        cornerRadius = 14.dp,
+                                    .then(
+                                        if (os4Glass) {
+                                            Modifier.liquidGlassPanel(cornerRadius = 14.dp, withShadow = false)
+                                        } else {
+                                            Modifier.squircleSurface(
+                                                color = MiuixTheme.colorScheme.surfaceContainer,
+                                                cornerRadius = 14.dp,
+                                            )
+                                        },
                                     )
                                     .combinedClickable(
                                         onClick = { onSearchHistory(item) },
@@ -642,15 +657,21 @@ private fun SourceShortcutRow(
     ) {
         items(ordered, key = { it.token }) { source ->
             val isSelected = source in selected
+            val os4Glass = isOs4GlassActive() && LocalPageBackdrop.current != null
             Box(
                 modifier = Modifier
-                    .squircleSurface(
-                        color = if (isSelected) {
-                            MiuixTheme.colorScheme.primary
-                        } else {
-                            MiuixTheme.colorScheme.surfaceContainer
+                    .then(
+                        when {
+                            isSelected -> Modifier.squircleSurface(
+                                color = MiuixTheme.colorScheme.primary,
+                                cornerRadius = 14.dp,
+                            )
+                            os4Glass -> Modifier.liquidGlassPanel(cornerRadius = 14.dp, withShadow = false)
+                            else -> Modifier.squircleSurface(
+                                color = MiuixTheme.colorScheme.surfaceContainer,
+                                cornerRadius = 14.dp,
+                            )
                         },
-                        cornerRadius = 14.dp,
                     )
                     .clickable(interactionSource = null, indication = null) {
                         if (!isSelected || selected.size > 1) onSelect(source)

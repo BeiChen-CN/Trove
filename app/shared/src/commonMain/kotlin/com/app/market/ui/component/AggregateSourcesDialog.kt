@@ -96,7 +96,7 @@ fun AggregateSourcesDialog(
         }
     }
 
-    WindowDialog(show = true, title = stringResource(Res.string.aggregate_sources), onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = stringResource(Res.string.aggregate_sources), onDismissRequest = onDismiss) {
         Column(modifier) {
             Text(
                 stringResource(Res.string.aggregate_sources_order_hint),

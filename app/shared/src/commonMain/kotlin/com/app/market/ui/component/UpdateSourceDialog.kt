@@ -31,7 +31,7 @@ fun UpdateSourceDialog(
     modifier: Modifier = Modifier,
 ) {
     val options = (enabledSources + listOfNotNull(pinned)).sortedBy { it.ordinal }
-    WindowDialog(show = true, title = appName, onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = appName, onDismissRequest = onDismiss) {
         Column(modifier) {
             Text(packageName, modifier = Modifier.padding(horizontal = 16.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).scrollEndHaptic().overScrollVertical()) {

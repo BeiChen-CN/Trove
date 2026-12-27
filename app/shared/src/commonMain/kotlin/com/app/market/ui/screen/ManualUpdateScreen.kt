@@ -41,6 +41,7 @@ import com.app.market.ui.component.AppActionButton
 import com.app.market.ui.component.AppButton
 import com.app.market.ui.component.AppButtonText
 import com.app.market.ui.component.AppIcon
+import com.app.market.ui.component.AppCard
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
 import com.app.market.ui.model.AppActionKind
@@ -188,7 +189,7 @@ private fun ManualUpdateResultCard(
     onInstallDownloaded: (String) -> Unit,
     onCancel: (String) -> Unit,
 ) {
-    Card(
+    AppCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpenDetail,
         showIndication = true,

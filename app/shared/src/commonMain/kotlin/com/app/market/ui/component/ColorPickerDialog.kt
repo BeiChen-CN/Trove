@@ -76,7 +76,7 @@ fun ColorPickerDialog(
     var value by remember(show) { mutableFloatStateOf(initialHsv[2]) }
     val currentColor = hsvToColor(hue, saturation, value)
 
-    WindowDialog(
+    AppDialog(
         show = show,
         title = title,
         onDismissRequest = onDismissRequest,

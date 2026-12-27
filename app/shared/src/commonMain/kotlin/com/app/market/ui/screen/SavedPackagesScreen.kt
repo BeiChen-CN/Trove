@@ -46,6 +46,7 @@ import com.app.market.resources.saved_packages
 import com.app.market.ui.component.AppCompactButton
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
+import com.app.market.ui.component.AppDialog
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.EmptyState
 import com.app.market.ui.component.LoadingBox
@@ -63,7 +64,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun SavedPackagesScreen(
@@ -155,7 +155,7 @@ private fun InstallWaitingDialog(
     show: Boolean,
     packageName: String,
 ) {
-    WindowDialog(
+    AppDialog(
         show = show,
         title = stringResource(Res.string.installing_short),
         onDismissRequest = {},
@@ -181,7 +181,7 @@ private fun InstallSuccessDialog(
     packageName: String,
     onDismiss: () -> Unit,
 ) {
-    WindowDialog(
+    AppDialog(
         show = show,
         title = stringResource(Res.string.install_success_title),
         onDismissRequest = onDismiss,
@@ -210,7 +210,7 @@ private fun DeleteSavedPackageDialog(
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    WindowDialog(
+    AppDialog(
         show = show,
         title = stringResource(Res.string.delete),
         onDismissRequest = onDismiss,

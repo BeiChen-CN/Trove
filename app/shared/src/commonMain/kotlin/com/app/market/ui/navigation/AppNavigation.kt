@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.app.market.domain.model.market.AppSource
 import com.app.market.domain.model.market.MarketAppInfo
 import com.app.market.domain.model.market.MarketLink
+import com.app.market.ui.component.PageBackdropBox
 import com.app.market.ui.screen.GithubRepositoryScreen
 import com.app.market.viewmodel.GithubRepositoryViewModel
 import com.app.market.ui.screen.FavoritesScreen
@@ -119,229 +120,265 @@ fun AppNavigation(
             ),
         ) {
             entry<Route.Main> {
-                MainPage(
-                    navigator = navigator,
-                    updatesViewModel = updatesViewModel,
-                    searchViewModel = searchViewModel,
-                    installerSettingsViewModel = installerSettingsViewModel,
-                    pendingSearchKeyword = pendingSearchKeyword,
-                    onPendingSearchConsumed = { pendingSearchKeyword = null },
-                )
+                PageBackdropBox {
+                    MainPage(
+                        navigator = navigator,
+                        updatesViewModel = updatesViewModel,
+                        searchViewModel = searchViewModel,
+                        installerSettingsViewModel = installerSettingsViewModel,
+                        pendingSearchKeyword = pendingSearchKeyword,
+                        onPendingSearchConsumed = { pendingSearchKeyword = null },
+                    )
+                }
             }
             entry<Route.SettingsSection>(swipeDismiss = swipeBackDirection) { route ->
-                com.app.market.ui.screen.SettingsTab(updatesViewModel, installerSettingsViewModel, section = route.section)
+                PageBackdropBox {
+                    com.app.market.ui.screen.SettingsTab(updatesViewModel, installerSettingsViewModel, section = route.section)
+                }
             }
             entry<Route.AppDetail>(swipeDismiss = swipeBackDirection) { route ->
-                val vm = koinViewModel<AppDetailViewModel>()
-                AppDetailScreen(
-                    viewModel = vm,
-                    appId = route.appId,
-                    packageName = route.packageName,
-                    externalQuery = route.externalQuery,
-                    source = route.source,
-                    onOpenDetail = {
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source,
+                PageBackdropBox {
+                    val vm = koinViewModel<AppDetailViewModel>()
+                    AppDetailScreen(
+                        viewModel = vm,
+                        appId = route.appId,
+                        packageName = route.packageName,
+                        externalQuery = route.externalQuery,
+                        source = route.source,
+                        onOpenDetail = {
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source,
+                                )
                             )
-                        )
-                    },
-                    onOpenHistory = { app ->
-                        navigator.push(
-                            Route.HistoricalVersions(
-                                appId = app.appId,
-                                packageName = app.packageName,
-                                displayName = app.displayName,
-                                source = app.source,
+                        },
+                        onOpenHistory = { app ->
+                            navigator.push(
+                                Route.HistoricalVersions(
+                                    appId = app.appId,
+                                    packageName = app.packageName,
+                                    displayName = app.displayName,
+                                    source = app.source,
+                                )
                             )
-                        )
-                    },
-                    onOpenGithubRepository = { app ->
-                        navigator.push(Route.GithubRepository(app.appId, app.packageName, app.displayName, app.icon, app.openLink))
-                    },
-                    onBack = { navigator.pop() },
-                )
+                        },
+                        onOpenGithubRepository = { app ->
+                            navigator.push(Route.GithubRepository(app.appId, app.packageName, app.displayName, app.icon, app.openLink))
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.GithubRepository>(swipeDismiss = swipeBackDirection) { route ->
-                val vm = koinViewModel<GithubRepositoryViewModel>()
-                GithubRepositoryScreen(
-                    app = MarketAppInfo(
+                PageBackdropBox {
+                    val vm = koinViewModel<GithubRepositoryViewModel>()
+                    GithubRepositoryScreen(
+                        app = MarketAppInfo(
+                            appId = route.appId,
+                            packageName = route.packageName,
+                            displayName = route.displayName,
+                            publisherName = "",
+                            versionName = "",
+                            versionCode = 0L,
+                            icon = route.icon,
+                            apkSize = 0L,
+                            ratingScore = 0.0,
+                            openLink = route.openLink,
+                            source = AppSource.GITHUB,
+                        ),
+                        viewModel = vm,
+                        onBack = { navigator.pop() },
+                    )
+                }
+            }
+            entry<Route.HistoricalVersions>(swipeDismiss = swipeBackDirection) { route ->
+                PageBackdropBox {
+                    val vm = koinViewModel<HistoricalVersionsViewModel>()
+                    HistoricalVersionsScreen(
+                        viewModel = vm,
                         appId = route.appId,
                         packageName = route.packageName,
                         displayName = route.displayName,
-                        publisherName = "",
-                        versionName = "",
-                        versionCode = 0L,
-                        icon = route.icon,
-                        apkSize = 0L,
-                        ratingScore = 0.0,
-                        openLink = route.openLink,
-                        source = AppSource.GITHUB,
-                    ),
-                    viewModel = vm,
-                    onBack = { navigator.pop() },
-                )
-            }
-            entry<Route.HistoricalVersions>(swipeDismiss = swipeBackDirection) { route ->
-                val vm = koinViewModel<HistoricalVersionsViewModel>()
-                HistoricalVersionsScreen(
-                    viewModel = vm,
-                    appId = route.appId,
-                    packageName = route.packageName,
-                    displayName = route.displayName,
-                    source = route.source,
-                    onBack = { navigator.pop() },
-                    onSwitchSource = { picked ->
-                        // 换源后就地替换当前页：appId 属于旧来源，换源后按包名重新解析。
-                        navigator.replace(route.copy(appId = 0L, source = picked))
-                    },
-                )
+                        source = route.source,
+                        onBack = { navigator.pop() },
+                        onSwitchSource = { picked ->
+                            // 换源后就地替换当前页：appId 属于旧来源，换源后按包名重新解析。
+                            navigator.replace(route.copy(appId = 0L, source = picked))
+                        },
+                    )
+                }
             }
             entry<Route.TodayArticle>(swipeDismiss = swipeBackDirection) { route ->
-                TodayArticleScreen(
-                    rId = route.rId,
-                    viewModel = koinViewModel<TodayViewModel>(),
-                    onOpenApp = {
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source,
+                PageBackdropBox {
+                    TodayArticleScreen(
+                        rId = route.rId,
+                        viewModel = koinViewModel<TodayViewModel>(),
+                        onOpenApp = {
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.DeviceProfile>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<DeviceProfileViewModel>()
-                DeviceProfileScreen(vm, onBack = { navigator.pop() })
+                PageBackdropBox {
+                    val vm = koinViewModel<DeviceProfileViewModel>()
+                    DeviceProfileScreen(vm, onBack = { navigator.pop() })
+                }
             }
             entry<Route.IgnoredApps>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<IgnoredAppsViewModel>()
-                IgnoredAppsScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        val activeSource = updatesViewModel.updateSource.value
-                        navigator.push(ignoredDetailRoute(it, activeSource))
-                    },
-                    onBack = { navigator.pop() },
-                )
+                PageBackdropBox {
+                    val vm = koinViewModel<IgnoredAppsViewModel>()
+                    IgnoredAppsScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            val activeSource = updatesViewModel.updateSource.value
+                            navigator.push(ignoredDetailRoute(it, activeSource))
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.ManualUpdate>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<ManualUpdateViewModel>()
-                ManualUpdateScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source,
+                PageBackdropBox {
+                    val vm = koinViewModel<ManualUpdateViewModel>()
+                    ManualUpdateScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.Favorites>(swipeDismiss = swipeBackDirection) {
-                FavoritesScreen(
-                    viewModel = koinViewModel<FavoritesViewModel>(),
-                    onOpenDetail = { app -> navigator.push(Route.AppDetail(
-                        app.appId, app.packageName, app.displayName, source = app.source,
-                    )) },
-                    onBack = { navigator.pop() },
-                )
+                PageBackdropBox {
+                    FavoritesScreen(
+                        viewModel = koinViewModel<FavoritesViewModel>(),
+                        onOpenDetail = { app -> navigator.push(Route.AppDetail(
+                            app.appId, app.packageName, app.displayName, source = app.source,
+                        )) },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.AvailableUpdates>(swipeDismiss = swipeBackDirection) {
-                AvailableUpdatesScreen(
-                    viewModel = updatesViewModel,
-                    onOpenDetail = { app -> navigator.push(Route.AppDetail(
-                        app.appId, app.packageName, app.displayName, source = app.source,
-                    )) },
-                    onBack = { navigator.pop() },
-                )
+                PageBackdropBox {
+                    AvailableUpdatesScreen(
+                        viewModel = updatesViewModel,
+                        onOpenDetail = { app -> navigator.push(Route.AppDetail(
+                            app.appId, app.packageName, app.displayName, source = app.source,
+                        )) },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.Search>(swipeDismiss = swipeBackDirection) {
-                SearchTab(
-                    viewModel = searchViewModel,
-                    bottomPadding = 0.dp,
-                    onOpenDetail = { app ->
-                        navigator.push(Route.AppDetail(
-                            appId = app.appId,
-                            packageName = app.packageName,
-                            displayName = app.displayName,
-                            externalQuery = app.openLink.takeIf {
-                                it.isNotBlank() && (app.source == AppSource.APKPURE || app.source == AppSource.GITHUB)
-                            },
-                            source = app.source,
-                        ))
-                    },
-                    isCurrentPage = true,
-                    onBack = { navigator.pop() },
-                    focusOnEnter = true,
-                )
+                PageBackdropBox {
+                    SearchTab(
+                        viewModel = searchViewModel,
+                        bottomPadding = 0.dp,
+                        onOpenDetail = { app ->
+                            navigator.push(Route.AppDetail(
+                                appId = app.appId,
+                                packageName = app.packageName,
+                                displayName = app.displayName,
+                                externalQuery = app.openLink.takeIf {
+                                    it.isNotBlank() && (app.source == AppSource.APKPURE || app.source == AppSource.GITHUB)
+                                },
+                                source = app.source,
+                            ))
+                        },
+                        isCurrentPage = true,
+                        onBack = { navigator.pop() },
+                        focusOnEnter = true,
+                    )
+                }
             }
             entry<Route.UpdateHistory>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<UpdateHistoryViewModel>()
-                UpdateHistoryScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = it.source
-                                    ?: updatesViewModel.updateSource.value,
+                PageBackdropBox {
+                    val vm = koinViewModel<UpdateHistoryViewModel>()
+                    UpdateHistoryScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = it.source
+                                        ?: updatesViewModel.updateSource.value,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.SavedPackages>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<SavedPackagesViewModel>()
-                SavedPackagesScreen(
-                    viewModel = vm,
-                    onBack = { navigator.pop() },
-                )
+                PageBackdropBox {
+                    val vm = koinViewModel<SavedPackagesViewModel>()
+                    SavedPackagesScreen(
+                        viewModel = vm,
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.DownloadingApps>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<DownloadingAppsViewModel>()
-                DownloadingAppsScreen(
-                    viewModel = vm,
-                    onOpenDetail = {
-                        val source = it.source
-                            ?: updatesViewModel.searchSources.value.firstOrNull()
-                            ?: AppSource.Default.first()
-                        navigator.push(
-                            Route.AppDetail(
-                                it.appId,
-                                it.packageName,
-                                it.displayName,
-                                source = source,
+                PageBackdropBox {
+                    val vm = koinViewModel<DownloadingAppsViewModel>()
+                    DownloadingAppsScreen(
+                        viewModel = vm,
+                        onOpenDetail = {
+                            val source = it.source
+                                ?: updatesViewModel.searchSources.value.firstOrNull()
+                                ?: AppSource.Default.first()
+                            navigator.push(
+                                Route.AppDetail(
+                                    it.appId,
+                                    it.packageName,
+                                    it.displayName,
+                                    source = source,
+                                )
                             )
-                        )
-                    },
-                    onBack = { navigator.pop() },
-                )
+                        },
+                        onBack = { navigator.pop() },
+                    )
+                }
             }
             entry<Route.InstallerSettings>(swipeDismiss = swipeBackDirection) {
-                InstallerSettingsScreen(installerSettingsViewModel, onBack = { navigator.pop() })
+                PageBackdropBox {
+                    InstallerSettingsScreen(installerSettingsViewModel, onBack = { navigator.pop() })
+                }
             }
             entry<Route.About>(swipeDismiss = swipeBackDirection) {
-                val uriHandler = LocalUriHandler.current
-                AboutScreen(onBack = { navigator.pop() }, onOpenUrl = { uriHandler.openUri(it) })
+                PageBackdropBox {
+                    val uriHandler = LocalUriHandler.current
+                    AboutScreen(onBack = { navigator.pop() }, onOpenUrl = { uriHandler.openUri(it) })
+                }
             }
             entry<Route.ThemeSettings>(swipeDismiss = swipeBackDirection) {
-                val vm = koinViewModel<ThemeSettingsViewModel>()
-                ThemeSettingsScreen(vm, onBack = { navigator.pop() })
+                PageBackdropBox {
+                    val vm = koinViewModel<ThemeSettingsViewModel>()
+                    ThemeSettingsScreen(vm, onBack = { navigator.pop() })
+                }
             }
         }
     }

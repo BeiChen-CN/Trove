@@ -60,10 +60,10 @@ import com.app.market.domain.repository.ThemePreferencesRepository
 import com.app.market.platform.UiPlatform
 import com.app.market.resources.Res
 import com.app.market.resources.nav_search
-import com.app.market.resources.nav_settings
+import com.app.market.resources.nav_mine
 import com.app.market.resources.nav_updates
 import com.app.market.resources.nav_categories
-import com.app.market.resources.nav_recommendations
+import com.app.market.resources.nav_explore
 import com.app.market.resources.nav_downloads
 import com.app.market.ui.screen.DownloadingAppsTab
 import com.app.market.viewmodel.DownloadingAppsViewModel
@@ -73,9 +73,10 @@ import com.app.market.viewmodel.CategoryViewModel
 import com.app.market.viewmodel.DiscoveryViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import com.app.market.ui.component.FloatingBottomBar
-import com.app.market.ui.component.RecommendationTabIcon
 import com.app.market.ui.component.FloatingBottomBarItem
 import com.app.market.ui.component.LocalMainTabNavigation
+import com.app.market.ui.component.LocalPageBackdrop
+import com.app.market.ui.component.isOs4GlassActive
 import com.app.market.ui.component.rememberHapticDebouncer
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
@@ -109,11 +110,16 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Compass
 import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Profile
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -353,29 +359,56 @@ fun MainPage(
         }
     }
 
+    val os4Glass = isOs4GlassActive()
+    val pageBackdrop = LocalPageBackdrop.current
     if (isWideScreen) {
-        Scaffold(modifier = Modifier.fillMaxSize()) { _ ->
+        val glassItems = tabs.map { tab ->
+            val label = stringResource(tab.labelRes)
+            GlassNavigationItem(
+                icon = tab.icon,
+                label = label,
+                contentDescription = label,
+                badge = navigationBadge(tab, updateBadge, downloadBadge),
+            )
+        }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface,
+        ) { _ ->
             Row(Modifier.fillMaxSize()) {
                 if (preferencesInitialized) {
-                    val railState = rememberNavigationRailState(
-                        initialValue = if (themePreferences.navRailExpanded.value) {
-                            NavigationRailValue.Expanded
-                        } else {
-                            NavigationRailValue.Collapsed
-                        },
-                    )
-                    LaunchedEffect(railState.currentValue) {
-                        themePreferences.setNavRailExpanded(railState.isExpanded)
-                    }
-                    NavigationRail(state = railState) {
-                        tabs.forEachIndexed { index, tab ->
-                            NavigationRailItem(
-                                selected = selectedPage == index,
-                                onClick = { onTabClick(index, tab) },
-                                icon = tab.icon,
-                                label = stringResource(tab.labelRes),
-                                badge = navigationBadge(tab, updateBadge, downloadBadge),
-                            )
+                    if (os4Glass && pageBackdrop != null) {
+                        val glassRailState = rememberGlassNavigationRailState(initialExpanded = true)
+                        GlassNavigationRail(
+                            items = glassItems,
+                            selectedIndex = selectedPage,
+                            onSelect = { index -> tabs.getOrNull(index)?.let { onTabClick(index, it) } },
+                            backdrop = pageBackdrop,
+                            state = glassRailState,
+                            showToggle = false,
+                            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+                        )
+                    } else {
+                        val railState = rememberNavigationRailState(
+                            initialValue = if (themePreferences.navRailExpanded.value) {
+                                NavigationRailValue.Expanded
+                            } else {
+                                NavigationRailValue.Collapsed
+                            },
+                        )
+                        LaunchedEffect(railState.currentValue) {
+                            themePreferences.setNavRailExpanded(railState.isExpanded)
+                        }
+                        NavigationRail(state = railState) {
+                            tabs.forEachIndexed { index, tab ->
+                                NavigationRailItem(
+                                    selected = selectedPage == index,
+                                    onClick = { onTabClick(index, tab) },
+                                    icon = tab.icon,
+                                    label = stringResource(tab.labelRes),
+                                    badge = navigationBadge(tab, updateBadge, downloadBadge),
+                                )
+                            }
                         }
                     }
                 }
@@ -401,23 +434,47 @@ fun MainPage(
         val blurBackdrop = rememberBlurBackdrop()
         val blurActive = blurBackdrop != null
         val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
-        val surfaceColor = MiuixTheme.colorScheme.surface
+        val surfaceColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
         val glassBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface,
             bottomBar = {
                 if (!enableFloatingBottomBar) {
-                    BlurredBar(backdrop = blurBackdrop, blurActive = blurActive) {
-                        NavigationBar(color = barColor) {
-                            tabs.forEachIndexed { index, tab ->
-                                NavigationBarItem(
-                                    modifier = Modifier.weight(1f),
-                                    selected = selectedPage == index,
-                                    onClick = { onTabClick(index, tab) },
-                                    icon = tab.icon,
-                                    label = stringResource(tab.labelRes),
-                                    badge = navigationBadge(tab, updateBadge, downloadBadge),
-                                )
+                    if (os4Glass && (blurBackdrop != null || pageBackdrop != null)) {
+                        val glassItems = tabs.map { tab ->
+                            val label = stringResource(tab.labelRes)
+                            GlassNavigationItem(
+                                icon = tab.icon,
+                                label = label,
+                                contentDescription = label,
+                                badge = navigationBadge(tab, updateBadge, downloadBadge),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            GlassNavigationBar(
+                                items = glassItems,
+                                selectedIndex = selectedPage,
+                                onSelect = { index -> tabs.getOrNull(index)?.let { onTabClick(index, it) } },
+                                backdrop = blurBackdrop ?: pageBackdrop,
+                            )
+                        }
+                    } else {
+                        BlurredBar(backdrop = blurBackdrop, blurActive = blurActive) {
+                            NavigationBar(color = barColor) {
+                                tabs.forEachIndexed { index, tab ->
+                                    NavigationBarItem(
+                                        modifier = Modifier.weight(1f),
+                                        selected = selectedPage == index,
+                                        onClick = { onTabClick(index, tab) },
+                                        icon = tab.icon,
+                                        label = stringResource(tab.labelRes),
+                                        badge = navigationBadge(tab, updateBadge, downloadBadge),
+                                    )
+                                }
                             }
                         }
                     }
@@ -509,29 +566,30 @@ private fun HomePage.toTab(): MainTab = when (this) {
     HomePage.DOWNLOADS -> MainTab.Downloads
 }
 
-private val CategoryTabIcon by lazy { MiuixIcons.Symbol.Play.toImageVector() }
+private val ExploreTabIcon by lazy { MiuixIcons.Symbol.Compass.toImageVector() }
+private val CategoryTabIcon by lazy { MiuixIcons.Symbol.GridView.toImageVector() }
 private val UpdatesTabIcon by lazy { MiuixIcons.Symbol.Update.toImageVector() }
 private val SearchTabIcon by lazy { MiuixIcons.Symbol.Search.toImageVector() }
-private val SettingsTabIcon by lazy { MiuixIcons.Symbol.Settings.toImageVector() }
+private val MineTabIcon by lazy { MiuixIcons.Symbol.Profile.toImageVector() }
 private val DownloadsTabIcon by lazy { MiuixIcons.Symbol.Download.toImageVector() }
 
 private val MainTab.icon
     get() = when (this) {
-        MainTab.Recommendations -> RecommendationTabIcon
+        MainTab.Recommendations -> ExploreTabIcon
         MainTab.Category -> CategoryTabIcon
         MainTab.Updates -> UpdatesTabIcon
         MainTab.Search -> SearchTabIcon
-        MainTab.Settings -> SettingsTabIcon
+        MainTab.Settings -> MineTabIcon
         MainTab.Downloads -> DownloadsTabIcon
     }
 
 private val MainTab.labelRes
     get() = when (this) {
-        MainTab.Recommendations -> Res.string.nav_recommendations
+        MainTab.Recommendations -> Res.string.nav_explore
         MainTab.Category -> Res.string.nav_categories
         MainTab.Updates -> Res.string.nav_updates
         MainTab.Search -> Res.string.nav_search
-        MainTab.Settings -> Res.string.nav_settings
+        MainTab.Settings -> Res.string.nav_mine
         MainTab.Downloads -> Res.string.nav_downloads
     }
 

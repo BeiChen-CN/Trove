@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -357,6 +358,7 @@ fun CollapsibleMarketScaffold(
     val backdrop = rememberBlurBackdrop()
     val blurActive = backdrop != null
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val os4Glass = LocalEnableOs4Glass.current && blurActive && isRuntimeShaderSupported()
     val navigationIconTint = if (expandedContentBehindToolbar) {
         lerp(
             expandedNavigationIconTint,
@@ -368,6 +370,7 @@ fun CollapsibleMarketScaffold(
     }
 
     Scaffold(
+        containerColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface,
         topBar = {
             BlurredBar(backdrop = backdrop, blurActive = blurActive) {
                 CollapsibleContentTopAppBar(
@@ -404,7 +407,9 @@ fun CollapsibleMarketScaffold(
         },
     ) { innerPadding ->
         val backdropModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
-        content(innerPadding, backdropModifier, scrollBehavior)
+        CompositionLocalProvider(LocalOverlayBackdrop provides (backdrop ?: LocalPageBackdrop.current)) {
+            content(innerPadding, backdropModifier, scrollBehavior)
+        }
     }
 }
 
@@ -427,9 +432,11 @@ fun MarketScaffold(
     val blurActive = backdrop != null
     val os4Glass = LocalEnableOs4Glass.current && blurActive && isRuntimeShaderSupported()
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val scaffoldContainer = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
         modifier = modifier,
+        containerColor = scaffoldContainer,
         topBar = {
             val topBarContent: @Composable () -> Unit = {
                 AdaptiveTopAppBar(
@@ -462,7 +469,9 @@ fun MarketScaffold(
         },
     ) { innerPadding ->
         val backdropModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
-        content(innerPadding, backdropModifier, scrollBehavior)
+        CompositionLocalProvider(LocalOverlayBackdrop provides (backdrop ?: LocalPageBackdrop.current)) {
+            content(innerPadding, backdropModifier, scrollBehavior)
+        }
     }
 }
 internal val LocalMainTabNavigation = staticCompositionLocalOf<@Composable () -> Unit> { {} }
@@ -486,8 +495,10 @@ fun MainTabScaffold(
     val blurActive = backdrop != null
     val os4Glass = LocalEnableOs4Glass.current && blurActive && isRuntimeShaderSupported()
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
+    val scaffoldContainer = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
+        containerColor = scaffoldContainer,
         topBar = {
             val topBarContent: @Composable () -> Unit = {
                 AdaptiveTopAppBar(
@@ -507,7 +518,9 @@ fun MainTabScaffold(
         },
     ) { innerPadding ->
         val backdropModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
-        content(innerPadding.calculateTopPadding(), backdropModifier, scrollBehavior)
+        CompositionLocalProvider(LocalOverlayBackdrop provides (backdrop ?: LocalPageBackdrop.current)) {
+            content(innerPadding.calculateTopPadding(), backdropModifier, scrollBehavior)
+        }
     }
 }
 
@@ -531,9 +544,11 @@ fun HidingMainTabScaffold(
     val backdrop = rememberBlurBackdrop()
     val useProgressiveBlur = backdrop != null
     val os4Glass = LocalEnableOs4Glass.current && useProgressiveBlur && isRuntimeShaderSupported()
+    val scaffoldContainer = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
 
     Scaffold(
         modifier = modifier,
+        containerColor = scaffoldContainer,
         topBar = {
             if (os4Glass) {
                 GlassTopAppBar(
@@ -582,27 +597,29 @@ fun HidingMainTabScaffold(
         },
     ) { innerPadding ->
         val backdropModifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
-        Box(modifier = Modifier.fillMaxSize()) {
-            content(innerPadding.calculateTopPadding(), backdropModifier, scrollBehavior)
-            if (bottomTransitionHeight > 0.dp) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(bottomTransitionHeight)
-                        .then(
-                            if (useProgressiveBlur) {
-                                Modifier.progressiveBottomBarBlur(backdrop)
-                            } else {
-                                Modifier.background(
-                                    Brush.verticalGradient(
-                                        0f to surfaceColor.copy(alpha = 0f),
-                                        1f to surfaceColor.copy(alpha = 0.8f),
-                                    ),
-                                )
-                            },
-                        ),
-                )
+        CompositionLocalProvider(LocalOverlayBackdrop provides (backdrop ?: LocalPageBackdrop.current)) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                content(innerPadding.calculateTopPadding(), backdropModifier, scrollBehavior)
+                if (bottomTransitionHeight > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(bottomTransitionHeight)
+                            .then(
+                                if (useProgressiveBlur) {
+                                    Modifier.progressiveBottomBarBlur(backdrop)
+                                } else {
+                                    Modifier.background(
+                                        Brush.verticalGradient(
+                                            0f to surfaceColor.copy(alpha = 0f),
+                                            1f to surfaceColor.copy(alpha = 0.8f),
+                                        ),
+                                    )
+                                },
+                            ),
+                    )
+                }
             }
         }
     }

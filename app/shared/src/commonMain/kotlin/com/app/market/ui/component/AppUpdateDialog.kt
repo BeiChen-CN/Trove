@@ -47,7 +47,7 @@ fun AppUpdateDialog(
         update != null -> stringResource(Res.string.app_update_available_title)
         else -> stringResource(Res.string.app_update_latest_title)
     }
-    WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = title, onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             when {
                 error.isNotBlank() -> Text(

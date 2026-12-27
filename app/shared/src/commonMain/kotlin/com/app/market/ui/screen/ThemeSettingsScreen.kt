@@ -70,6 +70,7 @@ import com.app.market.resources.theme_page_scale
 import com.app.market.resources.theme_page_scale_summary
 import com.app.market.resources.theme_predictive_back
 import com.app.market.resources.theme_predictive_back_summary
+import com.app.market.ui.component.AppDropdownPreference
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -82,7 +83,6 @@ import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -183,7 +183,7 @@ private fun ThemeSettingsContent(
                     isLast = false,
                     horizontalPadding = 0.dp,
                 ) {
-                    WindowDropdownPreference(
+                    AppDropdownPreference(
                         title = stringResource(Res.string.theme_dark_mode),
                         items = listOf(
                             stringResource(Res.string.theme_dark_mode_system),
@@ -230,7 +230,7 @@ private fun ThemeSettingsContent(
             if (monetEnabled) {
                 item(key = "palette-style") {
                     CardSegmentContainer(isFirst = false, isLast = false, horizontalPadding = 0.dp) {
-                        WindowDropdownPreference(
+                        AppDropdownPreference(
                             title = stringResource(Res.string.theme_palette_style),
                             items = ThemePaletteStyle.entries.map { stringResource(paletteStyleRes(it)) },
                             selectedIndex = ThemePaletteStyle.entries.indexOf(state.paletteStyle),
@@ -242,7 +242,7 @@ private fun ThemeSettingsContent(
                 }
                 item(key = "color-spec") {
                     CardSegmentContainer(isFirst = false, isLast = false, horizontalPadding = 0.dp) {
-                        WindowDropdownPreference(
+                        AppDropdownPreference(
                             title = stringResource(Res.string.theme_color_spec),
                             summary = if (state.paletteStyle.supportsSpec2025) null
                             else stringResource(Res.string.theme_color_spec_unsupported),

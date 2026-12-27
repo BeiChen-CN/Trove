@@ -23,7 +23,7 @@ fun PinnedSourcesDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    WindowDialog(show = true, title = stringResource(Res.string.pinned_sources), onDismissRequest = onDismiss) {
+    AppDialog(show = true, title = stringResource(Res.string.pinned_sources), onDismissRequest = onDismiss) {
         Column(modifier) {
             Text(stringResource(if (pinned.isEmpty()) Res.string.pinned_sources_empty else Res.string.pinned_sources_remove_hint), Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).scrollEndHaptic().overScrollVertical()) {

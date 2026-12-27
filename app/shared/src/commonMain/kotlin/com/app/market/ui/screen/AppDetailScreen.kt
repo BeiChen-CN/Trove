@@ -49,7 +49,6 @@ import com.app.market.domain.repository.ReleaseRules
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import com.app.market.resources.release_exclude_label
 import com.app.market.resources.release_channel_label
 import com.app.market.resources.release_channel_system
@@ -146,6 +145,10 @@ import com.app.market.resources.cached_page_offline
 import com.app.market.domain.repository.CommentSources
 import com.app.market.domain.repository.effectiveCommentSource
 import com.app.market.ui.component.SourcePickerDialog
+import com.app.market.ui.component.AppCard
+import com.app.market.ui.component.AppBottomSheet
+import com.app.market.ui.component.AppDialog
+import com.app.market.ui.component.AppDropdownPreference
 import com.app.market.ui.component.AppTextButton
 import com.app.market.ui.component.ContentTranslation
 import com.app.market.resources.app_update_changelog
@@ -243,14 +246,12 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Recent
 import top.yukonga.miuix.kmp.icon.symbol.Replace
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -643,7 +644,7 @@ fun AppDetailScreen(
             }
             busy = false
         }
-        WindowDialog(
+        AppDialog(
             show = true,
             title = stringResource(Res.string.release_filter_title),
             summary = stringResource(Res.string.release_filter_hint),
@@ -667,7 +668,7 @@ fun AppDetailScreen(
                     label = stringResource(Res.string.release_exclude_label),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                WindowDropdownPreference(
+                AppDropdownPreference(
                     title = stringResource(Res.string.release_channel_label),
                     items = channels,
                     selectedIndex = rules.channel.ordinal,
@@ -864,7 +865,7 @@ private fun AppDetailContent(
             DetailSection(
                 title = appInfoTitle,
             ) {
-                Card(
+                AppCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp),
@@ -928,7 +929,7 @@ private fun AppDetailContent(
         if (showComments && comments.items.isEmpty()) {
             item(key = "comments-status") {
                 DetailSection(title = commentsTitle) {
-                    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(16.dp)) {
+                    AppCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), insideMargin = PaddingValues(16.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(Res.string.comments_source_label, appSourceLabel(commentSource)))
                             Text(if (commentsLoading) stringResource(Res.string.loading)
@@ -946,7 +947,7 @@ private fun AppDetailContent(
                 DetailSection(
                     title = commentsTitle,
                 ) {
-                    Card(
+                    AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp),
@@ -1029,7 +1030,7 @@ private fun AppDetailContent(
         }
     }
 
-    OverlayBottomSheet(
+    AppBottomSheet(
         show = showCommentsSheet,
         title = commentsTitle,
         onDismissRequest = { showCommentsSheet = false },
@@ -1065,7 +1066,7 @@ private fun AppDetailContent(
     }
 
     var promotionHandleColor by remember(sheetPromotion?.expandedImageUrl) { mutableStateOf(Color.White) }
-    OverlayBottomSheet(
+    AppBottomSheet(
         show = showPromotionSheet && sheetPromotion != null,
         dragHandleColor = promotionHandleColor,
         sheetMaxWidth = PROMOTION_SHEET_MAX_WIDTH,
@@ -1571,7 +1572,7 @@ private fun ExpandableDetailTextCard(text: String) {
     var hasVisualOverflow by remember(text) { mutableStateOf(false) }
     val showMore = !expanded && hasVisualOverflow
     val descriptionStyle = MiuixTheme.textStyles.paragraph.copy(lineHeight = 22.sp)
-    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+    AppCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         val surface = MiuixTheme.colorScheme.surfaceContainer
         Box(Modifier.fillMaxWidth()) {
             Text(

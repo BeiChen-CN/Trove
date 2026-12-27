@@ -1,64 +1,89 @@
 package com.app.market.ui.screen
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.app.market.domain.model.download.DownloadPhase
 import com.app.market.domain.model.preference.AppLanguage
 import com.app.market.domain.model.preference.FdroidMirror
 import com.app.market.domain.model.preference.HomePage
-import com.app.market.resources.*
+import com.app.market.domain.model.update.UpdateSources
 import com.app.market.domain.repository.AppLanguageRepository
 import com.app.market.domain.repository.CommentSources
+import com.app.market.domain.repository.DownloadRepository
 import com.app.market.domain.repository.FeaturePreferences
-import com.app.market.domain.repository.RecommendationSources
 import com.app.market.domain.repository.MainTabId
+import com.app.market.domain.repository.RecommendationSources
 import com.app.market.domain.repository.ReleaseTokenRepository
-import com.app.market.domain.model.update.UpdateSources
+import com.app.market.domain.repository.SelfUpdatePreferences
+import com.app.market.platform.BackgroundUpdateSettings
+import com.app.market.platform.ShareResult
+import com.app.market.platform.UiPlatform
+import com.app.market.resources.*
 import com.app.market.ui.component.*
-import com.app.market.ui.util.appSourceLabel
 import com.app.market.ui.navigation.LocalNavigator
 import com.app.market.ui.navigation.Route
 import com.app.market.ui.navigation.SettingsCategory
-import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import com.app.market.ui.theme.LocalEnableOs4Glass
+import com.app.market.ui.util.appSourceLabel
+import com.app.market.ui.util.rememberIsWideScreen
 import com.app.market.viewmodel.InstallerSettingsUiState
 import com.app.market.viewmodel.InstallerSettingsViewModel
 import com.app.market.viewmodel.UpdatesUiState
 import com.app.market.viewmodel.UpdatesViewModel
 import com.app.market.viewmodel.formatSearchDiagnostics
-import com.app.market.platform.UiPlatform
-import com.app.market.platform.BackgroundUpdateSettings
-import com.app.market.domain.repository.SelfUpdatePreferences
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import com.app.market.platform.ShareResult
-import top.yukonga.miuix.kmp.window.WindowDialog
+import misc.VersionInfo
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.*
 import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.BackupData
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Recent
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.Update
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -191,30 +216,31 @@ internal fun SettingsTab(
         onOpenGithubMirror = { githubMirrorDialog = true },
     )
 
-    val content: @Composable (Dp, Dp, Modifier, ScrollBehavior) -> Unit = { topPadding, bottomInset, backdropModifier, scrollBehavior ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().then(backdropModifier).scrollEndHaptic().overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = topPadding + PageVerticalPadding,
-                bottom = bottomInset + PageVerticalPadding,
-            ),
-        ) {
-            if (section == null) item(key = "settings-search") {
-                InputField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onSearch = {},
-                    expanded = searchQuery.isNotBlank(),
-                    onExpandedChange = {},
-                    label = stringResource(Res.string.settings_search),
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                )
+    val downloadTasks = koinInject<DownloadRepository>().taskStates.collectAsStateWithLifecycle()
+    val activeDownloadCount by remember(downloadTasks) {
+        derivedStateOf {
+            downloadTasks.value.values.count {
+                it.phase == DownloadPhase.QUEUED ||
+                    it.phase == DownloadPhase.DOWNLOADING ||
+                    it.phase == DownloadPhase.FINALIZING
             }
-            when (section) {
-                SettingsCategory.SOURCES -> settingsRows(buildList {
+        }
+    }
+    val os4GlassEnabled = LocalEnableOs4Glass.current && isRuntimeShaderSupported()
+    val isWideScreen = rememberIsWideScreen()
+    var showAdvancedDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var wideSelectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.SOURCES) }
+    val activeCategory = section ?: if (isWideScreen) wideSelectedCategory else null
+
+    val renderSectionContent: LazyListScope.(SettingsCategory) -> Unit = { targetSection ->
+        when (targetSection) {
+            SettingsCategory.SOURCES -> {
+                item(key = "src-basic-title") {
+                    SectionTitle(text = stringResource(Res.string.settings_sources_basic), topPadding = 0.dp)
+                }
+                settingsRows(buildList {
                     add(SettingsRow("recommendations") {
-                        WindowDropdownPreference(title = stringResource(Res.string.recommendation_source),
+                        AppDropdownPreference(title = stringResource(Res.string.recommendation_source),
                             summary = stringResource(Res.string.recommendation_source_summary),
                             items = RecommendationSources.map { appSourceLabel(it) },
                             selectedIndex = RecommendationSources.indexOf(features.recommendationSource),
@@ -226,17 +252,16 @@ internal fun SettingsTab(
                             checked = features.showRecommendationUpdates,
                             onCheckedChange = updatesViewModel::setShowRecommendationUpdates)
                     })
-                    add(SettingsRow("clipboard-links") {
-                        SwitchPreference(title = stringResource(Res.string.clipboard_link_detect),
-                            summary = stringResource(Res.string.clipboard_link_detect_summary),
-                            checked = detectClipboardLinks,
-                            onCheckedChange = updatesViewModel::setDetectClipboardLinks)
+                    add(SettingsRow("comments-source") {
+                        val options = listOf(null) + CommentSources
+                        AppDropdownPreference(title = stringResource(Res.string.comment_source),
+                            summary = stringResource(Res.string.comment_source_summary),
+                            items = options.map { it?.let { source -> appSourceLabel(source) } ?: stringResource(Res.string.follow_app_source) },
+                            selectedIndex = options.indexOf(features.commentSource),
+                            onSelectedIndexChange = { updatesViewModel.setCommentSource(options[it]) })
                     })
-                    add(SettingsRow("search") { SettingsSearchRow(searchSourcesSetting) })
-                    add(SettingsRow("source-proxy") { SettingsSearchRow(proxySetting) })
-                    add(SettingsRow("translation") { SettingsSearchRow(translationSetting) })
                     add(SettingsRow("fdroid-mirror") {
-                        WindowDropdownPreference(
+                        AppDropdownPreference(
                             title = stringResource(Res.string.fdroid_mirror),
                             summary = stringResource(Res.string.fdroid_mirror_summary),
                             items = FdroidMirror.entries.map { fdroidMirrorLabel(it) },
@@ -245,28 +270,23 @@ internal fun SettingsTab(
                         )
                     })
                     add(SettingsRow("fdroid-custom") { SettingsSearchRow(customRepositoriesSetting) })
+                })
+
+                item(key = "src-search-title") {
+                    SectionTitle(text = stringResource(Res.string.settings_sources_search_display))
+                }
+                settingsRows(buildList {
+                    add(SettingsRow("search") { SettingsSearchRow(searchSourcesSetting) })
                     add(SettingsRow("exact-search") {
                         SwitchPreference(title = stringResource(Res.string.exact_search),
                             summary = stringResource(Res.string.exact_search_summary), checked = exactSearch,
                             onCheckedChange = updatesViewModel::setExactSearch)
                     })
-                    add(SettingsRow("search-diagnostics") {
-                        SwitchPreference(title = stringResource(Res.string.search_diagnostics),
-                            summary = stringResource(Res.string.search_diagnostics_summary), checked = searchDiagnostics,
-                            onCheckedChange = updatesViewModel::setSearchDiagnostics)
-                    })
-                    add(SettingsRow("search-diagnostics-view") {
-                        ArrowPreference(title = stringResource(Res.string.search_diagnostics_view),
-                            summary = stringResource(Res.string.search_diagnostics_view_summary),
-                            onClick = { showDiagnostics = true })
-                    })
-                    add(SettingsRow("comments-source") {
-                        val options = listOf(null) + CommentSources
-                        WindowDropdownPreference(title = stringResource(Res.string.comment_source),
-                            summary = stringResource(Res.string.comment_source_summary),
-                            items = options.map { it?.let { source -> appSourceLabel(source) } ?: stringResource(Res.string.follow_app_source) },
-                            selectedIndex = options.indexOf(features.commentSource),
-                            onSelectedIndexChange = { updatesViewModel.setCommentSource(options[it]) })
+                    add(SettingsRow("clipboard-links") {
+                        SwitchPreference(title = stringResource(Res.string.clipboard_link_detect),
+                            summary = stringResource(Res.string.clipboard_link_detect_summary),
+                            checked = detectClipboardLinks,
+                            onCheckedChange = updatesViewModel::setDetectClipboardLinks)
                     })
                     add(SettingsRow("comments") {
                         SwitchPreference(title = stringResource(Res.string.show_app_comments),
@@ -298,88 +318,141 @@ internal fun SettingsTab(
                             summary = stringResource(Res.string.filter_reservation_apps_summary), checked = updatesState.filterReservationApps,
                             onCheckedChange = updatesViewModel::setFilterReservationApps)
                     })
+                })
+
+                item(key = "src-network-title") {
+                    SectionTitle(text = stringResource(Res.string.settings_sources_network_account))
+                }
+                settingsRows(buildList {
+                    add(SettingsRow("source-proxy") { SettingsSearchRow(proxySetting) })
+                    add(SettingsRow("translation") { SettingsSearchRow(translationSetting) })
+                    add(SettingsRow("github-login") { SettingsSearchRow(githubAccountSetting) })
                     add(SettingsRow("device") {
                         ArrowPreference(title = stringResource(Res.string.device_profile), summary = stringResource(Res.string.device_profile_summary),
                             onClick = onNavigateDeviceProfile)
                     })
-                    add(SettingsRow("github-login") { SettingsSearchRow(githubAccountSetting) })
                 })
-                SettingsCategory.UPDATES -> settingsRows(buildList {
-                    backgroundUpdatesSetting?.let { setting ->
-                        add(SettingsRow("background-updates") { SettingsSearchRow(setting) })
+
+                item(key = "src-diag-header") {
+                    CollapsibleSectionHeader(
+                        title = stringResource(Res.string.settings_sources_advanced_diag),
+                        expanded = showAdvancedDiagnostics,
+                        hint = stringResource(
+                            if (showAdvancedDiagnostics) Res.string.settings_collapse_section
+                            else Res.string.settings_expand_section
+                        ),
+                        onToggle = { showAdvancedDiagnostics = !showAdvancedDiagnostics },
+                    )
+                }
+                if (showAdvancedDiagnostics) {
+                    settingsRows(listOf(
+                        SettingsRow("search-diagnostics") {
+                            SwitchPreference(title = stringResource(Res.string.search_diagnostics),
+                                summary = stringResource(Res.string.search_diagnostics_summary), checked = searchDiagnostics,
+                                onCheckedChange = updatesViewModel::setSearchDiagnostics)
+                        },
+                        SettingsRow("search-diagnostics-view") {
+                            ArrowPreference(title = stringResource(Res.string.search_diagnostics_view),
+                                summary = stringResource(Res.string.search_diagnostics_view_summary),
+                                onClick = { showDiagnostics = true })
+                        },
+                    ))
+                }
+            }
+            SettingsCategory.UPDATES -> {
+                if (appManagementSupported || backgroundUpdatesSetting != null) {
+                    item(key = "upd-strategy-title") {
+                        SectionTitle(text = stringResource(Res.string.settings_updates_strategy), topPadding = 0.dp)
                     }
-                    if (appManagementSupported) add(SettingsRow("self-update-on-launch") {
-                        val selfUpdatePreferences = koinInject<SelfUpdatePreferences>()
-                        val scope = rememberCoroutineScope()
-                        val checkOnLaunch by selfUpdatePreferences.checkOnLaunch.collectAsStateWithLifecycle(initialValue = false)
-                        SwitchPreference(title = stringResource(Res.string.self_update_on_launch),
-                            summary = stringResource(Res.string.self_update_on_launch_summary),
-                            checked = checkOnLaunch,
-                            onCheckedChange = { enabled -> scope.launch { selfUpdatePreferences.setCheckOnLaunch(enabled) } })
-                    })
-                    if (appManagementSupported) {
-                        add(SettingsRow("aggregate") {
-                            SwitchPreference(title = stringResource(Res.string.aggregate_updates),
-                                summary = stringResource(Res.string.aggregate_updates_summary), checked = features.aggregateUpdates,
-                                onCheckedChange = updatesViewModel::setAggregateUpdates)
-                        })
-                        if (features.aggregateUpdates) {
-                            add(SettingsRow("aggregate-sources") {
-                                ArrowPreference(title = stringResource(Res.string.aggregate_sources),
-                                    summary = stringResource(Res.string.aggregate_sources_summary, features.aggregateSources.size), onClick = { sourcePicker = true })
-                            })
-                            add(SettingsRow("update-check-timeout") {
-                                val choices = (UpdateCheckTimeoutChoices + features.aggregateSourceTimeoutSeconds).distinct().sorted()
-                                WindowDropdownPreference(title = stringResource(Res.string.update_check_timeout),
-                                    summary = stringResource(Res.string.update_check_timeout_summary),
-                                    items = choices.map { stringResource(Res.string.update_check_timeout_seconds, it) },
-                                    selectedIndex = choices.indexOf(features.aggregateSourceTimeoutSeconds).coerceAtLeast(0),
-                                    onSelectedIndexChange = { updatesViewModel.setAggregateSourceTimeoutSeconds(choices[it]) })
-                            })
-                            add(SettingsRow("prereleases") {
-                                SwitchPreference(title = stringResource(Res.string.include_prerelease_updates),
-                                    summary = stringResource(Res.string.include_prerelease_updates_summary), checked = features.includePrereleaseUpdates,
-                                    onCheckedChange = updatesViewModel::setIncludePrereleaseUpdates)
-                            })
-                            add(SettingsRow("pins") {
-                                ArrowPreference(title = stringResource(Res.string.pinned_sources),
-                                    summary = stringResource(Res.string.pinned_sources_summary, features.preferredUpdateSources.size), onClick = { pinsPicker = true })
-                            })
-                        } else add(SettingsRow("update-source") {
-                            WindowDropdownPreference(title = stringResource(Res.string.update_source),
-                                summary = stringResource(Res.string.update_source_summary), items = UpdateSources.map { appSourceLabel(it) },
-                                selectedIndex = UpdateSources.indexOf(selectedUpdateSource).coerceAtLeast(0),
-                                onSelectedIndexChange = { updatesViewModel.setUpdateSource(UpdateSources[it]) })
-                        })
-                        add(SettingsRow("system-apps") {
-                            SwitchPreference(title = stringResource(Res.string.show_system_apps),
-                                summary = stringResource(Res.string.show_system_apps_summary), checked = updatesState.showSystemUpdates,
-                                onCheckedChange = updatesViewModel::setShowSystemUpdates)
-                        })
-                        if (installerState.deltaUpdateSupported && (features.aggregateUpdates || selectedUpdateSource.capabilities.supportsDeltaUpdates)) {
-                            add(SettingsRow("delta") {
-                                SwitchPreference(title = stringResource(Res.string.installer_delta_update),
-                                    summary = stringResource(Res.string.installer_delta_update_summary), checked = installerState.deltaUpdateEnabled,
-                                    onCheckedChange = installerSettingsViewModel::setDeltaUpdateEnabled)
-                            })
-                            if (installerState.deltaUpdateEnabled) add(SettingsRow("delta-fallback") {
-                                SwitchPreference(title = stringResource(Res.string.installer_delta_fallback_notice),
-                                    summary = stringResource(Res.string.installer_delta_fallback_notice_summary), checked = installerState.deltaFallbackNoticeEnabled,
-                                    onCheckedChange = installerSettingsViewModel::setDeltaFallbackNoticeEnabled)
-                            })
+                    settingsRows(buildList {
+                        backgroundUpdatesSetting?.let { setting ->
+                            add(SettingsRow("background-updates") { SettingsSearchRow(setting) })
                         }
-                        add(SettingsRow("ignored") {
-                            ArrowPreference(title = stringResource(Res.string.ignored_apps), summary = stringResource(Res.string.ignored_apps_summary), onClick = onNavigateIgnored)
-                        })
-                        add(SettingsRow("manual") {
-                            ArrowPreference(title = stringResource(Res.string.manual_update), summary = stringResource(Res.string.manual_update_summary), onClick = onNavigateManualUpdate)
-                        })
-                        add(SettingsRow("history") {
-                            ArrowPreference(title = stringResource(Res.string.update_history), summary = stringResource(Res.string.update_history_summary), onClick = onNavigateUpdateHistory)
-                        })
+                        if (appManagementSupported) {
+                            add(SettingsRow("self-update-on-launch") {
+                                val selfUpdatePreferences = koinInject<SelfUpdatePreferences>()
+                                val scope = rememberCoroutineScope()
+                                val checkOnLaunch by selfUpdatePreferences.checkOnLaunch.collectAsStateWithLifecycle(initialValue = false)
+                                SwitchPreference(title = stringResource(Res.string.self_update_on_launch),
+                                    summary = stringResource(Res.string.self_update_on_launch_summary),
+                                    checked = checkOnLaunch,
+                                    onCheckedChange = { enabled -> scope.launch { selfUpdatePreferences.setCheckOnLaunch(enabled) } })
+                            })
+                            add(SettingsRow("aggregate") {
+                                SwitchPreference(title = stringResource(Res.string.aggregate_updates),
+                                    summary = stringResource(Res.string.aggregate_updates_summary), checked = features.aggregateUpdates,
+                                    onCheckedChange = updatesViewModel::setAggregateUpdates)
+                            })
+                            if (features.aggregateUpdates) {
+                                add(SettingsRow("aggregate-sources") {
+                                    ArrowPreference(title = stringResource(Res.string.aggregate_sources),
+                                        summary = stringResource(Res.string.aggregate_sources_summary, features.aggregateSources.size), onClick = { sourcePicker = true })
+                                })
+                                add(SettingsRow("update-check-timeout") {
+                                    val choices = (UpdateCheckTimeoutChoices + features.aggregateSourceTimeoutSeconds).distinct().sorted()
+                                    AppDropdownPreference(title = stringResource(Res.string.update_check_timeout),
+                                        summary = stringResource(Res.string.update_check_timeout_summary),
+                                        items = choices.map { stringResource(Res.string.update_check_timeout_seconds, it) },
+                                        selectedIndex = choices.indexOf(features.aggregateSourceTimeoutSeconds).coerceAtLeast(0),
+                                        onSelectedIndexChange = { updatesViewModel.setAggregateSourceTimeoutSeconds(choices[it]) })
+                                })
+                                add(SettingsRow("prereleases") {
+                                    SwitchPreference(title = stringResource(Res.string.include_prerelease_updates),
+                                        summary = stringResource(Res.string.include_prerelease_updates_summary), checked = features.includePrereleaseUpdates,
+                                        onCheckedChange = updatesViewModel::setIncludePrereleaseUpdates)
+                                })
+                                add(SettingsRow("pins") {
+                                    ArrowPreference(title = stringResource(Res.string.pinned_sources),
+                                        summary = stringResource(Res.string.pinned_sources_summary, features.preferredUpdateSources.size), onClick = { pinsPicker = true })
+                                })
+                            } else add(SettingsRow("update-source") {
+                                AppDropdownPreference(title = stringResource(Res.string.update_source),
+                                    summary = stringResource(Res.string.update_source_summary), items = UpdateSources.map { appSourceLabel(it) },
+                                    selectedIndex = UpdateSources.indexOf(selectedUpdateSource).coerceAtLeast(0),
+                                    onSelectedIndexChange = { updatesViewModel.setUpdateSource(UpdateSources[it]) })
+                            })
+                            add(SettingsRow("system-apps") {
+                                SwitchPreference(title = stringResource(Res.string.show_system_apps),
+                                    summary = stringResource(Res.string.show_system_apps_summary), checked = updatesState.showSystemUpdates,
+                                    onCheckedChange = updatesViewModel::setShowSystemUpdates)
+                            })
+                            if (installerState.deltaUpdateSupported && (features.aggregateUpdates || selectedUpdateSource.capabilities.supportsDeltaUpdates)) {
+                                add(SettingsRow("delta") {
+                                    SwitchPreference(title = stringResource(Res.string.installer_delta_update),
+                                        summary = stringResource(Res.string.installer_delta_update_summary), checked = installerState.deltaUpdateEnabled,
+                                        onCheckedChange = installerSettingsViewModel::setDeltaUpdateEnabled)
+                                })
+                                if (installerState.deltaUpdateEnabled) add(SettingsRow("delta-fallback") {
+                                    SwitchPreference(title = stringResource(Res.string.installer_delta_fallback_notice),
+                                        summary = stringResource(Res.string.installer_delta_fallback_notice_summary), checked = installerState.deltaFallbackNoticeEnabled,
+                                        onCheckedChange = installerSettingsViewModel::setDeltaFallbackNoticeEnabled)
+                                })
+                            }
+                        }
+                    })
+                }
+                if (appManagementSupported) {
+                    item(key = "upd-manage-title") {
+                        SectionTitle(text = stringResource(Res.string.settings_updates_manage))
                     }
-                })
-                SettingsCategory.DOWNLOADS -> settingsRows(buildList {
+                    settingsRows(listOf(
+                        SettingsRow("ignored") {
+                            ArrowPreference(title = stringResource(Res.string.ignored_apps), summary = stringResource(Res.string.ignored_apps_summary), onClick = onNavigateIgnored)
+                        },
+                        SettingsRow("manual") {
+                            ArrowPreference(title = stringResource(Res.string.manual_update), summary = stringResource(Res.string.manual_update_summary), onClick = onNavigateManualUpdate)
+                        },
+                        SettingsRow("history") {
+                            ArrowPreference(title = stringResource(Res.string.update_history), summary = stringResource(Res.string.update_history_summary), onClick = onNavigateUpdateHistory)
+                        },
+                    ))
+                }
+            }
+            SettingsCategory.DOWNLOADS -> {
+                item(key = "dl-strategy-title") {
+                    SectionTitle(text = stringResource(Res.string.settings_downloads_strategy), topPadding = 0.dp)
+                }
+                settingsRows(buildList {
                     add(SettingsRow("github-mirror") {
                         ArrowPreference(title = stringResource(Res.string.github_release_mirror),
                             summary = stringResource(Res.string.github_release_mirror_summary),
@@ -387,7 +460,7 @@ internal fun SettingsTab(
                     })
                     if (installerState.downloadConcurrencySupported) add(SettingsRow("download-concurrency") {
                         val choices = (1..8).toList()
-                        WindowDropdownPreference(title = stringResource(Res.string.download_concurrency),
+                        AppDropdownPreference(title = stringResource(Res.string.download_concurrency),
                             summary = stringResource(Res.string.download_concurrency_summary),
                             items = choices.map { it.toString() },
                             selectedIndex = choices.indexOf(installerState.downloadConcurrency).coerceAtLeast(0),
@@ -399,7 +472,6 @@ internal fun SettingsTab(
                                 summary = stringResource(Res.string.only_unmetered_downloads_summary), checked = features.onlyUnmeteredDownloads,
                                 onCheckedChange = updatesViewModel::setOnlyUnmeteredDownloads)
                         })
-                        // 关闭「仅 WiFi 下载」后，计费网络仍可下载；此开关决定下载前是否弹窗确认。
                         if (!features.onlyUnmeteredDownloads) {
                             add(SettingsRow("metered-prompt") {
                                 SwitchPreference(title = stringResource(Res.string.metered_download_prompt),
@@ -418,7 +490,7 @@ internal fun SettingsTab(
                             })
                             if (installerState.parallelDownloadEnabled) add(SettingsRow("parallel-connections") {
                                 val choices = (2..8).toList()
-                                WindowDropdownPreference(title = stringResource(Res.string.parallel_download_connections),
+                                AppDropdownPreference(title = stringResource(Res.string.parallel_download_connections),
                                     summary = stringResource(Res.string.parallel_download_connections_summary),
                                     items = choices.map { it.toString() },
                                     selectedIndex = choices.indexOf(installerState.parallelDownloadConnections).coerceAtLeast(0),
@@ -426,6 +498,11 @@ internal fun SettingsTab(
                             })
                         }
                     }
+                })
+                item(key = "dl-queue-title") {
+                    SectionTitle(text = stringResource(Res.string.settings_downloads_queue_install))
+                }
+                settingsRows(buildList {
                     add(SettingsRow("downloading") {
                         ArrowPreference(title = stringResource(Res.string.downloading_apps), summary = stringResource(Res.string.downloading_apps_summary), onClick = onNavigateDownloadingApps)
                     })
@@ -448,93 +525,321 @@ internal fun SettingsTab(
                         })
                     }
                 })
-                SettingsCategory.APPEARANCE -> settingsRows(listOf(
-                    SettingsRow("tabs") {
-                        ArrowPreference(title = stringResource(Res.string.hidden_main_tabs),
-                            summary = stringResource(Res.string.hidden_main_tabs_summary), onClick = { tabsPicker = true })
-                    },
-                    SettingsRow("home") {
-                        val options = if (appManagementSupported) listOf(HomePage.RECOMMENDATIONS, HomePage.UPDATES, HomePage.SEARCH, HomePage.DOWNLOADS)
-                            else listOf(HomePage.RECOMMENDATIONS, HomePage.SEARCH, HomePage.DOWNLOADS)
-                        WindowDropdownPreference(title = stringResource(Res.string.home_page), summary = stringResource(Res.string.home_page_summary),
-                            items = options.map { stringResource(it.labelRes) }, selectedIndex = options.indexOf(homePage).coerceAtLeast(0),
-                            onSelectedIndexChange = {
-                                val selected = options[it]
-                                if (selected == HomePage.DOWNLOADS && MainTabId.DOWNLOADS in features.hiddenMainTabs) {
-                                    updatesViewModel.setHiddenMainTabs(features.hiddenMainTabs - MainTabId.DOWNLOADS)
-                                }
-                                updatesViewModel.setHomePage(selected)
-                            })
-                    },
-                    SettingsRow("name") {
-                        SwitchPreference(title = stringResource(Res.string.strip_name_subtitle), summary = stringResource(Res.string.strip_name_subtitle_summary),
-                            checked = stripAppNameSubtitle, onCheckedChange = updatesViewModel::setStripAppNameSubtitle)
-                    },
-                    SettingsRow("theme") {
-                        ArrowPreference(title = stringResource(Res.string.theme), summary = stringResource(Res.string.theme_summary), onClick = onNavigateTheme)
-                    },
-                    SettingsRow("app-language") {
-                        WindowDropdownPreference(
-                            title = languageSetting.title,
-                            summary = languageSetting.summary,
-                            items = languageSetting.items,
-                            selectedIndex = languageSetting.selectedIndex,
-                            onSelectedIndexChange = languageSetting.onSelect,
-                        )
-                    },
-                ))
-                SettingsCategory.DATA -> settingsRows(listOf(
-                    SettingsRow("settings-backup") { SettingsSearchRow(backupSetting) },
-                    SettingsRow("diagnostic-logs") { SettingsSearchRow(logSetting) },
-                    SettingsRow("favorites") { SettingsSearchRow(favoritesSetting) },
-                    SettingsRow("about") {
-                        ArrowPreference(title = stringResource(Res.string.about), summary = stringResource(Res.string.about_summary), onClick = onNavigateAbout)
-                    },
-                ))
-                null -> if (searchQuery.isBlank()) {
-                    val categories = SettingsCategory.entries.filter { appManagementSupported || it != SettingsCategory.UPDATES }
-                    settingsRows(categories.map { category ->
-                        SettingsRow(category.name) {
-                            ArrowPreference(
-                                title = stringResource(category.labelRes),
-                                onClick = { navigator.push(Route.SettingsSection(category)) },
-                            )
-                        }
-                    })
-                } else {
-                    val query = searchQuery.trim()
-                    val entries = searchEntries.filter { entry ->
-                        entry.title.contains(query, ignoreCase = true) ||
-                            entry.summary?.contains(query, ignoreCase = true) == true ||
-                            (entry === languageSetting && languageSetting.items.any { it.contains(query, ignoreCase = true) })
-                    }
-                    if (entries.isEmpty()) {
-                        item(key = "settings-search-empty") {
-                            Text(
-                                text = stringResource(Res.string.settings_search_no_results),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 32.dp),
-                                color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    } else {
-                        itemsIndexed(entries, key = { index, entry -> "search-$index-${entry.title}" }) { index, entry ->
-                            CardSegmentContainer(isFirst = index == 0, isLast = index == entries.lastIndex) {
-                                SettingsSearchRow(entry)
+            }
+            SettingsCategory.APPEARANCE -> settingsRows(listOf(
+                SettingsRow("tabs") {
+                    ArrowPreference(title = stringResource(Res.string.hidden_main_tabs),
+                        summary = stringResource(Res.string.hidden_main_tabs_summary), onClick = { tabsPicker = true })
+                },
+                SettingsRow("home") {
+                    val options = if (appManagementSupported) listOf(HomePage.RECOMMENDATIONS, HomePage.UPDATES, HomePage.SEARCH, HomePage.DOWNLOADS)
+                        else listOf(HomePage.RECOMMENDATIONS, HomePage.SEARCH, HomePage.DOWNLOADS)
+                    AppDropdownPreference(title = stringResource(Res.string.home_page), summary = stringResource(Res.string.home_page_summary),
+                        items = options.map { stringResource(it.labelRes) }, selectedIndex = options.indexOf(homePage).coerceAtLeast(0),
+                        onSelectedIndexChange = {
+                            val selected = options[it]
+                            if (selected == HomePage.DOWNLOADS && MainTabId.DOWNLOADS in features.hiddenMainTabs) {
+                                updatesViewModel.setHiddenMainTabs(features.hiddenMainTabs - MainTabId.DOWNLOADS)
                             }
-                        }
+                            updatesViewModel.setHomePage(selected)
+                        })
+                },
+                SettingsRow("name") {
+                    SwitchPreference(title = stringResource(Res.string.strip_name_subtitle), summary = stringResource(Res.string.strip_name_subtitle_summary),
+                        checked = stripAppNameSubtitle, onCheckedChange = updatesViewModel::setStripAppNameSubtitle)
+                },
+                SettingsRow("theme") {
+                    ArrowPreference(title = stringResource(Res.string.theme), summary = stringResource(Res.string.theme_summary), onClick = onNavigateTheme)
+                },
+                SettingsRow("app-language") {
+                    AppDropdownPreference(
+                        title = languageSetting.title,
+                        summary = languageSetting.summary,
+                        items = languageSetting.items,
+                        selectedIndex = languageSetting.selectedIndex,
+                        onSelectedIndexChange = languageSetting.onSelect,
+                    )
+                },
+            ))
+            SettingsCategory.DATA -> settingsRows(listOf(
+                SettingsRow("settings-backup") { SettingsSearchRow(backupSetting) },
+                SettingsRow("diagnostic-logs") { SettingsSearchRow(logSetting) },
+            ))
+        }
+    }
+
+    val renderHub: LazyListScope.(Boolean) -> Unit = { dualPane ->
+        item(key = "settings-search") {
+            InputField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onSearch = {},
+                expanded = searchQuery.isNotBlank(),
+                onExpandedChange = {},
+                label = stringResource(Res.string.settings_search),
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            )
+        }
+        if (searchQuery.isBlank()) {
+            // 方案 A：顶部 2×2 快捷工作台瓷砖
+            item(key = "quick-tiles-row-1") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsQuickTile(
+                        title = stringResource(Res.string.settings_tile_downloads),
+                        summary = if (activeDownloadCount > 0) {
+                            stringResource(Res.string.settings_tile_downloads_active, activeDownloadCount)
+                        } else {
+                            stringResource(Res.string.settings_tile_downloads_idle)
+                        },
+                        icon = MiuixIcons.Symbol.FileDownloads,
+                        accent = Color(0xFF2563EB),
+                        onClick = onNavigateDownloadingApps,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SettingsQuickTile(
+                        title = stringResource(Res.string.settings_tile_favorites),
+                        summary = stringResource(Res.string.settings_tile_favorites_summary),
+                        icon = MiuixIcons.Symbol.Favorites,
+                        accent = Color(0xFFD97706),
+                        onClick = onNavigateFavorites,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            item(key = "quick-tiles-row-2") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsQuickTile(
+                        title = stringResource(Res.string.settings_tile_saved_packages),
+                        summary = stringResource(Res.string.settings_tile_saved_summary),
+                        icon = MiuixIcons.Symbol.Folder,
+                        accent = Color(0xFF059669),
+                        onClick = onNavigateSavedPackages,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (appManagementSupported) {
+                        SettingsQuickTile(
+                            title = stringResource(Res.string.settings_tile_history),
+                            summary = stringResource(Res.string.settings_tile_history_summary),
+                            icon = MiuixIcons.Symbol.Recent,
+                            accent = Color(0xFF7C3AED),
+                            onClick = onNavigateUpdateHistory,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            val onOpenCategory: (SettingsCategory) -> Unit = { category ->
+                if (dualPane) wideSelectedCategory = category
+                else navigator.push(Route.SettingsSection(category))
+            }
+
+            item(key = "hub-content-title") {
+                SectionTitle(text = stringResource(Res.string.settings_group_content_services))
+            }
+            val contentRows = buildList {
+                add(SettingsRow("cat-sources") {
+                    val selected = dualPane && wideSelectedCategory == SettingsCategory.SOURCES
+                    ArrowPreference(
+                        title = stringResource(SettingsCategory.SOURCES.labelRes),
+                        summary = stringResource(
+                            Res.string.settings_sources_summary,
+                            appSourceLabel(features.recommendationSource),
+                            searchSources.size,
+                        ),
+                        startAction = {
+                            SettingsCategoryBadge(MiuixIcons.Symbol.Tune, Color(0xFF2563EB))
+                        },
+                        onClick = { onOpenCategory(SettingsCategory.SOURCES) },
+                        modifier = if (selected) Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)) else Modifier,
+                    )
+                })
+                if (appManagementSupported) add(SettingsRow("cat-updates") {
+                    val selected = dualPane && wideSelectedCategory == SettingsCategory.UPDATES
+                    ArrowPreference(
+                        title = stringResource(SettingsCategory.UPDATES.labelRes),
+                        summary = if (features.aggregateUpdates) {
+                            stringResource(Res.string.settings_updates_summary_aggregate, features.aggregateSources.size)
+                        } else {
+                            stringResource(Res.string.settings_updates_summary_single, appSourceLabel(selectedUpdateSource))
+                        },
+                        startAction = {
+                            SettingsCategoryBadge(MiuixIcons.Symbol.Update, Color(0xFF059669))
+                        },
+                        onClick = { onOpenCategory(SettingsCategory.UPDATES) },
+                        modifier = if (selected) Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)) else Modifier,
+                    )
+                })
+                add(SettingsRow("cat-downloads") {
+                    val selected = dualPane && wideSelectedCategory == SettingsCategory.DOWNLOADS
+                    ArrowPreference(
+                        title = stringResource(SettingsCategory.DOWNLOADS.labelRes),
+                        summary = stringResource(
+                            Res.string.settings_downloads_summary,
+                            installerState.downloadConcurrency,
+                            stringResource(
+                                if (features.onlyUnmeteredDownloads) Res.string.settings_downloads_wifi_only
+                                else Res.string.settings_downloads_any_network
+                            ),
+                        ),
+                        startAction = {
+                            SettingsCategoryBadge(MiuixIcons.Symbol.Download, Color(0xFF0284C7))
+                        },
+                        onClick = { onOpenCategory(SettingsCategory.DOWNLOADS) },
+                        modifier = if (selected) Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)) else Modifier,
+                    )
+                })
+            }
+            settingsRows(contentRows)
+
+            item(key = "hub-personal-title") {
+                SectionTitle(text = stringResource(Res.string.settings_group_personal_system))
+            }
+            val personalRows = listOf(
+                SettingsRow("cat-appearance") {
+                    val selected = dualPane && wideSelectedCategory == SettingsCategory.APPEARANCE
+                    ArrowPreference(
+                        title = stringResource(SettingsCategory.APPEARANCE.labelRes),
+                        summary = stringResource(
+                            if (os4GlassEnabled) Res.string.settings_appearance_summary_glass
+                            else Res.string.settings_appearance_summary_standard
+                        ),
+                        startAction = {
+                            SettingsCategoryBadge(MiuixIcons.Symbol.Theme, Color(0xFF7C3AED))
+                        },
+                        onClick = { onOpenCategory(SettingsCategory.APPEARANCE) },
+                        modifier = if (selected) Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)) else Modifier,
+                    )
+                },
+                SettingsRow("cat-data") {
+                    val selected = dualPane && wideSelectedCategory == SettingsCategory.DATA
+                    ArrowPreference(
+                        title = stringResource(SettingsCategory.DATA.labelRes),
+                        summary = stringResource(Res.string.settings_data_summary),
+                        startAction = {
+                            SettingsCategoryBadge(MiuixIcons.Symbol.BackupData, Color(0xFF64748B))
+                        },
+                        onClick = { onOpenCategory(SettingsCategory.DATA) },
+                        modifier = if (selected) Modifier.background(MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)) else Modifier,
+                    )
+                },
+                SettingsRow("about") {
+                    ArrowPreference(
+                        title = stringResource(Res.string.about),
+                        summary = stringResource(
+                            Res.string.settings_about_version_summary,
+                            VersionInfo.VERSION_NAME,
+                            VersionInfo.VERSION_CODE,
+                        ),
+                        startAction = {
+                            SettingsCategoryBadge(MiuixIcons.Symbol.Info, Color(0xFF475569))
+                        },
+                        onClick = onNavigateAbout,
+                    )
+                },
+            )
+            settingsRows(personalRows)
+        } else {
+            val query = searchQuery.trim()
+            val entries = searchEntries.filter { entry ->
+                entry.title.contains(query, ignoreCase = true) ||
+                    entry.summary?.contains(query, ignoreCase = true) == true ||
+                    (entry === languageSetting && languageSetting.items.any { it.contains(query, ignoreCase = true) })
+            }
+            if (entries.isEmpty()) {
+                item(key = "settings-search-empty") {
+                    EmptyState(
+                        text = stringResource(Res.string.settings_search_no_results),
+                        icon = MiuixIcons.Symbol.Search,
+                        modifier = Modifier.padding(vertical = 40.dp),
+                    )
+                }
+            } else {
+                itemsIndexed(entries, key = { index, entry -> "search-$index-${entry.title}" }) { index, entry ->
+                    CardSegmentContainer(isFirst = index == 0, isLast = index == entries.lastIndex) {
+                        SettingsSearchRow(entry)
                     }
                 }
             }
         }
     }
+
     if (section == null) {
-        MainTabScaffold(title = stringResource(Res.string.nav_settings)) { top, backdrop, scroll ->
-            content(top, bottomPadding, backdrop, scroll)
+        MainTabScaffold(title = stringResource(Res.string.nav_mine)) { top, backdrop, scroll ->
+            if (isWideScreen) {
+                Row(modifier = Modifier.fillMaxSize().then(backdrop)) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .width(360.dp)
+                            .fillMaxHeight()
+                            .scrollEndHaptic()
+                            .overScrollVertical(),
+                        contentPadding = PaddingValues(
+                            top = top + PageVerticalPadding,
+                            bottom = bottomPadding + PageVerticalPadding,
+                        ),
+                    ) {
+                        renderHub(true)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(MiuixTheme.colorScheme.dividerLine),
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .scrollEndHaptic()
+                            .overScrollVertical()
+                            .nestedScroll(scroll.nestedScrollConnection),
+                        contentPadding = PaddingValues(
+                            top = top + PageVerticalPadding,
+                            bottom = bottomPadding + PageVerticalPadding,
+                        ),
+                    ) {
+                        val effectiveCategory = activeCategory ?: SettingsCategory.SOURCES
+                        item(key = "detail-title-${effectiveCategory.name}") {
+                            SectionTitle(
+                                text = stringResource(effectiveCategory.labelRes),
+                                topPadding = 0.dp,
+                            )
+                        }
+                        renderSectionContent(effectiveCategory)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().then(backdrop).scrollEndHaptic().overScrollVertical()
+                        .nestedScroll(scroll.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        top = top + PageVerticalPadding,
+                        bottom = bottomPadding + PageVerticalPadding,
+                    ),
+                ) {
+                    renderHub(false)
+                }
+            }
         }
     } else {
         MarketScaffold(title = stringResource(section.labelRes), onBack = navigator::pop) { padding, backdrop, scroll ->
-            content(padding.calculateTopPadding(), padding.calculateBottomPadding(), backdrop, scroll)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().then(backdrop).scrollEndHaptic().overScrollVertical()
+                    .nestedScroll(scroll.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + PageVerticalPadding,
+                    bottom = padding.calculateBottomPadding() + PageVerticalPadding,
+                ),
+            ) {
+                renderSectionContent(section)
+            }
         }
     }
     if (showLogs) LogSettingsDialog(onDismiss = { showLogs = false })
@@ -542,7 +847,7 @@ internal fun SettingsTab(
         val report = formatSearchDiagnostics(diagnosticEvents)
         val copiedText = stringResource(Res.string.search_diagnostics_copied)
         val failedText = stringResource(Res.string.share_failed)
-        WindowDialog(show = true, title = stringResource(Res.string.search_diagnostics_view),
+        AppDialog(show = true, title = stringResource(Res.string.search_diagnostics_view),
             onDismissRequest = { showDiagnostics = false }) {
             Column {
                 Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
@@ -656,7 +961,7 @@ private fun SettingsSearchRow(entry: SettingsSearchEntry) {
             onCheckedChange = entry.onChecked,
         )
 
-        is SettingsSearchEntry.Dropdown -> WindowDropdownPreference(
+        is SettingsSearchEntry.Dropdown -> AppDropdownPreference(
             items = entry.items,
             selectedIndex = entry.selectedIndex.coerceAtLeast(0),
             title = entry.title,

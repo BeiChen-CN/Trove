@@ -48,6 +48,7 @@ import com.app.market.resources.favorites_apps
 import com.app.market.resources.favorites_apps_empty
 import com.app.market.ui.component.AppIcon
 import com.app.market.ui.component.AppTextButton
+import com.app.market.ui.component.AppCard
 import com.app.market.ui.component.CardSegmentContainer
 import com.app.market.ui.component.MarketScaffold
 import com.app.market.ui.component.PageVerticalPadding
@@ -199,7 +200,7 @@ fun FavoritesScreen(
 
 private fun LazyListScope.emptyCard(key: String, hint: StringResource) {
     item(key = key) {
-        Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        AppCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Text(
                 text = stringResource(hint),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

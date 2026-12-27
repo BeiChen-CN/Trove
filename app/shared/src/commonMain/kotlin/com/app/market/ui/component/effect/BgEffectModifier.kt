@@ -19,6 +19,7 @@ internal fun Modifier.bgEffectDraw(
     surface: Color,
     effectBackground: Boolean,
     isFullSize: Boolean,
+    drawSurface: Boolean = true,
     playing: Boolean,
     colorStage: () -> Float,
     alpha: () -> Float,
@@ -30,6 +31,7 @@ internal fun Modifier.bgEffectDraw(
     surface = surface,
     effectBackground = effectBackground,
     isFullSize = isFullSize,
+    drawSurface = drawSurface,
     playing = playing,
     colorStage = colorStage,
     alpha = alpha,
@@ -43,6 +45,7 @@ private data class BgEffectElement(
     val surface: Color,
     val effectBackground: Boolean,
     val isFullSize: Boolean,
+    val drawSurface: Boolean,
     val playing: Boolean,
     val colorStage: () -> Float,
     val alpha: () -> Float,
@@ -55,6 +58,7 @@ private data class BgEffectElement(
         surface = surface,
         effectBackground = effectBackground,
         isFullSize = isFullSize,
+        drawSurface = drawSurface,
         playing = playing,
         colorStage = colorStage,
         alpha = alpha,
@@ -69,6 +73,7 @@ private data class BgEffectElement(
             surface = surface,
             effectBackground = effectBackground,
             isFullSize = isFullSize,
+            drawSurface = drawSurface,
             playing = playing,
             colorStage = colorStage,
             alpha = alpha,
@@ -84,6 +89,7 @@ private class BgEffectNode(
     private var surface: Color,
     private var effectBackground: Boolean,
     private var isFullSize: Boolean,
+    private var drawSurface: Boolean,
     private var playing: Boolean,
     private var colorStage: () -> Float,
     private var alpha: () -> Float,
@@ -110,6 +116,7 @@ private class BgEffectNode(
         surface: Color,
         effectBackground: Boolean,
         isFullSize: Boolean,
+        drawSurface: Boolean,
         playing: Boolean,
         colorStage: () -> Float,
         alpha: () -> Float,
@@ -121,6 +128,7 @@ private class BgEffectNode(
         this.surface = surface
         this.effectBackground = effectBackground
         this.isFullSize = isFullSize
+        this.drawSurface = drawSurface
         this.colorStage = colorStage
         this.alpha = alpha
 
@@ -154,7 +162,9 @@ private class BgEffectNode(
     }
 
     override fun ContentDrawScope.draw() {
-        drawRect(surface)
+        if (drawSurface) {
+            drawRect(surface)
+        }
         if (effectBackground) {
             val alphaValue = alpha()
             // 不可见时停掉帧循环；alpha 是快照状态，回到可见会自动重绘并恢复
