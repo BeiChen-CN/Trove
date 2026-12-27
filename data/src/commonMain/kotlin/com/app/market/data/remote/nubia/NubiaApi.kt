@@ -1,8 +1,12 @@
 package com.app.market.data.remote.nubia
 
 import com.app.market.data.platform.md5
+import com.app.market.data.remote.LruMemoryCache
+import com.app.market.data.remote.UserAgentMobile
 import com.app.market.data.remote.checkManualUpdateByPackage
 import com.app.market.data.remote.checkUpdatesByPackage
+import com.app.market.data.remote.nonBlankText as text
+import com.app.market.data.remote.upgradeHttps
 import com.app.market.data.remote.urlEncodeParameters
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.download.DownloadMeta
@@ -25,8 +29,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -37,11 +39,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.time.Clock
 
-private const val CacheCapacity = 256
 private const val ServerPageSize = 9
 private const val SignSalt = "GjWj8pc4bYq19NDkQ86fd6MtlW650Tki"
-private const val UserAgentMobile =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
 /**
  * 努比亚应用中心匿名只读接入：表单 MD5 签名，无登录；与中兴共用同一商店后端。
@@ -53,8 +52,7 @@ internal class NubiaApi(
     private val installedPackages: InstalledPackagesRepository,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val cacheMutex = Mutex()
-    private val cache = linkedMapOf<Long, NubiaEntry>()
+    private val cache = LruMemoryCache<Long, NubiaEntry>()
 
     suspend fun search(keyword: String, page: Int): SearchPage {
         val query = keyword.trim()
@@ -80,7 +78,7 @@ internal class NubiaApi(
             resource.toEntry(entry.number("ResourceId"))
         }.distinctBy { it.app.packageName.lowercase() }
             .sortedBy { rank(it.app, needle) }
-        remember(entries)
+        cache.putAll(entries.map { it.app.appId to it })
         val total = root.number("Total") ?: rows.size.toLong()
         // 努比亚服务端忽略 PageSize、固定按 9 条分页；用「满页且未达 Total」判定下一页，避免尾页变短时误判。
         val effectivePageSize = maxOf(ServerPageSize, rows.size)
@@ -91,7 +89,7 @@ internal class NubiaApi(
     suspend fun detail(appId: Long, packageName: String): AppDetail {
         val found = when {
             packageName.isNotBlank() -> detailFor(packageName)
-            else -> readCache(appId)?.let { entry ->
+            else -> cache.get(appId)?.let { entry ->
                 NubiaDetail(app = entry.app, downloadUrl = entry.downloadUrl, hash = entry.hash,
                     introduction = entry.app.changeLog, screenshots = emptyList(), ageClassification = "")
             }
@@ -128,7 +126,7 @@ internal class NubiaApi(
         checkManualUpdateByPackage(request) { detailFor(it)?.app }
 
     private suspend fun resolve(app: MarketAppInfo): NubiaEntry {
-        readCache(app.appId)?.let {
+        cache.get(app.appId)?.let {
             if (app.packageName.isBlank() || it.app.packageName.equals(app.packageName, true)) return it
         }
         if (app.packageName.isNotBlank()) {
@@ -183,22 +181,6 @@ internal class NubiaApi(
             throw MarketException("努比亚应用中心结果解析失败")
         }
         return root
-    }
-
-    private suspend fun readCache(appId: Long): NubiaEntry? = cacheMutex.withLock {
-        val entry = cache.remove(appId) ?: return@withLock null
-        cache[appId] = entry
-        entry
-    }
-
-    private suspend fun remember(entries: List<NubiaEntry>) = cacheMutex.withLock {
-        for (entry in entries) {
-            cache.remove(entry.app.appId)
-            cache[entry.app.appId] = entry
-        }
-        while (cache.size > CacheCapacity) {
-            cache.remove(cache.keys.first())
-        }
     }
 
     private fun JsonObject.toEntry(resourceId: Long?): NubiaEntry? {
@@ -266,13 +248,6 @@ internal class NubiaApi(
         val Md5Pattern = Regex("[0-9a-fA-F]{32}")
     }
 }
-
-// 图标与下载域名支持 HTTPS，升级协议避免在 Android 9+ 上被明文流量策略拦截。
-private fun String.upgradeHttps(): String =
-    if (startsWith("http://", ignoreCase = true)) "https://" + substring("http://".length) else this
-
-private fun JsonObject.text(key: String): String? =
-    (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 private fun JsonObject.number(key: String): Long? {
     val primitive = this[key] as? JsonPrimitive ?: return null

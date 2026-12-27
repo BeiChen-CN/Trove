@@ -7,9 +7,16 @@ on:
     tags:
       - "v*"
     paths-ignore:
-      - "README.md"
-      - "doc/*"
+      - "*.md"
+      - "LICENSE"
+      - "branding/**"
+      - ".github/release-notes/**"
       - ".github/workflows/android.yml"
+      - ".github/workflows/pr-check.yml"
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:

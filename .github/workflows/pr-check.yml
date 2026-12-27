@@ -4,8 +4,10 @@ on:
   pull_request:
     branches: ["main"]
     paths-ignore:
-      - "README.md"
-      - "doc/**"
+      - "*.md"
+      - "LICENSE"
+      - "branding/**"
+      - ".github/release-notes/**"
 
 permissions:
   contents: read
@@ -30,11 +32,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Run desktop unit tests
-        run: ./gradlew :domain:desktopTest :data:desktopTest :app:shared:desktopTest --console=plain
-
-      - name: Compile Android modules
-        run: ./gradlew :data:compileAndroidMain :app:shared:compileAndroidMain --console=plain
+      - name: Run desktop unit tests and compile Android modules
+        run: ./gradlew :domain:desktopTest :data:desktopTest :app:shared:desktopTest :data:compileAndroidMain :app:shared:compileAndroidMain --console=plain
 
       - name: Upload failed test reports
         if: failure()

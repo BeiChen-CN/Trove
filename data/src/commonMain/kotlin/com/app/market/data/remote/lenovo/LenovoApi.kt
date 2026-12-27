@@ -1,7 +1,11 @@
 package com.app.market.data.remote.lenovo
 
+import com.app.market.data.remote.LruMemoryCache
+import com.app.market.data.remote.UserAgentMobile
 import com.app.market.data.remote.checkManualUpdateByPackage
 import com.app.market.data.remote.checkUpdatesByPackage
+import com.app.market.data.remote.nonBlankText as text
+import com.app.market.data.remote.upgradeHttps
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
@@ -20,8 +24,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -30,10 +32,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
-
-private const val CacheCapacity = 256
-private const val UserAgentMobile =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
 /**
  * 联想应用商店匿名只读接入：搜索 JSON 无签名无登录，一次返回约 45 条、无分页；
@@ -46,8 +44,7 @@ internal class LenovoApi(
     private val installedPackages: InstalledPackagesRepository,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val cacheMutex = Mutex()
-    private val cache = linkedMapOf<Long, MarketAppInfo>()
+    private val cache = LruMemoryCache<Long, MarketAppInfo>()
 
     suspend fun search(keyword: String, page: Int): SearchPage {
         val query = keyword.trim()
@@ -69,12 +66,12 @@ internal class LenovoApi(
         val entries = docs.mapNotNull { (it as? JsonObject)?.toEntry(needle) }
             .distinctBy { it.packageName.lowercase() }
             .sortedBy { rank(it, needle) }
-        remember(entries)
+        cache.putAll(entries.map { it.appId to it })
         return SearchPage(entries, hasMore = false)
     }
 
     suspend fun detail(appId: Long, packageName: String): AppDetail {
-        val cached = readCache(appId)
+        val cached = cache.get(appId)
         val app = when {
             cached != null && (packageName.isBlank() || cached.packageName.equals(packageName, true)) -> cached
             packageName.isNotBlank() -> latestFor(packageName)?.copy(appId = appId.takeIf { it > 0L } ?: 0L)
@@ -146,7 +143,7 @@ internal class LenovoApi(
     }
 
     private suspend fun resolve(app: MarketAppInfo): MarketAppInfo {
-        readCache(app.appId)?.let {
+        cache.get(app.appId)?.let {
             if (app.packageName.isBlank() || it.packageName.equals(app.packageName, true)) return it
         }
         if (app.packageName.isNotBlank()) {
@@ -155,22 +152,6 @@ internal class LenovoApi(
             }
         }
         throw MarketException("联想应用商店未收录该应用")
-    }
-
-    private suspend fun readCache(appId: Long): MarketAppInfo? = cacheMutex.withLock {
-        val entry = cache.remove(appId) ?: return@withLock null
-        cache[appId] = entry
-        entry
-    }
-
-    private suspend fun remember(entries: List<MarketAppInfo>) = cacheMutex.withLock {
-        for (entry in entries) {
-            cache.remove(entry.appId)
-            cache[entry.appId] = entry
-        }
-        while (cache.size > CacheCapacity) {
-            cache.remove(cache.keys.first())
-        }
     }
 
     private fun JsonObject.toEntry(needle: String): MarketAppInfo? {
@@ -229,10 +210,6 @@ internal class LenovoApi(
 private fun downloadUrl(packageName: String): String =
     "https://3g.lenovomm.com/w3g/yydownload/${packageName.encodeURLParameter()}/17071"
 
-// 图标域名支持 HTTPS，升级协议避免在 Android 9+ 上被明文流量策略拦截。
-private fun String.upgradeHttps(): String =
-    if (startsWith("http://", ignoreCase = true)) "https://" + substring("http://".length) else this
-
 /** 下载量形如「3亿次安装」「2420万次安装」，解析失败返回 0。 */
 private fun parseDownloadCount(raw: String?): Long {
     val match = Regex("""([\d.]+)\s*(亿|万)?""").find(raw.orEmpty()) ?: return 0L
@@ -267,9 +244,6 @@ private fun decodeHtmlEntities(value: String): String {
 }
 
 private val NumericHtmlEntity = Regex("&#(x?)([0-9A-Fa-f]+);")
-
-private fun JsonObject.text(key: String): String? =
-    (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 private fun JsonObject.number(key: String): Long? {
     val primitive = this[key] as? JsonPrimitive ?: return null

@@ -1,5 +1,6 @@
 package com.app.market.data.remote.box7723
 
+import com.app.market.data.remote.UserAgentMobile
 import com.app.market.domain.exception.MarketException
 import com.app.market.domain.model.download.DownloadMeta
 import com.app.market.domain.model.download.DownloadPart
@@ -36,8 +37,6 @@ internal data class Box7723ApiConfig(
 private const val DefaultPageLimit = 20
 private const val UserAgentDesktop =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-private const val UserAgentMobile =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
 private val HtmlTag = Regex("<[^>]+>")
 private val ItemPairPattern = Regex("""<p class="item-l">([^<]+)</p>\s*<p class="item-r">([^<]*)</p>""")
