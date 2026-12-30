@@ -80,6 +80,7 @@ import com.app.market.ui.component.isOs4GlassActive
 import com.app.market.ui.component.rememberHapticDebouncer
 import com.app.market.ui.component.blur.BlurredBar
 import com.app.market.ui.component.blur.rememberBlurBackdrop
+import com.app.market.ui.component.blur.rememberOs4CompositedBackdrop
 import com.app.market.ui.screen.SearchTab
 import com.app.market.ui.screen.SettingsTab
 import com.app.market.ui.screen.UpdatesTab
@@ -113,6 +114,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Compass
@@ -375,20 +377,37 @@ fun MainPage(
             modifier = Modifier.fillMaxSize(),
             containerColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface,
         ) { _ ->
-            Row(Modifier.fillMaxSize()) {
-                if (preferencesInitialized) {
-                    if (os4Glass && pageBackdrop != null) {
-                        val glassRailState = rememberGlassNavigationRailState(initialExpanded = true)
-                        GlassNavigationRail(
-                            items = glassItems,
-                            selectedIndex = selectedPage,
-                            onSelect = { index -> tabs.getOrNull(index)?.let { onTabClick(index, it) } },
-                            backdrop = pageBackdrop,
-                            state = glassRailState,
-                            showToggle = false,
-                            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-                        )
-                    } else {
+            if (preferencesInitialized && os4Glass && pageBackdrop != null) {
+                // GlassNavigationRail 为 fillMaxSize() 覆盖层，须使用 Box 叠放，避免在 Row 中挤压 Pager 至 0 宽（#23）。
+                val glassRailState = rememberGlassNavigationRailState(initialExpanded = true)
+                val startInsets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                    .only(WindowInsetsSides.Start)
+                Box(Modifier.fillMaxSize()) {
+                    pagerContent(
+                        Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(startInsets)
+                            .padding(start = GlassNavigationRailDefaults.ExpandedWidth + GlassNavigationRailDefaults.Margin)
+                            .consumeWindowInsets(startInsets)
+                            .windowInsetsPadding(
+                                WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.End),
+                            ),
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    )
+                    GlassNavigationRail(
+                        items = glassItems,
+                        selectedIndex = selectedPage,
+                        onSelect = { index -> tabs.getOrNull(index)?.let { onTabClick(index, it) } },
+                        backdrop = pageBackdrop,
+                        state = glassRailState,
+                        showToggle = false,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                }
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    if (preferencesInitialized) {
                         val railState = rememberNavigationRailState(
                             initialValue = if (themePreferences.navRailExpanded.value) {
                                 NavigationRailValue.Expanded
@@ -411,31 +430,30 @@ fun MainPage(
                             }
                         }
                     }
+                    pagerContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            // The rail already absorbed the start-side cutout/nav-bar insets; the end
+                            // side has no rail, so pad it here (and mark it consumed for descendants).
+                            .consumeWindowInsets(
+                                WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+                                    .only(WindowInsetsSides.Start),
+                            )
+                            .windowInsetsPadding(
+                                WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.End),
+                            ),
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    )
                 }
-                pagerContent(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        // The rail already absorbed the start-side cutout/nav-bar insets; the end
-                        // side has no rail, so pad it here (and mark it consumed for descendants).
-                        .consumeWindowInsets(
-                            WindowInsets.displayCutout.union(WindowInsets.navigationBars)
-                                .only(WindowInsetsSides.Start),
-                        )
-                        .windowInsetsPadding(
-                            WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                                .only(WindowInsetsSides.End),
-                        ),
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                )
             }
         }
     } else {
         val blurBackdrop = rememberBlurBackdrop()
         val blurActive = blurBackdrop != null
         val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
-        val surfaceColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
-        val glassBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+        val glassBackdrop = rememberOs4CompositedBackdrop()
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface,

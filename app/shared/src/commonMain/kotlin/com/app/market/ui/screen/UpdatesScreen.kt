@@ -125,8 +125,14 @@ private fun UpdatesContent(
     scaffold(
         stringResource(Res.string.nav_updates),
         {
-            AppTextButton(stringResource(if (state.loading) Res.string.cancel_check else Res.string.check_again),
-                if (state.loading) viewModel::cancelCheck else viewModel::refresh, Modifier.padding(end = 12.dp))
+            AppTextButton(
+                text = stringResource(if (state.loading) Res.string.cancel_check else Res.string.check_again),
+                onClick = if (state.loading) viewModel::cancelCheck else viewModel::refresh,
+                minHeight = 34.dp,
+                minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(end = 12.dp),
+            )
         },
     ) { topPadding, bottomPadding, backdropModifier, scrollBehavior ->
         val listPadding = PaddingValues(

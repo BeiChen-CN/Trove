@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.layer.drawLayer
+import com.app.market.ui.component.LocalPageBackdrop
 import com.app.market.ui.theme.LocalEnableBlur
 import com.app.market.ui.theme.LocalEnableOs4Glass
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
@@ -70,9 +72,32 @@ fun rememberBlurEnabled(): State<Boolean> =
 @Composable
 fun rememberBlurBackdrop(): LayerBackdrop? {
     if (!rememberBlurEnabled().value || !isRuntimeShaderSupported()) return null
+    return rememberOs4CompositedBackdrop()
+}
+
+/**
+ * OS4 玻璃模式下为离屏 backdrop 垫入全局环境背景层并保持 alpha = 1。
+ * 若直接以 Color.Transparent 录制，miuix-blur 0.9.5-rc06 渐进模糊的 unpremul
+ * 会将卡片阴影/抗锯齿边缘等低 alpha 像素放大为不透明纯黑色块（#25）。
+ */
+@Composable
+fun rememberOs4CompositedBackdrop(): LayerBackdrop {
     val os4Glass = LocalEnableOs4Glass.current
-    val surfaceColor = if (os4Glass) Color.Transparent else MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop(backgroundColor = surfaceColor)
+    val pageBackdrop = LocalPageBackdrop.current
+    val bgColor = if (os4Glass) MiuixTheme.colorScheme.background else MiuixTheme.colorScheme.surface
+    return if (os4Glass && pageBackdrop != null) {
+        rememberLayerBackdrop(
+            backgroundColor = bgColor,
+            onDrawUnderlay = {
+                val layer = pageBackdrop.graphicsLayer
+                if (!layer.isReleased && layer.size.width > 0 && layer.size.height > 0) {
+                    drawLayer(layer)
+                }
+            },
+        )
+    } else {
+        rememberLayerBackdrop(backgroundColor = bgColor)
+    }
 }
 
 @Composable
